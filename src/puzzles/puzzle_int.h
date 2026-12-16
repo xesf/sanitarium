@@ -37,6 +37,8 @@ extern const struct puzzle g_puzzle_wheel;
 extern const struct puzzle g_puzzle_board_salvation;
 extern const struct puzzle g_puzzle_board_youth;
 extern const struct puzzle g_puzzle_board_key;
+extern const struct puzzle g_puzzle_hive_machine;
+extern const struct puzzle g_puzzle_hive_control;
 
 /* Each puzzle's part of Game_reset. */
 void puzzle_vcr_reset(void);
@@ -44,6 +46,7 @@ void puzzle_lock_reset(void);
 void puzzle_pipes_reset(void);
 void puzzle_wheel_reset(void);     /* the boards' with it */
 void puzzle_boards_reset(void);
+void puzzle_hive_control_reset(void);
 
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */
@@ -68,6 +71,10 @@ struct rect {
 };
 
 /* sntrm.exe 0x41C0D0 Puzzle_VCR_inPolygon (a rectangle, edges in) */
+/* For the pad: where in frame `frame` of graphic `id`, from its origin,
+ * a click lands on it: the solid pixel nearest the frame's middle. */
+void puzzle_solid_point(resource_id id, int frame, int *x, int *y);
+
 int puzzle_in_rect(const struct rect *r, int x, int y);
 
 /* sntrm.exe 0x422940 Puzzle_hitTest: whether (x, y) is inside the four

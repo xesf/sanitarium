@@ -7,6 +7,7 @@
 
 #include "puzzle.h"
 #include "puzzle_int.h"
+#include "graphic.h"
 #include "cursor.h"
 #include "game.h"
 #include "input.h"
@@ -44,6 +45,33 @@ void puzzle_queue(int n, int frame, int x, int y, int priority)
 void puzzle_draw_graphic(int n, int frame, int x, int y)
 {
     screen_draw(puzzle_graphic(n), frame, g_screen.origin_x + x, y, 0);
+}
+
+void puzzle_solid_point(resource_id id, int frame, int *x, int *y)
+{
+    struct graphic_frame f;
+    int px, py, best = -1, cx, cy;
+
+    if (!graphic_frame(id, frame, &f)) {
+        return;
+    }
+    cx = f.width / 2;
+    cy = f.height / 2;
+    for (py = 0; py < f.height; py++) {
+        for (px = 0; px < f.width; px++) {
+            int d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+
+            if (f.pixels[py * f.width + px] != 0 && (best < 0 || d < best)) {
+                best = d;
+                *x = f.x + px;
+                *y = f.y + py;
+            }
+        }
+    }
+    if (best < 0) {
+        *x = f.x + cx;
+        *y = f.y + cy;
+    }
 }
 
 int puzzle_in_rect(const struct rect *r, int x, int y)
@@ -111,6 +139,8 @@ static void fill_table(void)
     s_puzzles[6] = g_puzzle_board_salvation;
     s_puzzles[7] = g_puzzle_board_youth;
     s_puzzles[8] = g_puzzle_board_key;
+    s_puzzles[15] = g_puzzle_hive_machine;
+    s_puzzles[16] = g_puzzle_hive_control;
 }
 
 static const struct puzzle *current(void)
@@ -273,5 +303,6 @@ void puzzle_reset(void)
     puzzle_vcr_reset();
     puzzle_pipes_reset();
     puzzle_wheel_reset();     /* the boards and chapter 5's lightning */
+    puzzle_hive_control_reset();
     s_current = -1;
 }

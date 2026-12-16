@@ -173,6 +173,9 @@ int main(int argc, char **argv)
             if (strchr(value, ':') != NULL) {
                 opt.script_line = atoi(strchr(value, ':') + 1);
             }
+            if (strchr(value, '@') != NULL) {
+                opt.script_ms = atoi(strchr(value, '@') + 1);
+            }
         } else if ((value = option(argv[i], "--flags")) != NULL) {
             sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.flags[0], &opt.flags[1], &opt.flags[2],
                    &opt.flags[3], &opt.flags[4], &opt.flags[5], &opt.flags[6], &opt.flags[7]);
@@ -198,7 +201,7 @@ int main(int argc, char **argv)
             snprintf(name, sizeof(name), "%.*s", (int)SAN_MIN(n, sizeof(name) - 1), value);
             action = viewer_action_from_name(name);
             if (action < 0 || opt.presses >= VIEWER_PRESSES) {
-                fprintf(stderr, "--press: confirm, cancel, inventory, next, prev, up, down, left, right, hotspots (64 at most)\n");
+                fprintf(stderr, "--press: confirm, cancel, inventory, next, prev, up, down, left, right, hotspots (256 at most)\n");
                 return 1;
             }
             opt.press_action[opt.presses] = action;
@@ -238,7 +241,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line]]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]]\n", argv[0]);
             return 2;
         }
     }

@@ -551,7 +551,8 @@ int viewer_run(const struct viewer_options *opt)
                 }
             }
             world_update(t);
-            if (opt->script >= 0 && script_in_queue(1) == 0 && g_world.scene == opt->scene) {
+            if (opt->script >= 0 && g_world.scene == opt->scene
+                && (opt->script_ms > 0 ? t >= (u32)opt->script_ms : script_in_queue(1) == 0)) {
                 if (opt->field_638 >= 0) {
                     wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_FIELD_638,
                            opt->field_638);

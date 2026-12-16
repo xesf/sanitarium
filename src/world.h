@@ -182,6 +182,10 @@ void world_resume(void);
  * too). */
 void world_update_ambient(void);
 
+/* sntrm.exe 0x4341E0 Scene_hitTestPixel: whether (x, y), relative to the
+ * graphic's origin, lands on a non zero pixel of the frame. */
+int world_hit_pixel(resource_id id, int frame, int x, int y, int mirrored);
+
 /* sntrm.exe 0x4054C0 Screen_updatePalette: step 0 .. 20 of the scene
  * going grey (to g_world.matte_grey, 4 / 85 a step); from 21 the grey,
  * fading to black. */

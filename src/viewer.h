@@ -9,7 +9,7 @@
 
 #include "screen.h"
 
-#define VIEWER_PRESSES 64
+#define VIEWER_PRESSES 256
 
 struct viewer_options {
     int scene;
@@ -24,6 +24,7 @@ struct viewer_options {
     int place_x, place_y;   /* --shot: the player's feet start there */
     int encounter[4], encounter_ms; /* --encounter; [0] -1: none */
     int script_line;        /* --script=n:line */
+    int script_ms;          /* --script=n:line@ms: queued then, script 1 or not */
     int direct;
     int run;            /* --run: the player runs the whole time */             /* --direct: play without a pointer */
     int presses;            /* --press: actions pressed, in --shot */

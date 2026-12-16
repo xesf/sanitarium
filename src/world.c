@@ -2092,7 +2092,7 @@ void world_pick_item(int i)
  * the graphic's origin, lands on a non zero pixel of the frame. A
  * mirrored frame is mirrored in the graphic's widest frame, as
  * actors are drawn (the mirror axis -1). */
-static int hit_pixel(resource_id id, int frame, int x, int y, int mirrored)
+int world_hit_pixel(resource_id id, int frame, int x, int y, int mirrored)
 {
     struct graphic_frame f;
     int left, right, column;
@@ -2123,7 +2123,7 @@ static int actor_frame_shown(const u8 *a)
 
 static int hit_actor_pixels(const u8 *a, int x, int y)
 {
-    return hit_pixel(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a),
+    return world_hit_pixel(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a),
                      x - rd_s32(a + ACTOR_X1) - rd_s32(a + ACTOR_X),
                      y - rd_s32(a + ACTOR_Y1) - rd_s32(a + ACTOR_Y),
                      rd_s32(a + ACTOR_DIRECTION) >= 5);
@@ -2131,7 +2131,7 @@ static int hit_actor_pixels(const u8 *a, int x, int y)
 
 static int hit_object_pixels(const u8 *o, int x, int y)
 {
-    return hit_pixel(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x - rd_s32(o + OBJ_X),
+    return world_hit_pixel(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x - rd_s32(o + OBJ_X),
                      y - rd_s32(o + OBJ_Y), rd_u32(o + OBJ_FLAGS) & OBJECT_MIRROR);
 }
 

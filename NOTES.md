@@ -511,6 +511,46 @@ placed by the machine code (queue at 0x543428):
   each board spelled in order, and salvation's also as SALVATOIN then
   two slots swapped; each sets its flag and returns to the scene. A scan
   of SCN.009's 53 scripts found nothing not written.
+- Chapter 6 (0x42A6C0 Spec_chapter6): objects 2324, 2337, 2399, 2410,
+  2418, 2469, 2504 play a sound (Utils_getRandomBool); each call for
+  actor 2 or 3 moves ambient sound 0 (0x38C + 0x30) to the actor's
+  feet. Reaction_chapter6: items 1 to 10 say 59, 81, 60, 84, 88, 54,
+  74, 139, 97, 121.
+- The hive machine (puzzle 15, script 6:15): 5 buttons at 0x4429F0
+  (then where the result shows, wrong at [5], right at [6]), each with
+  its sound graphic at 0x4429D8 (27, 25, 26, 23, 24); the tune at
+  0x4429C0 is 24 25 25 23 27 26 (buttons 4, 1, 1, 3, 0, 2); dots at
+  0x442A28. A button sways between 13 + i (frame / 2, up then down,
+  512 / 1024 in its third field) and plays 18 + i once when pressed;
+  the hit test is by pixel (Scene_hitTestPixel). The check runs when a
+  press's animation ends and there are six: right sets 834 and plays
+  86, wrong plays 85; 60 frames later out, or a new try.
+- The hive control (puzzle 16, script 97:17): records of { frame, x,
+  y } from 0x446C08 (44; 1 and 2 unused); clicks by pixel, the parts at
+  0x442ED8 as { graphic, record } (14: dial positions 0 .. 5, the two
+  counters, three levers, the reset button, display 0's lamp button
+  (graphic 42), display 1's (41)). State at 0x446BD8: per display 5
+  ints (3 levers, its counter, the display number 0 or 1, 24 bytes
+  apart); a lever sets its bit in both. Puzzle_HiveControl_
+  updateScreenHelper1 looks the 5 ints up in 48 rows at 0x442A58: the
+  number is lever bits 1, 2, 4 plus 8 times the counter (all rows
+  checked), drawn as the frame of graphic 55 or 56. Lamp i lights when
+  display i / 6 shows pairs[i][0] with the dial at pairs[i][1]
+  (0x442F48: 5 12 22 13 20 6 / 21 4 14 13 20 6 at dials 0 .. 5); the
+  dial's frame per position at 0x442FA8 (14 12 8 5 2 0), start 3. All
+  12 lamps (0x45AADC .. 0x45AB0C): flag 640, sound 83, out. Each lamp
+  lowers the hive's hum (73) by 50. The gates draw through
+  translucency table graphic 70; Puzzle_HiveControl_reset (0x42AA30,
+  in Game_reset's table) keeps the lamps, a new game here clears them.
+- Tested with the pad: the machine's tune (left, confirm, right right,
+  confirm confirm, down left, confirm, up up, confirm, down, confirm)
+  leaves and script 6 goes on; six presses of one button show the
+  wrong result and start over. The control solved at dial 3, 0, 4, 1,
+  2, 5 (36 presses), flag 640, back; script 97 then waits at line 22
+  for object 2566, which shows only with flag 594 (set before in the
+  game): with it, the script runs to its end. A scan of SCN.010's 116
+  scripts (queued at 2 s; script 1 never ends here) found nothing not
+  written.
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28
