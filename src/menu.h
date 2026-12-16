@@ -5,7 +5,8 @@
  * that takes over from the scene's: twelve icons around an eye, each
  * opening a screen of text lines that a click chooses. Here the game
  * loop (viewer.c) runs it instead of the scene while it is open, and
- * acts on what it asks for (menu_frame's return).
+ * acts on what it asks for (menu_frame's return), in place of
+ * Game_switchEventHandler (sntrm.exe 0x435BA0) between the two.
  *
  * Every screen works with a pad or the arrow keys too: the directions
  * move a highlight between the lines a click could choose, Confirm

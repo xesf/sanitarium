@@ -990,7 +990,7 @@ static void adjust_test_volume(void)
             g_config.music_on = 0;
             sound_play_music(0, 0);
         }
-    } else if (!g_config.music_on && resource_pack_exists(2)) {
+    } else if (!g_config.music_on && resource_pack_exists(2)) {  /* 0x419610 Utils_isGlobalResource2Open */
         g_config.music_on = 1;
         if (s.music != 0) {
             sound_play_music(s.music, g_sound_music_volume);

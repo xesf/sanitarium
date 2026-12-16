@@ -50,6 +50,7 @@
  *   --menu=<screen>      open the menu on that screen (main, new, load,
  *                        save, delete, movies, quit, text, audio,
  *                        settings, keyboard, return, credits)
+ *   --title              the scene's title card (SceneTitle_*), in --shot
  *   --flow               start as a plain launch does, also in --shot
  *                        (the movies are not played there)
  */
@@ -272,6 +273,8 @@ int main(int argc, char **argv)
                                 " settings, keyboard, return or credits\n");
                 return 1;
             }
+        } else if (strcmp(argv[i], "--title") == 0) {
+            opt.title = 1;
         } else if (strcmp(argv[i], "--flow") == 0) {
             flow = 1;
         } else if (strcmp(argv[i], "--mute") == 0) {
@@ -287,7 +290,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
             return 2;
         }
     }

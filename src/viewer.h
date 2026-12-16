@@ -43,6 +43,7 @@ struct viewer_options {
     int save_slot, save_ms; /* --save=slot@ms, in --shot; -1: none */
     int flow;               /* a plain launch: the logo, then the menu or
                              * a new game (--flow forces it) */
+    int title;              /* --title: the scene's title, in --shot */
     int menu;               /* --menu: open this screen (menu.h); -2: none */
 };
 

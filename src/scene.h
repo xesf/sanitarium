@@ -58,6 +58,8 @@ enum {
     WS_ITEM_HOVER = 0x120,      /* field_120: item under the pointer + 1 */
     WS_RESOURCES = 0x128,       /* the scene's own graphics: palettes,
                                  * fonts, the extra cursors ... */
+    WS_TITLE_GRAPHIC = 0x2B8,   /* the title shown while the scene loads */
+    WS_TITLE_PALETTE = 0x2BC,
     WS_PLAYER_TYPE = 0x2C0,     /* s32: whose voice the player has (0 Max,
                                  * 1 .. 3), set on entry per chapter */
     WS_SOUNDS = 0x2C4,          /* soundResourceIds: the scene's own sounds

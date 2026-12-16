@@ -98,3 +98,17 @@
 00430940 Config_readRegistryKey: the registry; config_load parses config.ini
 0041A0E0 Config_isKeyAssigned: keys for quick save and the player switch; the engine sees only actions (input.h)
 004113C0 Savegame_canSave: GetDiskFreeSpaceA before a save; a failed or short write fails savegame_save and removes the file
+0041B4C0 InsertCD_drawPleaseInsertDisc: the data is installed in one folder; there is no disc to ask for
+0041B560 InsertCD_event_update: the data is installed in one folder; there is no disc to ask for
+0041B870 InsertCD_eventHandler: the data is installed in one folder; there is no disc to ask for
+0041B5B0 InsertCD_startGame: the data is installed in one folder; viewer.c starts the game as Game_startGame does
+0041B4A0 Game_IsCurrentCdInDrive: no disc changes; every scene's data is in the one folder
+00430C60 Game_getCdNumber: no disc changes; every scene's data is in the one folder
+0041B460 Utils_checkCdDrives: no disc changes; every scene's data is in the one folder
+00418190 Utils_getCurrentCdNumber: no disc changes; every movie can be played from the menu
+00430600 Utils_isCdDriveCharSet: no disc changes; every scene's data is in the one folder
+0041B420 Utils_manageCd: no disc changes; every scene's data is in the one folder
+00430630 Utils_manageCdFilename: no disc changes; the data folder is platform_data_dir
+00430610 Utils_resetCdDriveChar: no disc changes; every scene's data is in the one folder
+00419FF0 Menu_key_keyboardconfig: changing keys; the engine sees only actions (input.h), whose bindings are input.c's
+0041A7E0 Game_preloadGraphics: resources are read on first use and kept (resource.c)

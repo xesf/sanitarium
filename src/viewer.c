@@ -93,6 +93,76 @@ static int viewer_load_save(int slot)
     return 1;
 }
 
+#define TITLE_SPINNER 0x80120011u   /* the progress bar's spinner */
+#define TITLE_FONT 0x80120012u
+#define TITLE_NAMES 0x80000713u     /* + chapter: "The Tower Cells" ... */
+
+struct title {
+    resource_id graphic;
+    int frame, frames;
+};
+
+/* sntrm.exe 0x4119D0 SceneTitle_drawProgress */
+static void title_progress(struct title *t, float done)
+{
+    screen_clear(0);
+    screen_draw_opaque(t->graphic, 0, g_screen.origin_x, 0, 0);
+    screen_draw_opaque(TITLE_SPINNER, t->frame, g_screen.origin_x - 290 + (int)(done * 580.0f), 0,
+                       0);
+    t->frame = t->frames > 0 ? (t->frame + 1) % t->frames : 0;
+    text_load_font(TITLE_FONT);
+    text_draw_centered(g_screen.origin_x + 320, 30, 24,
+                       text_get(TITLE_NAMES + rd_u32(g_world.file.world + WS_CHAPTER)));
+    screen_present();
+}
+
+static void title_touch(resource_id id)
+{
+    if (id != 0) {
+        resource_try_get(id, NULL);
+    }
+}
+
+/* sntrm.exe 0x410F10 SceneTitle_preload and 0x411940 SceneTitle_load:
+ * the scene's title, faded in from black over 5 steps of 50 ms, its
+ * bar moving as the scene's graphics are read. Here they are read in a
+ * moment, so the title shows about as long as its fade. */
+static void viewer_scene_title(void)
+{
+    static const u8 black[256 * 3];
+    struct title t;
+    resource_id palette = rd_u32(g_world.file.world + WS_TITLE_PALETTE);
+    int objects = scene_object_count(&g_world.file), actors = scene_actor_count(&g_world.file);
+    int total = objects + actors + 13, step = 0, i;
+
+    t.graphic = rd_u32(g_world.file.world + WS_TITLE_GRAPHIC);
+    if (!graphic_is_valid(t.graphic) || !graphic_is_valid(TITLE_SPINNER)) {
+        return;
+    }
+    t.frame = 0;
+    t.frames = graphic_frame_count(TITLE_SPINNER);
+    screen_set_palette(black);
+    title_progress(&t, 0.0f);
+    screen_fade_to_palette(palette, 5, 50);
+    while (screen_fade_running()) {
+        title_progress(&t, 0.0f);
+        platform_delay(FRAME_MS);
+    }
+    for (i = 0; i < 13; i++, step++) {
+        title_touch(rd_u32(g_world.file.world + WS_BACKGROUND + 4 * i));
+        title_progress(&t, (float)step / (float)total);
+    }
+    for (i = 0; i < objects; i++, step++) {
+        title_touch(rd_u32(scene_object(&g_world.file, i) + OBJ_RESOURCE));
+        title_progress(&t, (float)step / (float)total);
+    }
+    for (i = 0; i < actors; i++, step++) {
+        title_touch(rd_u32(scene_actor(&g_world.file, i) + ACTOR_RESOURCE));
+        title_progress(&t, (float)step / (float)total);
+    }
+    screen_load_palette(rd_u32(g_world.file.world + WS_PALETTE));
+}
+
 static void background_size(int *w, int *h)
 {
     struct graphic_frame bg;
@@ -179,7 +249,7 @@ static void viewer_step_scene(struct viewer *v, int step)
 }
 
 /* What the scene asked for in its last frames: a new scene (opcode 0x2B,
- * Game_switchScene), quitting (0x50), or the fade in from black that
+ * sntrm.exe 0x41BAC0 Game_switchScene), quitting (0x50), or the fade in from black that
  * Scene_updateScreen (0x40B297) does when g_sceneFlag1 is set: the
  * palette from black over 100 steps of 10 ms, blocking in the original.
  * Returns 0 to quit. */
@@ -193,6 +263,9 @@ static int viewer_follow_world(struct viewer *v, int headless)
 
         if (!viewer_load(scene)) {
             return 0;
+        }
+        if (!headless) {
+            viewer_scene_title();
         }
         viewer_center(v);
     }
@@ -526,7 +599,7 @@ static int viewer_intro_wait(u32 now)
 }
 
 /* sntrm.exe 0x415830 Game_restart, 0x41B970 Game_startGame (mode 0,
- * from scene 5 as Game_parseCommandLineStartWorld gives) and 0x41B630
+ * from scene 5 as Game_parseCommandLineStartWorld, 0x40F2F0, gives) and 0x41B630
  * Game_playIntro: the opening movie, the scene's music, game flags 4
  * and 12, and a line spoken over black. Returns 0 when the window was
  * closed, -1 when the scene is missing. */
@@ -536,6 +609,9 @@ static int viewer_new_game(struct viewer *v, int headless)
     savegame_new_game();
     if (!viewer_load(SCENE_FIRST)) {
         return -1;
+    }
+    if (!headless) {
+        viewer_scene_title();
     }
     viewer_center(v);
     cursor_hide();
@@ -581,6 +657,9 @@ static int viewer_menu_request(struct viewer *v, enum menu_request r, int arg, i
     case MENU_LOAD:
         printf("menu: load %d\n", arg);
         if (viewer_load_save(arg)) {
+            if (!headless) {
+                viewer_scene_title();
+            }
             menu_close();
             viewer_keep_camera(v);
         } else {
@@ -611,7 +690,9 @@ int viewer_run(const struct viewer_options *opt)
     struct viewer v = { 0 };
     u32 started, paused = 0;
 
-    /* Heard only in the window; a --shot keeps the sounds' timing. */
+    /* sntrm.exe 0x40F430 Game_init: the sound, the puzzles' table, an
+     * empty script queue (world_enter). Heard only in the window; a
+     * --shot keeps the sounds' timing. */
     sound_init(opt->shot == NULL && !opt->mute);
     puzzle_reset();     /* Game_reset's table: a new game */
     v.label = opt->label;
@@ -638,6 +719,16 @@ int viewer_run(const struct viewer_options *opt)
         }
     }
 
+    if (opt->shot != NULL && opt->title) {
+        struct title t = { 0, 0, 0 };
+
+        /* The scene's title halfway through its load. */
+        t.graphic = rd_u32(g_world.file.world + WS_TITLE_GRAPHIC);
+        t.frames = graphic_frame_count(TITLE_SPINNER);
+        screen_load_palette(rd_u32(g_world.file.world + WS_TITLE_PALETTE));
+        title_progress(&t, 0.5f);
+        return screen_write_ppm(opt->shot) ? 0 : 1;
+    }
     if (opt->shot != NULL && opt->movie >= 0) {
         int ok = movie_shot(opt->movie, opt->time_ms);
 
