@@ -449,7 +449,7 @@ void actor_move(int index, int direction, int delta)
 /* sntrm.exe 0x409230 Actor_update_409230: stops walking. */
 void actor_stop(int index)
 {
-    actor_update_status(index, get(index, ACTOR_STATUS) <= 11 ? ACTOR_STATUS_ENABLED
+    actor_update_status(index, get(index, ACTOR_STATUS) <= ACTOR_STATUS_11 ? ACTOR_STATUS_ENABLED
                                                               : ACTOR_STATUS_14);
     walk_path_set(index, rd_s32(scene_path(&g_world.file, index) + PATH_COUNT), 0);
 }
@@ -505,7 +505,7 @@ int actor_walk_to(int index, int x, int y, int say_no)
             s_back.move = move;
             actor_update_from_direction(index, face);
         }
-        actor_update_status(index, get(index, ACTOR_STATUS) <= 11 ? ACTOR_STATUS_WALKING_PATH
+        actor_update_status(index, get(index, ACTOR_STATUS) <= ACTOR_STATUS_11 ? ACTOR_STATUS_WALKING_PATH
                                                                   : ACTOR_STATUS_13);
         return 1;
     }

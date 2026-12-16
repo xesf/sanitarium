@@ -2539,7 +2539,7 @@ int world_click(int x, int y, int walking, int *type)
         world_handle_hit(i, *type);
         return i;
     }
-    if (!world_hit_player(x, y) || status >= 11 || rd_s32(p + ACTOR_REACTIONS) == 0) {
+    if (!world_hit_player(x, y) || status >= ACTOR_STATUS_11 || rd_s32(p + ACTOR_REACTIONS) == 0) {
         if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
             pick_item(x, y);
             return -1;
@@ -2571,7 +2571,7 @@ int world_toggle_inventory(void)
     if (status == ACTOR_STATUS_DISABLED || rd_s32(p + ACTOR_FIELD_638) != 0) {
         return 0;
     }
-    if (!world_inventory_open() && (status >= 11 || rd_s32(p + ACTOR_REACTIONS) == 0)) {
+    if (!world_inventory_open() && (status >= ACTOR_STATUS_11 || rd_s32(p + ACTOR_REACTIONS) == 0)) {
         return 0;
     }
     toggle_inventory(status);

@@ -679,7 +679,7 @@ static void walk_actor(struct run *r, u8 *cmd)
     int x = param(cmd, 2), y = param(cmd, 3);
 
     if (param(cmd, 5) == 2) {
-        if (status == 2 || status == 13) {
+        if (status == ACTOR_STATUS_WALKING_PATH || status == ACTOR_STATUS_13) {
             r->yield = 1;
             return;
         }
@@ -689,7 +689,7 @@ static void walk_actor(struct run *r, u8 *cmd)
         }
         return;
     }
-    if (status == 2 || status == 13) {
+    if (status == ACTOR_STATUS_WALKING_PATH || status == ACTOR_STATUS_13) {
         return;
     }
     if (x == -1 || y == -1 || (feet_x(index) == x && feet_y(index) == y)) {
@@ -711,7 +711,7 @@ static void walk_to_actor(struct run *r, u8 *cmd)
     if (param(cmd, 2) == 2) {
         int status = get(actor_at(p), ACTOR_STATUS);
 
-        if (status == 2 || status == 13) {
+        if (status == ACTOR_STATUS_WALKING_PATH || status == ACTOR_STATUS_13) {
             r->yield = 1;
             return;
         }
@@ -728,7 +728,7 @@ static void walk_to_actor(struct run *r, u8 *cmd)
         int index = param(cmd, 1), status = get(actor_at(index), ACTOR_STATUS);
         int x, y, dir;
 
-        if (status == 2 || status == 13) {
+        if (status == ACTOR_STATUS_WALKING_PATH || status == ACTOR_STATUS_13) {
             return;
         }
         if (beside(index, &x, &y, &dir)) {
@@ -762,13 +762,13 @@ static void actor_anim(struct run *r, u8 *cmd)
     if (param(cmd, 3) == 2) {
         int status = get(a, ACTOR_STATUS);
 
-        if (status != 7 && status != 20 && status != 16) {
+        if (status != ACTOR_STATUS_7 && status != ACTOR_STATUS_20 && status != ACTOR_STATUS_16) {
             r->yield = 1;
             return;
         }
-        if (status == 20) {
+        if (status == ACTOR_STATUS_20) {
             actor_update_status(index, ACTOR_STATUS_14);
-        } else if (status == 7) {
+        } else if (status == ACTOR_STATUS_7) {
             actor_update_status(index, ACTOR_STATUS_ENABLED);
         }
         set_param(cmd, 3, 0);
@@ -796,7 +796,7 @@ static void actor_anim(struct run *r, u8 *cmd)
         set(a, ACTOR_FRAME_COUNT, graphic_frame_count(id));
         set(a, ACTOR_FRAME, 0);
         set(a, ACTOR_DIRECTION, dir);
-        actor_update_status(index, get(a, ACTOR_STATUS) <= 11 ? ACTOR_STATUS_3 : ACTOR_STATUS_19);
+        actor_update_status(index, get(a, ACTOR_STATUS) <= ACTOR_STATUS_11 ? ACTOR_STATUS_3 : ACTOR_STATUS_19);
         set_param(cmd, 3, 2);
         r->yield = 1;
     }
@@ -1248,7 +1248,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
         u8 *a = actor_at(param(cmd, 1));
 
         if (param(cmd, 2)) {
-            if (get(a, ACTOR_STATUS) < 11) {
+            if (get(a, ACTOR_STATUS) < ACTOR_STATUS_11) {
                 set(a, ACTOR_STATUS, ACTOR_STATUS_14);
             }
         } else {

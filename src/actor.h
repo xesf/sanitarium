@@ -33,6 +33,7 @@ enum actor_status {
     ACTOR_STATUS_8 = 8,             /* talking */
     ACTOR_STATUS_IDLE = 9,          /* an idle animation, once */
     ACTOR_STATUS_10 = 10,
+    ACTOR_STATUS_11 = 11,           /* no case of its own: above it, the scene statuses */
     ACTOR_STATUS_12 = 12,           /* 12 .. 21: the same, for scenes */
     ACTOR_STATUS_13 = 13,           /* where the player is not in control */
     ACTOR_STATUS_14 = 14,
