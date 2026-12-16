@@ -1,5 +1,5 @@
 /*
- * puzzle_pipes.c - puzzle 1, the pipes (chapter 3, script 55).
+ * pipes.c - puzzle 1, the pipes (chapter 3, script 55).
  *
  * Four sources (nodes 0 .. 3) feed four tanks (nodes 25 .. 28) through
  * 21 turning pieces (nodes 4 .. 24). Each piece is in one of four

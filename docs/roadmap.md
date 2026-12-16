@@ -105,7 +105,7 @@ See `controls.md`.
 - [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
 - [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
       VCR done).
-- [x] Chapter 2's code (src/chapter2.c): the villagers' sounds, the
+- [x] Chapter 2's code (src/chapters/chapter2.c): the villagers' sounds, the
       creatures' fight (statuses 12 .. 18), the big one, hit tests,
       reactions, Scene_changePlayer 666 .. 668.
 - [x] Chapter 2's puzzles 2 (tic tac toe, script 24) and 3 (the lock,

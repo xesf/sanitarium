@@ -1,5 +1,5 @@
 /*
- * puzzle_tictactoe.c - puzzle 2, tic tac toe (chapter 2, script 24).
+ * tictactoe.c - puzzle 2, tic tac toe (chapter 2, script 24).
  *
  * The player is X and the machine O; the field is 3 x 3 seen in
  * perspective, field 0 at the bottom left. Flag 114: X won; flag 215:

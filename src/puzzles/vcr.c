@@ -1,5 +1,5 @@
 /*
- * puzzle_vcr.c - puzzle 0, the VCR (chapter 1).
+ * vcr.c - puzzle 0, the VCR (chapter 1).
  */
 
 #include <string.h>

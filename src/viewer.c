@@ -24,7 +24,7 @@
 #include "cursor.h"
 #include "debug.h"
 #include "encounter.h"
-#include "puzzle.h"
+#include "puzzles/puzzle.h"
 #include "focus.h"
 #include "game.h"
 #include "input.h"

@@ -1,6 +1,6 @@
 /*
  * puzzle_int.h - what the puzzles share (puzzle.c runs them; each one
- * is in its own puzzle_<name>.c).
+ * is in its own file here: vcr.c, pipes.c ...).
  */
 
 #ifndef SAN_PUZZLE_INT_H

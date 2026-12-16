@@ -17,7 +17,7 @@
 #include "graphic.h"
 #include "screen.h"
 #include "script.h"
-#include "puzzle.h"
+#include "puzzles/puzzle.h"
 #include "encounter.h"
 #include "sound.h"
 #include "speech.h"

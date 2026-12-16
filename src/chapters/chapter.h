@@ -17,14 +17,8 @@ void chapter_object(int index);
  * calls it (Actor_update's call with no object). */
 void chapter_actor(int index);
 
-/* sntrm.exe 0x414CB0 Spec_playSoundPanning: a voice from an object (by
- * id) or an actor, quieter and panned with distance. */
-void chapter_play_sound(resource_id id, int attenuation, int who, int is_actor);
-
-/* sntrm.exe 0x414E30 Utils_getRandomBool: 30 in 10000. */
-int rarely(void);
-
-/* sntrm.exe 0x426620 Reaction_chapter3 */
-void chapter3_reaction(int n);
+/* g_reaction_functions (sntrm.exe 0x445198): the player names item
+ * `item` (Reaction_chapterN). */
+void chapter_reaction(int item);
 
 #endif /* SAN_CHAPTER_H */

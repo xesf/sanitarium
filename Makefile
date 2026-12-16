@@ -39,7 +39,7 @@ $(error No backend for $(HOST) yet. See docs/platforms.md)
 endif
 
 OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC)))
-HEADERS := $(wildcard src/*.h src/platforms/*.h)
+HEADERS := $(wildcard src/*.h src/chapters/*.h src/puzzles/*.h src/platforms/*.h)
 
 .PHONY: all clean run shots
 

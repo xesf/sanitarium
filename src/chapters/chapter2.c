@@ -12,7 +12,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-#include "chapter.h"
+#include "chapter_int.h"
 #include "chapter2.h"
 #include "actor.h"
 #include "cursor.h"
@@ -79,7 +79,7 @@ static int distance(int x1, int y1, int x2, int y2)
 }
 
 /* Chapter 2's part of sntrm.exe 0x4234C0 Puzzle_Lock_reset (the lock's
- * wheels are in puzzle_lock.c). */
+ * wheels are in puzzles/lock.c). */
 void chapter2_reset(void)
 {
     int i;

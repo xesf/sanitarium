@@ -1,6 +1,6 @@
 /*
  * puzzle.c - the puzzles (see puzzle.h): which one runs, the input, and
- * what they share. Each puzzle is in its own puzzle_<name>.c.
+ * what they share. Each puzzle is in its own file here.
  */
 
 #include <stdlib.h>

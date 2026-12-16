@@ -6,8 +6,8 @@
 #include <string.h>
 
 #include "actor.h"
-#include "chapter.h"
-#include "chapter2.h"
+#include "chapters/chapter.h"
+#include "chapters/chapter2.h"
 #include "game.h"
 #include "graphic.h"
 #include "polygon.h"

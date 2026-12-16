@@ -17,13 +17,15 @@ ENGINE_SRC := \
 	src/sound.c \
 	src/speech.c \
 	src/encounter.c \
-	src/chapter.c \
-	src/chapter2.c \
-	src/puzzle.c \
-	src/puzzle_lock.c \
-	src/puzzle_pipes.c \
-	src/puzzle_tictactoe.c \
-	src/puzzle_vcr.c \
+	src/chapters/chapter.c \
+	src/chapters/chapter1.c \
+	src/chapters/chapter2.c \
+	src/chapters/chapter3.c \
+	src/puzzles/lock.c \
+	src/puzzles/pipes.c \
+	src/puzzles/puzzle.c \
+	src/puzzles/tictactoe.c \
+	src/puzzles/vcr.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

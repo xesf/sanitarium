@@ -24,6 +24,9 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
   Every feature must work with a gamepad, with no emulated pointer.
 - The output is always wide (16:10 default, or 16:9); the toggle switches
   the view between wide and 4:3 with bars, never the output's shape.
+- Each chapter's own code (`Spec_`, `Reaction_`) goes in
+  `src/chapters/chapterN.c`, each puzzle in `src/puzzles/<name>.c`;
+  the engine reaches them only through `chapter.h` and `puzzle.h`.
 - Fixed 640 x 480 screens draw at `g_screen.origin_x`. Extension art
   holds only new pixels (docs/widescreen.md).
 - `data/`, `backup/` and `decomp/` are never published.

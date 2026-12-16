@@ -7,11 +7,11 @@
 #include <string.h>
 
 #include "actor.h"
-#include "chapter.h"
-#include "chapter2.h"
+#include "chapters/chapter.h"
+#include "chapters/chapter2.h"
 #include "cursor.h"
 #include "encounter.h"
-#include "puzzle.h"
+#include "puzzles/puzzle.h"
 #include "game.h"
 #include "graphic.h"
 #include "movie.h"
@@ -1932,26 +1932,6 @@ static int item_at(int i, int n, int x, int y)
     return x >= ix && x <= ix + 40 && y >= iy && y <= iy + 40;
 }
 
-/* g_reaction_functions (0x445198): the player names the item under the
- * pointer. Only chapter 1's (0x41C090) so far. */
-static void item_reaction(int item)
-{
-    switch (rd_u32(g_world.file.world + WS_CHAPTER)) {
-    case 1:
-        speech_reaction(item == 0 ? 61 : item == 1 ? 69 : 0);
-        break;
-    case 2:
-        chapter2_reaction(item);
-        break;
-    case 3:
-        chapter3_reaction(item);
-        break;
-    default:
-        san_log("item %d: the chapter's Reaction_ not written yet\n", item + 1);
-        break;
-    }
-}
-
 /* sntrm.exe 0x40DE20 Actor_updateAndDraw: the item icons, the one under
  * the pointer lit. Not yet: the item's name spoken when the pointer
  * comes onto it (g_reaction_functions, 0x445198), and chapter 4's
@@ -1974,7 +1954,7 @@ static void draw_items(void)
                                    : g_world.item_focus == i) {
             if (rd_s32(w + WS_ITEM_HOVER) != i + 1) {
                 sound_play(0x80120003u, 0, g_sound_sfx_volume, 0);
-                item_reaction(item - 1);
+                chapter_reaction(item - 1);
             }
             wr_s32(w + WS_ITEM_HOVER, i + 1);
             lit = 1;

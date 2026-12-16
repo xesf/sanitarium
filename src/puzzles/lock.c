@@ -1,5 +1,5 @@
 /*
- * puzzle_lock.c - puzzle 3, the lock (chapter 2, script 148).
+ * lock.c - puzzle 3, the lock (chapter 2, script 148).
  *
  * Three wheels of 44 frames, a notch every 4; a click turns one a notch
  * up (the lower half) or down (the upper half). At 32, 28, 0 the lock
@@ -8,7 +8,7 @@
 
 #include "puzzle.h"
 #include "puzzle_int.h"
-#include "chapter2.h"
+#include "chapters/chapter2.h"
 #include "cursor.h"
 #include "game.h"
 #include "graphic.h"
