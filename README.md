@@ -88,6 +88,17 @@ Page Down for the previous and next scene.
 
 `SAN_DEBUG=1` prints what the engine loads.
 
+### Saves and settings
+
+Saves and settings live in the save folder: `~/Library/Application
+Support/Sanitarium` on macOS, or `SANITARIUM_SAVE_DIR` when it is set. Saves
+are `SAVES/SAVE00.SAV` .. `SAVE25.SAV`, in the original game's format
+(slot 25 is the quick save). Settings are in `config.ini`, which the
+command line overrides.
+
+Until the game's menu exists, the debug menu (`--debug`, F1) saves and
+loads. `--load=<slot>` starts from a save.
+
 ## License
 
 GPL version 3 or later. See [LICENSE](LICENSE).

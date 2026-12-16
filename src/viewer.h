@@ -25,8 +25,8 @@ struct viewer_options {
     int encounter[4], encounter_ms; /* --encounter; [0] -1: none */
     int script_line;        /* --script=n:line */
     int script_ms;          /* --script=n:line@ms: queued then, script 1 or not */
-    int direct;
-    int run;            /* --run: the player runs the whole time */             /* --direct: play without a pointer */
+    int direct;             /* --direct: play without a pointer */
+    int run;                /* --run: the player runs the whole time */
     int presses;            /* --press: actions pressed, in --shot */
     int press_action[VIEWER_PRESSES], press_ms[VIEWER_PRESSES];
     int press_end_ms[VIEWER_PRESSES];   /* @ms-end: held until end; 0 one frame */
@@ -39,6 +39,8 @@ struct viewer_options {
     int mute;               /* --mute: no audio output */
     int movie;              /* --movie: play this movie; -1: none */
     int items[8];           /* --shot: the player's items (0: none) */
+    int load_slot;          /* --load: start from this save; -1: none */
+    int save_slot, save_ms; /* --save=slot@ms, in --shot; -1: none */
 };
 
 /* Returns the exit status. */

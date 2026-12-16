@@ -8,6 +8,7 @@
 #include "debug.h"
 #include "encounter.h"
 #include "game.h"
+#include "savegame.h"
 #include "graphic.h"
 #include "input.h"
 #include "movie.h"
@@ -26,8 +27,13 @@ struct debug_state g_debug = { 0, 0, 0, DEBUG_CAMERA_FOLLOW, 0, 0, 0, 0, 0, 0, 0
 
 enum {
     L_CAMERA, L_EDGES, L_AREAS, L_ACTORS, L_HOTSPOTS, L_FPS, L_PAUSE, L_STEP, L_SCENE,
-    L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_ENCOUNTER, L_VIEW, L_COUNT
+    L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_ENCOUNTER, L_VIEW, L_SAVE,
+    L_LOAD, L_COUNT
 };
+
+/* The save slot the save and load lines use: 25, the quick save's, at
+ * first. */
+static int s_slot = SAVEGAME_QUICK;
 
 static const char *const s_views[4] = { "original", "lines", "fit", "fill" };
 
@@ -105,6 +111,8 @@ static void change(int line, int by)
     case L_MOVIE: g_debug.movie = SAN_CLAMP(g_debug.movie + by, 0, 999); break;
     case L_ENCOUNTER: g_debug.encounter = SAN_CLAMP(g_debug.encounter + by, 0, 79); break;
     case L_VIEW: screen_toggle_aspect(); break;
+    case L_SAVE:
+    case L_LOAD: s_slot = wrap(s_slot + step, 0, SAVEGAME_QUICK); break;
     default: break;
     }
 }
@@ -136,6 +144,17 @@ static void run(int line)
             encounter_run(g_debug.encounter, 0, 0, 0, 0);
         }
         g_debug.open = 0;
+        break;
+    case L_SAVE:
+        if (savegame_save(s_slot, s_slot == SAVEGAME_QUICK ? "Quick save" : "Debug save")) {
+            g_debug.open = 0;
+        }
+        break;
+    case L_LOAD:
+        if (savegame_info(s_slot, NULL, NULL)) {
+            g_savegame_load_request = s_slot;
+            g_debug.open = 0;
+        }
         break;
     case L_MOVIE:
         if (!movie_play(g_debug.movie)) {
@@ -230,6 +249,20 @@ static void line_text(int line, char *s, size_t size)
     case L_MOVIE: snprintf(s, size, "Play movie %d", g_debug.movie); break;
     case L_ENCOUNTER: snprintf(s, size, "Run encounter %d", g_debug.encounter); break;
     case L_VIEW: snprintf(s, size, "View: %s", screen_aspect_name(g_screen.aspect)); break;
+    case L_SAVE:
+        snprintf(s, size, "Save to slot %d%s", s_slot, s_slot == SAVEGAME_QUICK ? " (quick)" : "");
+        break;
+    case L_LOAD: {
+        char name[SAVEGAME_NAME_SIZE];
+        int chapter;
+
+        if (savegame_info(s_slot, &chapter, name)) {
+            snprintf(s, size, "Load slot %d: chapter %d, %s", s_slot, chapter, name);
+        } else {
+            snprintf(s, size, "Load slot %d: empty", s_slot);
+        }
+        break;
+    }
     default: s[0] = '\0'; break;
     }
 }

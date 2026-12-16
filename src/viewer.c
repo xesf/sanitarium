@@ -25,6 +25,7 @@
 #include "debug.h"
 #include "encounter.h"
 #include "puzzles/puzzle.h"
+#include "savegame.h"
 #include "focus.h"
 #include "game.h"
 #include "input.h"
@@ -70,6 +71,22 @@ static int viewer_load(int scene)
     return 1;
 }
 
+/* A save file's game in place of this one (--load, the debug menu). */
+static int viewer_load_save(int slot)
+{
+    if (!savegame_load(slot)) {
+        fprintf(stderr, "save %d: cannot be loaded\n", slot);
+        return 0;
+    }
+    if (!screen_load_palette(rd_u32(g_world.file.world + WS_PALETTE))) {
+        fprintf(stderr, "save %d: the scene has no palette\n", slot);
+    }
+    printf("save %d: scene %d (chapter %u), frame %u, player %d\n", slot, g_world.scene,
+           (unsigned)rd_u32(g_world.file.world + WS_CHAPTER), (unsigned)g_world.frames,
+           g_world.player);
+    return 1;
+}
+
 static void background_size(int *w, int *h)
 {
     struct graphic_frame bg;
@@ -109,6 +126,13 @@ static void viewer_center(struct viewer *v)
     v->camera_x = (float)(x - g_screen.width / 2);
     v->camera_y = (float)(y - g_screen.height / 2);
     viewer_clamp(v);
+}
+
+/* After a load: the camera the save had. */
+static void viewer_keep_camera(struct viewer *v)
+{
+    v->camera_x = (float)world_camera_x();
+    v->camera_y = (float)world_camera_y();
 }
 
 static void viewer_draw(const struct viewer *v)
@@ -469,10 +493,14 @@ int viewer_run(const struct viewer_options *opt)
     /* Heard only in the window; a --shot keeps the sounds' timing. */
     sound_init(opt->shot == NULL && !opt->mute);
     puzzle_reset();     /* Game_reset's table: a new game */
-    if (!viewer_load(opt->scene)) {
+    if (opt->load_slot >= 0 ? !viewer_load_save(opt->load_slot) : !viewer_load(opt->scene)) {
         return 1;
     }
-    viewer_center(&v);
+    if (opt->load_slot >= 0) {
+        viewer_keep_camera(&v);
+    } else {
+        viewer_center(&v);
+    }
     if (opt->camera_x >= 0) v.camera_x = (float)opt->camera_x;
     if (opt->camera_y >= 0) v.camera_y = (float)opt->camera_y;
     viewer_clamp(&v);
@@ -504,12 +532,19 @@ int viewer_run(const struct viewer_options *opt)
                 if (opt->flags[k] > 0) {
                     game_flag_set(opt->flags[k]);
                 }
-                wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_REACTIONS + 4 * k,
-                       opt->items[k]);
+                if (opt->items[0] != 0) {   /* --items: the player's items */
+                    wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_REACTIONS + 4 * k,
+                           opt->items[k]);
+                }
             }
         }
         if (opt->place_x >= 0) {
             actor_set_position(g_world.player, opt->place_x, opt->place_y, 8, 0);
+        }
+        if (opt->save_slot >= 0 && opt->save_ms <= 0) {
+            printf("save %d before the first frame: %s\n", opt->save_slot,
+                   savegame_save(opt->save_slot, "Shot") ? "written" : "failed");
+            ((struct viewer_options *)opt)->save_slot = -1;
         }
         world_update(0);    /* the first frame sets each actor's area */
         if (opt->walk_x >= 0) {
@@ -551,6 +586,11 @@ int viewer_run(const struct viewer_options *opt)
                 }
             }
             world_update(t);
+            if (opt->save_slot >= 0 && t >= (u32)opt->save_ms) {
+                printf("frame %u: save %d %s\n", (unsigned)g_world.frames, opt->save_slot,
+                       savegame_save(opt->save_slot, "Shot") ? "written" : "failed");
+                ((struct viewer_options *)opt)->save_slot = -1;
+            }
             if (opt->script >= 0 && g_world.scene == opt->scene
                 && (opt->script_ms > 0 ? t >= (u32)opt->script_ms : script_in_queue(1) == 0)) {
                 if (opt->field_638 >= 0) {
@@ -639,6 +679,14 @@ int viewer_run(const struct viewer_options *opt)
         viewer_update(&v);
         if (debug_run_frame()) {
             world_update(platform_ticks() - started);
+        }
+        if (g_savegame_load_request >= 0) {
+            int slot = g_savegame_load_request;
+
+            g_savegame_load_request = -1;
+            if (viewer_load_save(slot)) {
+                viewer_keep_camera(&v);
+            }
         }
         if (!viewer_follow_world(&v, 0)) {
             break;

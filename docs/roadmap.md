@@ -102,8 +102,8 @@ See `controls.md`.
       the lines with their sounds, leaving; with the pointer or the pad.
       `--encounter` and the debug menu start one (the original's debug
       command 5).
-- [ ] Encounter variables and keywords in the save files; the subtitles
-      setting in the menu.
+- [x] Encounter variables and keywords in the save files.
+- [ ] The subtitles setting in the menu.
 - [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
 - [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
       VCR done).
@@ -143,7 +143,12 @@ See `controls.md`.
 - [ ] The cursor's gate on the scene's clicks (no clicks while it is
       hidden, unless g_flag1) and the click that skips a line (script
       opcodes 0x40 .. 0x42 with g_flag1 / g_flag2).
-- [ ] `Menu_`, `Savegame_`, `Config_`, loading original saves.
+- [x] `Savegame_`: the original's save files, byte for byte; the debug
+      menu's save and load lines, `--save` and `--load`.
+- [x] `Config_`: config.ini in the save folder, the original's values by
+      name, our own in [Port].
+- [ ] `Menu_` (with the pad), the scene titles, the CD prompt.
+- [ ] Load a save made by the original game (none at hand to check).
 - [ ] Play through every chapter, and compare with the original.
 
 ## 7. Widescreen

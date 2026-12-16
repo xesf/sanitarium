@@ -175,13 +175,93 @@ Backgrounds by scene (frame 0 of the background graphic):
 | 16 | 12 | 1398 x 1121 |
 | 17 | 13 | 640 x 480 |
 
-### Saves
+### Saves (checked)
 
-`Savegame_saveData` (0x4114E0) writes blocks in the same format as the
-scene file (u32 size, u32 count, data): level, name, version header, Game
-Stats (1512 bytes), World Stats (951928 bytes), Blowup Puzzle Data (752),
-Encounter Data (109 x n), Encounter Variables (2 x n), Action Lists
-(7096 x n), Time. Loading original saves is a goal.
+`SAVES\SAVE%02d.SAV`, written by `Savegame_saveData` (0x4114E0, read
+from its disassembly) in the scene file's block format (u32 size, u32
+count, data):
+
+| Block | Size x count | From |
+|---|---|---|
+| Level | 4 x 1 | `g_scene.chapter`; the load opens scene chapter + 4 |
+| Game Name | 1 x 45 | |
+| Version Length, Version, Build | 4, 1 x 11, 4 | 11, "v1.01 FINAL", 851 (`Savegame_writeHeader`) |
+| Game Stats | 0x5E8 x 1 | 0x5431A0 .. 0x543788 |
+| World Stats | 0xE8678 x 1 | `g_scene`, 0x45AB20 |
+| Blowup Puzzle Data | 0x2F0 x 1 | 0x45A820 .. 0x45AB10 |
+| Encounter Data | 109 x n | n: u16 at 0x45A808 (`and ecx, 0xffff`) |
+| Encounter Variables | 2 x n | n: u16 at 0x45A80A |
+| Action Lists | 7096 x numScripts | absent when numScripts (world + 0xD6A44) is 0 |
+| Time | 4 x 1 | `Game_getTick`, the time now (not the last frame's) |
+
+`Savegame_canSave` (0x4113C0) asks for 954315 + 45 + 109 n + 2 (m + 3548
+numScripts) bytes, which is exactly the blocks and their 12 headers: a
+check of the layout. numScripts at world + 0xD6A44 equals the Action
+Lists count in SCN.005, 006 and 017.
+
+`Resource_readFile` (0x410D10) refuses a block whose record size or count
+is larger than expected. `Savegame_readHeader` takes any version.
+
+**Game Stats** is not only the flags. The offsets below come from the
+addresses the exe stores to (llvm-objdump over 0x401000 .. 0x440000):
+
+| Offset | Address | What | Here |
+|---|---|---|---|
+| 0x000 | 0x5431A0 | gameFlags, 0x208 bytes (4160 flags; the scripts use up to 2000) | game.c |
+| 0x208 | 0x5433A8 | the once ambients played, 15 x s32 | `g_world.ambient_done` |
+| 0x244 | 0x5433E4 | the timed ambients' next tick, 15 x u32 | `g_world.ambient_next` |
+| 0x284 | 0x543424 | g_sceneFrameCounter | kept as loaded |
+| 0x288 | 0x543428 | g_scriptQueue: 10 x { script, line, actor, next, prev } (`Script_queueScript` 0x401050) | `g_scripts` |
+| 0x350, 0x354 | 0x5434F0 | the queue's first and last | |
+| 0x358, 0x35C | 0x5434F8 | g_object_x, g_object_y | |
+| 0x360 | 0x543500 | g_skipProcessing | `g_scripts.skip` |
+| 0x364 | 0x543504 | g_encounter_isRunning | never saved set |
+| 0x368 | 0x543508 | g_playerIndex | |
+| 0x36C .. 0x378 | 0x54350C | g_scene_xLeft, _yTop, _offsetIndex, _offsetAdd, floats (the stores at 0x402B31 .. 0x402BB4) | the camera pan |
+| 0x3E0 .. 0x3F4 | 0x543580 | g_skipDrawSceneFlag, g_matteVar1, g_actorUpdateEnabledCheck, g_matteInitialized, g_mattePlaySound, g_screenUpdateCount | |
+| 0x518, 0x51C | 0x5436B8 | g_sceneFlag1, g_nextScreenUpdate | |
+| 0x520 | 0x5436C0 | g_viewedMovies[49] | config.ini |
+
+The fonts and cursors (0x3B4 ..) and the other fields are kept as the
+last load left them. g_flag1 (0x45755E) and the actors' timers
+(0x4468F0, 0x4559B0) are outside every block: a load does not keep them,
+in the original either.
+
+**Blowup Puzzle Data** maps these (IDA's globals, and the stores of the
+reset routines: `Puzzle_Lock_reset` 0x4234C0, `Puzzle_Morgue_reset`
+0x42E0B0):
+
+| Address | What |
+|---|---|
+| 0x45A820 .. 0x45A84C | VCR: power, rewind, play, stop; holes x 3; jacks x 3; the TV's frame (0x45A848); done |
+| 0x45A854 .. 0x45A85C | the lock's wheels |
+| 0x45A860 .. 0x45A8D0 | the pipes' 29 node masks |
+| 0x45A8D4 | the wheel's position |
+| 0x45A8D8, 0x45A914, 0x45A958 | the boards' charsUsed (9, 9, 12 ints), solvedText (20, 20, 28 bytes), textPos (0x45A910, 0x45A94C, 0x45A9A4) |
+| 0x45A9D8 .. 0x45A9EC | the morgue door's bolts: steps, out, drawn open |
+| 0x45AA40 .. 0x45AAAC | the time machine: dials, pressed bytes (0x45AA58), the dial points (constants), the carriage's point (0x45AA88), increments, the dial it is at, step, target |
+| 0x45AAB4, 0x45AAB8 | the clock's hand and weight |
+| 0x45AABC .. 0x45AAD8 | the fisherman's panels, button, count |
+
+The rest (0x45A9A8 .. 0x45A9D4, puzzle 11 at 0x45A9F0 .., the hive at
+0x45AADC ..) is kept as the last load left it.
+
+**Quick save.** `Savegame_quickSave` (0x4150C0) sets g_savegame_index to
+24, the menu's last slot, but reads the name of file 25;
+`Savegame_quickLoad` (0x414F90) loads SAVE25.SAV, which nothing writes.
+An original bug: a quick save overwrote slot 24 and a quick load did
+nothing. Both use slot 25 here.
+
+**Checked here** (`SANITARIUM_SAVE_DIR`, `--save`, `--load`): for each
+of scenes 5 .. 17, a save at 20 s, then a load followed at once by a
+save, gives the same file except for what `Scene_enterLoaded` (0x40E2C0)
+sets again: the player's last update and the scroll rect. The shot after
+the load is the shot at the save, pixel for pixel. A chapter 2 save with
+items and flags given, and its puzzle block filled with other values,
+keeps them all. Run on, a loaded game drifts from the unbroken one only
+through what no block holds (the actors' timers, the random seed), as
+the original's would. No save from the original game was at hand to
+load.
 
 ## Walking (checked)
 

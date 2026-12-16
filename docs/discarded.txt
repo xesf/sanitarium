@@ -90,3 +90,11 @@
 
 # Chapter 10
 0041D7F0 Spec_chapter10: calls only an empty routine (nullsub_2)
+
+# Settings and saves: config.ini replaces the registry (src/config.c).
+004307C0 Config_writeRegistryKeyString: the registry; config.ini is written whole by config_save
+00430840 Config_readRegistryKeyString: the registry; config_load parses config.ini
+004308C0 Config_writeRegistryKey: the registry; config.ini is written whole by config_save
+00430940 Config_readRegistryKey: the registry; config_load parses config.ini
+0041A0E0 Config_isKeyAssigned: keys for quick save and the player switch; the engine sees only actions (input.h)
+004113C0 Savegame_canSave: GetDiskFreeSpaceA before a save; a failed or short write fails savegame_save and removes the file

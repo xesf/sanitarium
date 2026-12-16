@@ -42,7 +42,9 @@ he can act on.
 | Full screen | | F11, Alt+Return |
 | Debug menu (only with `--debug`) | Select held, then Start | F1 |
 
-The camera follows Max, as in the original. The debug menu has a free
+The camera follows Max, as in the original. The debug menu's last two
+lines save to and load from a slot (left and right choose it; 25 is the
+quick save's). The debug menu has a free
 camera (WASD, the right stick and, when asked, the pointer at an edge);
 walking brings back the follow camera.
 
