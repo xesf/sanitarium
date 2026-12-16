@@ -117,6 +117,24 @@ See `controls.md`.
       optional extension art in its own pack; off by default, the
       original frames untouched, the engine picking the in-betweens only
       when the pack is there.
+- [ ] Upscaled art: backgrounds, sprites, animations, portraits and
+      fonts upscaled by a model (2x or 3x), as an optional pack built by
+      the owner from their own data (a tool, nothing shipped), off by
+      default. What it needs from the engine:
+  - a true colour path: the frame is drawn at the higher size in RGB,
+    with the 8 bit path kept as the reference for `make shots`;
+  - the palette effects redone in RGB: fades, the grey matte, gamma,
+    the shade and cross-fade tables (`Screen_drawTrans`,
+    `Screen_blitCrossfade`), and palette changes per action area;
+  - the game logic left at 640 x 480: hit tests, masks, walk areas and
+    the object rects keep reading the original frames; only drawing
+    picks the upscaled one;
+  - each upscaled frame keeps its hotspot and transparent pixels in
+    step with the original (checked by the tool), so actors do not
+    shift or grow halos;
+  - one pack format with the widescreen extension art and the
+    in-between frames, each entry naming the original resource and
+    frame it replaces.
 
 ## Releases
 
