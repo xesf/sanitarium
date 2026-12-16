@@ -46,6 +46,7 @@ int movie_view_from_name(const char *name)
 }
 
 enum { CAPTIONS_MAX = 64 };
+#define CAPTION_TOP 400     /* the caption rows, 400 .. 480 */
 #define CAPTION_FONT 0x80010039u
 
 struct caption {
@@ -153,15 +154,15 @@ static int open_player(struct player *pl, int number)
     return 1;
 }
 
-/* Where the picture goes on the view, as g_movie_view asks. The caption
- * rows (400 .. 480) stay free unless the view fills the height. */
-static void place(int sw, int sh, int captions, int *x, int *y, int *w, int *h)
+/* Where the picture goes on the view, as g_movie_view asks: centred,
+ * with even bars. Not the original's placement in the fit view, which
+ * kept the caption rows (400 .. 480) free and so left a thin bar above
+ * and a thick one below; the captions go over the picture there. */
+static void place(int sw, int sh, int *x, int *y, int *w, int *h)
 {
-    int room = g_screen.height - (captions ? 80 : 0);
-
     if (g_movie_view == MOVIE_VIEW_FIT) {
         /* The larger scale that keeps both sides in, in 1/1000. */
-        int by_w = g_screen.width * 1000 / sw, by_h = room * 1000 / sh;
+        int by_w = g_screen.width * 1000 / sw, by_h = g_screen.height * 1000 / sh;
         int k = SAN_MIN(by_w, by_h);
 
         *w = sw * k / 1000;
@@ -175,15 +176,11 @@ static void place(int sw, int sh, int captions, int *x, int *y, int *w, int *h)
     }
     *x = (g_screen.width - *w) / 2;
     *y = (g_screen.height - *h) / 2;
-    if (captions && *h <= room) {
-        *y = SAN_MIN(*y, room - *h);
-    }
 }
 
-static void picture_rect(const struct smk *s, int captions, int *x, int *y, int *w, int *h)
+static void picture_rect(const struct smk *s, int *x, int *y, int *w, int *h)
 {
-    place(smk_width(s), smk_height(s) * (smk_interlaced(s) || smk_doubled(s) ? 2 : 1), captions,
-          x, y, w, h);
+    place(smk_width(s), smk_height(s) * (smk_interlaced(s) || smk_doubled(s) ? 2 : 1), x, y, w, h);
 }
 
 void movie_bars(int bars, int *top, int *bottom)
@@ -196,8 +193,8 @@ void movie_bars(int bars, int *top, int *bottom)
         return;
     }
     bars = SAN_MIN(bars, MOVIE_BARS);
-    /* The movies' own picture, 640 x 320, with the captions' rows. */
-    place(640, 320, g_movie_subtitles, &x, &y, &w, &h);
+    /* The movies' own picture, 640 x 320. */
+    place(640, 320, &x, &y, &w, &h);
     *top = bars * y / MOVIE_BARS;
     *bottom = bars * (g_screen.height - y - h) / MOVIE_BARS;
 }
@@ -205,7 +202,7 @@ void movie_bars(int bars, int *top, int *bottom)
 /* sntrm.exe 0x433390 Movie_decodeFrame with 0x433350 Movie_setupPalette:
  * the picture, placed by picture_rect; in the original view interlaced
  * movies keep every other line black. */
-static void draw_picture(const struct smk *s, int captions)
+static void draw_picture(const struct smk *s)
 {
     int sw = smk_width(s), sh = smk_height(s);
     int lines = smk_interlaced(s) || smk_doubled(s) ? 2 : 1;
@@ -216,7 +213,7 @@ static void draw_picture(const struct smk *s, int captions)
     if (smk_palette_changed(s)) {
         screen_set_palette(smk_palette(s));
     }
-    picture_rect(s, captions, &x0, &y0, &dw, &dh);
+    picture_rect(s, &x0, &y0, &dw, &dh);
     if (dw <= 0 || dh <= 0 || dw > 4096) {
         return;
     }
@@ -252,7 +249,7 @@ static void draw_picture(const struct smk *s, int captions)
  * caption of this frame, redrawn twice when it changes. */
 static void draw_caption(struct player *pl)
 {
-    int frame = smk_frame(pl->smk), index;
+    int frame = smk_frame(pl->smk), index, over, below;
 
     if (pl->caption_count == 0) {
         return;
@@ -268,13 +265,23 @@ static void draw_caption(struct player *pl)
         pl->shown = index;
         pl->redraw = 2;
     }
-    if (g_movie_view == MOVIE_VIEW_FILL) {
+    {
+        int x, y, w, h;
+
+        picture_rect(pl->smk, &x, &y, &w, &h);
+        over = y + h > CAPTION_TOP;
+        below = SAN_MAX(y + h, 0);
+    }
+    if (over) {
         /* Over the picture, drawn again on each frame. */
         pl->redraw = 1;
     }
     if (pl->redraw > 0) {
-        if (g_movie_view != MOVIE_VIEW_FILL) {
-            screen_fill_rect(g_screen.origin_x, 400, SCREEN_BASE_WIDTH, 80, 0);
+        if (!over) {
+            screen_fill_rect(g_screen.origin_x, CAPTION_TOP, SCREEN_BASE_WIDTH, g_screen.height - CAPTION_TOP, 0);
+        } else if (below < g_screen.height) {
+            /* The bar under the picture, which no frame redraws. */
+            screen_fill_rect(0, below, g_screen.width, g_screen.height - below, 0);
         }
         if (pl->shown >= 0) {
             const char *t = text_get(s_caption_texts[pl->number] + (u32)pl->shown);
@@ -327,7 +334,7 @@ int movie_play(int number)
         while ((s32)(platform_ticks() - due) < 0) {
             platform_delay(1);
         }
-        draw_picture(pl.smk, pl.caption_count > 0);
+        draw_picture(pl.smk);
         draw_caption(&pl);
         screen_present();
         input_update();
@@ -362,7 +369,7 @@ int movie_shot(int number, int ms)
     screen_clear(0);
     last = (int)((u64)(u32)ms * 1000u / smk_frame_us(pl.smk));
     while (smk_frame(pl.smk) < last && smk_next(pl.smk)) {
-        draw_picture(pl.smk, pl.caption_count > 0);
+        draw_picture(pl.smk);
         draw_caption(&pl);
     }
     smk_close(pl.smk);
