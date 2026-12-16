@@ -43,6 +43,7 @@ extern const struct puzzle g_puzzle_timemachine;
 extern const struct puzzle g_puzzle_hive_machine;
 extern const struct puzzle g_puzzle_hive_control;
 extern const struct puzzle g_puzzle_fisherman;
+extern const struct puzzle g_puzzle_clock;
 
 /* Each puzzle's part of Game_reset. */
 void puzzle_vcr_reset(void);
@@ -54,6 +55,7 @@ void puzzle_hive_control_reset(void);
 void puzzle_morguedoor_reset(void);
 void puzzle_timemachine_reset(void);
 void puzzle_fisherman_reset(void);
+void puzzle_clock_reset(void);
 
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */

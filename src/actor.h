@@ -96,4 +96,15 @@ u32 actor_graphic(int index, int slot);
  * of its graphics 15 .. 19 (an idle animation that goes with a line). */
 int actor_idle_with_line(int index);
 
+/* sntrm.exe 0x401830 Actor_process_401830 (opcode 0x5D): actor `index`
+ * is mirrored by actor `image` while inside area `area_id` (-1: always),
+ * on the side `type` of a line at (x, y), or the area's polygon's corner
+ * on that side when x is 0. */
+void actor_reflect(int index, int image, int area_id, int type, int dx, int dy, int has,
+                   int x, int y);
+
+/* sntrm.exe 0x401320 Actor_updateDirection: the image follows the actor
+ * (place, direction, graphic and frame). */
+void actor_update_reflection(int index);
+
 #endif /* SAN_ACTOR_H */

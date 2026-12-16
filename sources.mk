@@ -26,7 +26,10 @@ ENGINE_SRC := \
 	src/chapters/chapter6.c \
 	src/chapters/chapter7.c \
 	src/chapters/chapter8.c \
+	src/chapters/chapter9.c \
+	src/chapters/chapter10.c \
 	src/puzzles/boards.c \
+	src/puzzles/clock.c \
 	src/puzzles/fisherman.c \
 	src/puzzles/hivecontrol.c \
 	src/puzzles/hivemachine.c \

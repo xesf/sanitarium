@@ -28,6 +28,7 @@ struct world {
                                  * -1: the game quits (opcode 0x50) */
     int skip_draw;              /* g_skipDrawSceneFlag */
     int busy;                   /* g_globalFlag1: a script holds the player */
+    int next_player;            /* g_scene.nextPlayer (chapter 9), or -1 */
     int run;                    /* not in the original: the player runs */
     int scene_flag1;            /* g_sceneFlag1 */
     /* The matte bars of movies and encounters (Encounter_drawScreen):

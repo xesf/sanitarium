@@ -657,6 +657,53 @@ placed by the machine code (queue at 0x543428):
   return at 56. A wrong order (4, 0) then the button puts them out, and
   panel 4 can be pressed again. A scan of SCN.012's 197 scripts (queued
   at 2 s) found nothing not written.
+- Chapter 9 (0x42FBA0 Spec_chapter9): objects 2514 .. 2519 at frame 3
+  count flags 776 .. 781 and queue the script of area 2524, 2518 ..
+  2523 for 0 .. 6 of them; its sound half is nullsub_2. Reaction_chapter9
+  (0x42FD10): lines 284, 285, 286, 329 .. 332, 322, (8: none), 465.
+- Chapter 9's player change, read from the disassembly:
+  - opcode 0x61 calls Actor_updatePlayerChapter9 (0x409270) once, then
+    waits while g_scene.nextPlayer (0x54312C) is not -1;
+  - 0x409270: g_playerIndex is at 0x543508; actors are 0x9A4 bytes from
+    base 0x50188C, so 0x502238, 0x502BDC and 0x503580 are actors 1, 2
+    and 3's graphic. 1 to 2 / 3 takes graphic 7 / 8 from its last
+    frame; 2 to 1 / 3 graphic 4 / 3 from frame 0; 3 to 1 / 2 graphic 5
+    from frame 0 / 6 from its last; then status 21. The frame count is
+    the new graphic's (the export passes the player instead);
+  - Actor_updateStatus21 (0x40C250): graphics 3, 4, 5 play forwards and
+    switch the palette half way, the others backwards and set it every
+    frame; at the end Scene_changePlayer(next), status 4, next -1;
+  - the palettes: g_scene + 0x124 + 4 n, the scene's graphic n - 1;
+  - Scene_changePlayer (0x405140), chapter 9: the new one takes the
+    player's feet and direction, 8 item slots (rep movsd ecx 8 at
+    +0x618), the palette and one of flags 635 .. 637; the old one is
+    hidden. Scene_enter ends with Scene_changePlayer(1) in chapter 9.
+  - Checked: SCN.013's script 1 turns 1 into 3 (frames 28 .. 43), then
+    into 2 (43 .. 58).
+- Reflections (opcode 0x5D, 0x401830 Actor_process_401830; 0x401320
+  Actor_updateDirection), from the disassembly: fields at actor +0x974
+  (has), +0x978 (side 0 .. 8), +0x97C (area index or -1), +0x980 (the
+  image actor), +0x984 / +0x988 (the line: the area polygon's corner on
+  that side when param 8 is 0), +0x98C / +0x990 (added), +0x994 ..
+  +0x9A0 (the ends, unread). The image's graphic is its own set's
+  [k - k % 5 + direction folded to 0 .. 4], where k is the actor's
+  graphic's slot; its frame count is that graphic's (the export passes
+  the direction). Original bug: with the graphic not found the image's
+  is set from an unset local; here it is kept. Checked: SCN.014 script
+  6 at (520, 790) puts actor 1 at (520, 694) (line y 750, dy -16).
+- Chapter 10: Spec_chapter10 (0x41D7F0) calls only nullsub_2 (discarded);
+  Reaction_chapter10 (0x41D860): lines 91 .. 95.
+- The clock (puzzle 12, 0x41D3E0), from the disassembly: 12 hour rects
+  at 0x441A30 (to 0x441AF8), the hand's frame per hour at 0x441990
+  (2, 4, 6, 8, 10, 11, 13, 15, 17, 19, 21, 0); the pendulum (graphic 2)
+  at 0x441A00, the hand (3) at 0x441A08, the weight (4, frame 6) at
+  0x441A10. State: 0x456394 pendulum, 0x45AAB4 hand (10 at start),
+  0x45AAB8 weight, 0x456398 target, 0x45638C turning, 0x456390 leave.
+  A click sets the target and steps once, the cursor hidden; each update
+  steps the hand towards it; on arrival the cursor shows and the hand on
+  frame [11] (0, twelve) sets flag 511, which ends it. Checked: hour 12
+  with the pad sets flag 511 and script 25 plays line 36's sound; hour 1
+  then cancel leaves on the other branch (line 48).
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28

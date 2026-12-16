@@ -87,3 +87,6 @@
 
 # Chapter 8
 0042F9B0 Scene_world_setWheelObjecs: the wheels' object indexes, kept at each Scene_enter; chapters/chapter8.c finds the wheels by id where it uses them
+
+# Chapter 10
+0041D7F0 Spec_chapter10: calls only an empty routine (nullsub_2)

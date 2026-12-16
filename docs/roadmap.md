@@ -127,6 +127,10 @@ See `controls.md`.
 - [x] Chapter 8: its sounds, the six lights, the seven wheels, object
       2500's item, its reactions, and puzzle 14 (the fisherman, scripts
       93 and 116).
+- [x] Chapter 9: the three players and the change between them (opcode
+      0x61, status 21), the counted flags, its reactions.
+- [x] Chapter 10: its reactions, reflections (opcode 0x5D), and puzzle
+      12 (the clock, script 25).
 - [x] Encounter portraits without their black (new): the black that
       reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk

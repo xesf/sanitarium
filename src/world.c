@@ -10,6 +10,7 @@
 #include "actor.h"
 #include "chapters/chapter.h"
 #include "chapters/chapter2.h"
+#include "chapters/chapter9.h"
 #include "cursor.h"
 #include "encounter.h"
 #include "puzzles/puzzle.h"
@@ -169,6 +170,10 @@ int world_enter(int scene)
     g_world.scene_flag1 = 1;
     wr_u32(player + ACTOR_LAST_UPDATE, g_world.frames);
     actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
+    g_world.next_player = -1;
+    if (rd_u32(g_world.file.world + WS_CHAPTER) == 9) {
+        world_change_player(1);
+    }
     return 1;
 }
 
@@ -975,7 +980,7 @@ void world_change_player(int index)
         return;
     }
     if (rd_u32(ws + WS_CHAPTER) == 9) {
-        san_log("Scene_changePlayer(%d) in chapter 9: not written yet\n", index);
+        chapter9_take_place(index);
         return;
     }
     g_world.player = index;

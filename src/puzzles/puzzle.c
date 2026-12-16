@@ -156,6 +156,7 @@ static void fill_table(void)
     s_puzzles[8] = g_puzzle_board_key;
     s_puzzles[9] = g_puzzle_writings;
     s_puzzles[11] = g_puzzle_morguedoor;
+    s_puzzles[12] = g_puzzle_clock;
     s_puzzles[13] = g_puzzle_timemachine;
     s_puzzles[14] = g_puzzle_fisherman;
     s_puzzles[15] = g_puzzle_hive_machine;
@@ -326,5 +327,6 @@ void puzzle_reset(void)
     puzzle_morguedoor_reset();
     puzzle_timemachine_reset();
     puzzle_fisherman_reset();
+    puzzle_clock_reset();
     s_current = -1;
 }

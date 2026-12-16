@@ -17,6 +17,7 @@
 #include "graphic.h"
 #include "screen.h"
 #include "script.h"
+#include "chapters/chapter9.h"
 #include "puzzles/puzzle.h"
 #include "encounter.h"
 #include "sound.h"
@@ -428,9 +429,7 @@ static int beside(int index, int *out_x, int *out_y, int *out_dir)
  * reflection follows it. Not yet: scenes with reflections. */
 static void update_reflection(int index)
 {
-    if (get(actor_at(index), ACTOR_REFLECTION) != 0) {
-        not_written("reflections (Actor_updateDirection)");
-    }
+    actor_update_reflection(index);
 }
 
 /* The start of a camera pan, shared by opcodes 0x08 and 0x43: the target
@@ -1361,7 +1360,10 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case SCRIPT_QUEUE_AREA_SCRIPT:
         script_queue(get(action_by_id(param(cmd, 1)), ACTION_SCRIPT), param(cmd, 2));
         break;
-    case SCRIPT_REFLECTION: not_written("reflections (Actor_process_401830)"); break;
+    case SCRIPT_REFLECTION:
+        actor_reflect(param(cmd, 1), param(cmd, 2), param(cmd, 3), param(cmd, 4), param(cmd, 5),
+                      param(cmd, 6), param(cmd, 7), param(cmd, 8), param(cmd, 9));
+        break;
     case SCRIPT_CLEAR_REFLECTION:  /* sntrm.exe 0x4019F0 Actor_clearFields */
         memset(actor_at(param(cmd, 1)) + ACTOR_REFLECTION, 0, 52); break;
     case SCRIPT_WAIT_OBJECT_END: {
@@ -1380,7 +1382,20 @@ static int command(struct run *r, u8 *cmd, int *guard)
         wr_u32(a + ACTION_FLAGS, param(cmd, 2) ? rd_u32(a + ACTION_FLAGS) | 1 : rd_u32(a + ACTION_FLAGS) & ~1u);
         break;
     }
-    case SCRIPT_CHANGE_PLAYER_CHAPTER9: not_written("chapter 9's player change"); break;
+    case SCRIPT_CHANGE_PLAYER_CHAPTER9:
+        /* Starts the change, then waits for its end (next_player -1). */
+        if (param(cmd, 2)) {
+            if (g_world.next_player == -1) {
+                set_param(cmd, 2, 0);
+            } else {
+                r->yield = 1;
+            }
+        } else {
+            chapter9_change_player(param(cmd, 1));
+            set_param(cmd, 2, 1);
+            r->yield = 1;
+        }
+        break;
     case SCRIPT_SHOW_MENU: not_written("the menu (Menu_show)"); break;
     case SCRIPT_WAIT_SPEECH:  /* waits for the speech */
         if (!sound_playing((int)speech_sound())) {

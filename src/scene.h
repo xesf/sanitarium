@@ -160,7 +160,15 @@ enum {
     ACTOR_HALF_HEIGHT = 0x94C,
     ACTOR_REFLECTION = 0x970,   /* drawn reflected (Actor_updateDirection) */
     ACTOR_HAS_REFLECTION = 0x974, /* field_974: actor REFLECTED_BY is its */
+    ACTOR_REFLECT_TYPE = 0x978, /* field_978: the mirror's side, 0 .. 8 */
+    ACTOR_REFLECT_AREA = 0x97C, /* actionIdx1: reflected only inside, or -1 */
     ACTOR_REFLECTED_BY = 0x980,   /* reflection (opcode 0x5D) */
+    ACTOR_REFLECT_X = 0x984,    /* field_984 / 988: the mirror's line */
+    ACTOR_REFLECT_Y = 0x988,
+    ACTOR_REFLECT_DX = 0x98C,   /* field_98C / 990: added to the image */
+    ACTOR_REFLECT_DY = 0x990,
+    ACTOR_REFLECT_ENDS = 0x994, /* field_994 .. 9A0: the line's ends, 1000
+                                 * on each side at 30 degrees (unread) */
     ACTOR_SOUND_ATTENUATION = 0x968, /* field_968: of ACTOR_SOUND */
     ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
 };

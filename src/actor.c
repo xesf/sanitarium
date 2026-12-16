@@ -8,6 +8,7 @@
 #include "actor.h"
 #include "chapters/chapter.h"
 #include "chapters/chapter2.h"
+#include "chapters/chapter9.h"
 #include "game.h"
 #include "graphic.h"
 #include "polygon.h"
@@ -828,7 +829,7 @@ void actor_update(int index)
         }
         break;
     case 21:
-        not_written("status 21 (changing player)", index);
+        chapter9_status21(index);
         break;
     default:
         break;
@@ -837,10 +838,182 @@ void actor_update(int index)
     if (index != g_world.player && chapter() != 9) {
         chapter_actor(index);
     }
-    if (get(index, ACTOR_REFLECTION)) {
-        not_written("reflection", index);
-    }
+    actor_update_reflection(index);
     if (get(index, ACTOR_KIND) != 5) {
         update_area(index);
+    }
+}
+
+void actor_reflect(int index, int image, int area_id, int type, int dx, int dy, int has,
+                   int x, int y)
+{
+    int area = area_id != -1 ? world_action_index(area_id) : -1;
+    /* cos and sin of 30 degrees, times 1000, as the original's casts */
+    const int c = 866, sn = 500;
+
+    set(index, ACTOR_REFLECTED_BY, image);
+    set(index, ACTOR_REFLECT_AREA, area);
+    set(index, ACTOR_REFLECT_TYPE, type);
+    set(index, ACTOR_REFLECT_DX, dx);
+    set(index, ACTOR_REFLECT_DY, dy);
+    set(index, ACTOR_HAS_REFLECTION, has);
+    if (area == -1) {
+        x = y = 0;
+    } else if (x == 0) {
+        /* The polygon's corner on that side. */
+        const u8 *poly = scene_polygon(&g_world.file,
+                                       rd_s32(scene_action(&g_world.file, area) + ACTION_POLYGON));
+        int n = (int)(rd_u32(poly) & 0xFFFF), k;
+
+        x = rd_s32(poly + 4);
+        y = rd_s32(poly + 8);
+        for (k = 1; k < n; k++) {
+            int px = rd_s32(poly + 4 + 8 * k), py = rd_s32(poly + 8 + 8 * k);
+
+            switch (type) {
+            case 0: if (y > py) y = py; break;
+            case 4: if (y < py) y = py; break;
+            case 1:
+                if (y > py) {
+                    y = py;
+                }
+                if (x > px) x = px;
+                break;
+            case 7:
+                if (y > py) {
+                    y = py;
+                }
+                if (x < px) x = px;
+                break;
+            case 3:
+                if (y < py) y = py;
+                if (x > px) x = px;
+                break;
+            case 2: if (x > px) x = px; break;
+            case 5:
+                if (y < py) y = py;
+                if (x < px) x = px;
+                break;
+            case 6: if (x < px) x = px; break;
+            case 8: x = y = 0; break;
+            default: break;
+            }
+        }
+    }
+    set(index, ACTOR_REFLECT_X, x);
+    set(index, ACTOR_REFLECT_Y, y);
+    set(index, ACTOR_REFLECT_ENDS, x - c);
+    set(index, ACTOR_REFLECT_ENDS + 4, y + sn);
+    set(index, ACTOR_REFLECT_ENDS + 8, x + c);
+    set(index, ACTOR_REFLECT_ENDS + 12, y - sn);
+    set(index, ACTOR_REFLECTION, 1);
+    actor_update_reflection(index);
+}
+
+/* The image's direction for the actor's, by the mirror's side: 0 and 4
+ * (above, below), 2 and 6 (left, right), 1 3 5 7 (the diagonals). */
+static int mirror_direction(int type, int d)
+{
+    static const signed char turn[9][8] = {
+        /* d:  0   1   2   3   4   5   6   7 */
+        {      4,  3, -1,  1,  0,  7, -1,  5 },     /* 0 */
+        {      6,  5,  4,  3,  2,  1,  0,  7 },     /* 1 */
+        {     -1,  7,  6,  5, -1,  3,  2,  1 },     /* 2 */
+        {      2,  1,  0,  7,  6,  5,  4,  3 },     /* 3 */
+        {      4,  3, -1,  1,  0,  7, -1,  5 },     /* 4 */
+        {      6,  5,  4,  3,  2,  1,  0,  7 },     /* 5 */
+        {     -1,  7,  6,  5, -1,  3,  2,  1 },     /* 6 */
+        {      2,  1,  0,  7,  6,  5,  4,  3 },     /* 7 */
+        {      0,  1,  2,  3,  4,  5,  6,  7 }      /* 8: kept */
+    };
+
+    return type >= 0 && type <= 8 ? turn[type][d & 7] : d;
+}
+
+void actor_update_reflection(int index)
+{
+    int x, y, area, type, dx, dy, lx, ly, d, image, k, frame;
+    u8 *a = actor(index);
+    resource_id g = 0;
+
+    if (!get(index, ACTOR_REFLECTION)) {
+        return;
+    }
+    x = get(index, ACTOR_X1) + get(index, ACTOR_X2);
+    y = get(index, ACTOR_Y1) + get(index, ACTOR_Y2);
+    area = get(index, ACTOR_REFLECT_AREA);
+    if (area != -1) {
+        const u8 *poly = scene_polygon(&g_world.file,
+                                       rd_s32(scene_action(&g_world.file, area) + ACTION_POLYGON));
+
+        if (!polygon_contains(poly, x, y)) {
+            return;
+        }
+    }
+    type = get(index, ACTOR_REFLECT_TYPE);
+    dx = get(index, ACTOR_REFLECT_DX);
+    dy = get(index, ACTOR_REFLECT_DY);
+    lx = get(index, ACTOR_REFLECT_X);
+    ly = get(index, ACTOR_REFLECT_Y);
+    image = get(index, ACTOR_REFLECTED_BY);
+    d = get(index, ACTOR_DIRECTION);
+    switch (type) {
+    case 0: x += dx; y = y + dy - 2 * abs(y - ly); break;
+    case 4: x += dx; y = y + dy + 2 * abs(y - ly); break;
+    case 2: x = x + dx - 2 * abs(x - lx); y += dy; break;
+    case 6: x = x + dx + 2 * abs(x - lx); y += dy; break;
+    case 1: {
+        int ox = x;
+
+        x = lx + dx - abs(y - ly);
+        y = ly + dy - abs(ox - lx);
+        break;
+    }
+    case 3:
+    case 5: {
+        int ox = x;
+
+        x = type == 3 ? lx + dx - abs(y - ly) : dx + lx + abs(y - ly);
+        y = dy + ly + abs(ox - lx);
+        break;
+    }
+    case 7: {
+        /* In floating point, truncated as the x87 code (0x401560). */
+        double a1 = (double)x * -0.56666666;
+        double a2 = (double)(419 - (int)((double)y + a1)) * 0.87613291;
+        int ox = x, oy = y;
+
+        x = ox - (int)(((double)lx - a2) * -2.0);
+        y = oy + 2 * (ly - (int)((double)(int)((double)oy + a1) - a2 * -0.56666666));
+        break;
+    }
+    case 8: x += dx; y += dy; break;
+    default: break;
+    }
+    if (type != 8) {
+        int m = mirror_direction(type, d);
+
+        if (m >= 0) {
+            d = m;
+        }
+    }
+    /* The image's graphic: the same animation, its own set. */
+    for (k = 0; k < 55; k++) {
+        if (rd_u32(a + ACTOR_GRAPHICS + 4 * (u32)k) == rd_u32(a + ACTOR_RESOURCE)) {
+            break;
+        }
+    }
+    if (k < 55) {
+        g = rd_u32(actor(image) + ACTOR_GRAPHICS + 4 * (u32)(k - k % 5 + (d > 4 ? 8 - d : d)));
+        set(image, ACTOR_FRAME_COUNT, graphic_frame_count(g));
+    }
+    frame = get(image, ACTOR_FRAME_COUNT) > 0 ? get(index, ACTOR_FRAME) % get(image, ACTOR_FRAME_COUNT) : 0;
+    actor_set_position(image, x, y, d, frame);
+    set(image, ACTOR_FRAME, frame);
+    /* Original bug: with the animation not among the actor's graphics,
+     * the image takes an unset value as its graphic. Fixed: it keeps the
+     * one it has. */
+    if (k < 55) {
+        wr_u32(actor(image) + ACTOR_RESOURCE, g);
     }
 }
