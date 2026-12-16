@@ -436,8 +436,13 @@ static void shot_input(const struct viewer_options *opt, u32 t)
             g_input.pressed |= 1u << opt->press_action[k];
             g_input.down |= 1u << opt->press_action[k];
             printf("frame %u: action %d pressed\n", (unsigned)g_world.frames, opt->press_action[k]);
+        } else if (t >= (u32)opt->press_ms[k] && t <= (u32)opt->press_end_ms[k]) {
+            g_input.down |= 1u << opt->press_action[k];     /* held */
         }
     }
+    /* The directions held walk, as the arrow keys do. */
+    g_input.move_x = (float)(input_down(INPUT_RIGHT) - input_down(INPUT_LEFT));
+    g_input.move_y = (float)(input_down(INPUT_DOWN) - input_down(INPUT_UP));
 }
 
 /* Escape is also Cancel: it quits only when there is nothing to put
@@ -540,7 +545,9 @@ int viewer_run(const struct viewer_options *opt)
                 } else if (g_world.encounter) {
                     encounter_input(-1, -1);
                 } else {
-                    focus_update();
+                    static struct viewer walker;    /* only its steer is used */
+
+                    viewer_steer(&walker, focus_update());
                 }
             }
             world_update(t);
@@ -574,19 +581,27 @@ int viewer_run(const struct viewer_options *opt)
             viewer_list_hits();
         }
         world_draw();   /* sets the view offsets the hit test needs */
-        if (opt->walk_x >= 0 || opt->steer >= 0 || opt->clicks > 0) {
+        if (opt->walk_x >= 0 || opt->steer >= 0 || opt->clicks > 0 || opt->presses > 0) {
             const u8 *p = scene_actor(&g_world.file, g_world.player);
 
             printf("player at (%d, %d), status %d, holding %d, after %u frames\n",
                    rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2),
                    rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2), rd_s32(p + ACTOR_STATUS),
                    rd_s32(p + ACTOR_FIELD_638), (unsigned)g_world.frames);
+            if (opt->direct) {
+                int type, f = focus_current(&type);
+
+                printf("focus %d (type %d)\n", f, type);
+            }
         }
         if (opt->cursor_x >= 0) {
             g_world.pointer_x = opt->cursor_x - g_world.view_x + world_camera_x();
             g_world.pointer_y = opt->cursor_y - g_world.view_y + world_camera_y();
             v.hover = viewer_hover(opt->cursor_x, opt->cursor_y);
             printf("action area at the cursor: %d\n", v.hover);
+        }
+        if (opt->direct) {
+            g_input.last_device = INPUT_DEVICE_PAD;     /* the focus shows */
         }
         viewer_draw(&v);
         if (opt->cursor_x >= 0) {

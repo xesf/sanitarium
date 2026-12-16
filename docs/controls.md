@@ -60,14 +60,17 @@ run.
 2. Each one gets a score from its distance to Max (the floor is drawn at
    half height, so up and down count twice) and from how well it lines
    up with the way he faces. Those further than 260 pixels count only
-   when nothing is nearer. The focus changes only when another hotspot
-   is clearly better, so it does not flicker.
-3. The hotspot in focus is drawn with its outline (action areas), the
-   cursor the pointer would show over it (look, use, talk, grab, or the
-   held item), and the button to press.
+   when nothing is nearer. While Max stands, the focus changes only
+   when another hotspot is clearly better, so it does not flicker;
+   while he walks, the best one ahead takes it at once.
+3. The hotspot in focus is drawn with the icon of the cursor the
+   pointer would show over it (look, use, talk, grab, or the held
+   item), without the pointer's arrow, and the button to press. Its
+   outline (action areas) shows only with `--debug`.
 4. R1 and L1 step through the others in reach, in screen order from
    left to right. A choice made with R1 or L1 stays until Max walks
-   away from where he was.
+   with the stick, the d-pad or the arrows, or walks away from where
+   he was.
 5. A does what a left click on the hotspot does: its script runs, and
    the script walks Max there.
 

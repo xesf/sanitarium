@@ -203,6 +203,7 @@ int main(int argc, char **argv)
             }
             opt.press_action[opt.presses] = action;
             opt.press_ms[opt.presses] = at != NULL ? atoi(at + 1) : 0;
+            opt.press_end_ms[opt.presses] = at != NULL && strchr(at, '-') != NULL ? atoi(strchr(at, '-') + 1) : 0;
             opt.presses++;
         } else if (strcmp(argv[i], "--debug") == 0) {
             g_debug.enabled = 1;

@@ -28,6 +28,7 @@ struct viewer_options {
     int run;            /* --run: the player runs the whole time */             /* --direct: play without a pointer */
     int presses;            /* --press: actions pressed, in --shot */
     int press_action[VIEWER_PRESSES], press_ms[VIEWER_PRESSES];
+    int press_end_ms[VIEWER_PRESSES];   /* @ms-end: held until end; 0 one frame */
     int clicks;             /* --shot: left clicks on background points */
     int click_x[4], click_y[4], click_ms[4];
     int hits;               /* --shot: list what can be clicked */
