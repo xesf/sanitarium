@@ -12,6 +12,24 @@
 #include "speech.h"
 #include "world.h"
 
+/* SCN.008's objects named here (their names in the scene). */
+enum {
+    OBJ_NPC_033_START_ENC = 1338,
+    OBJ_NPC_033_GET_BOOK = 1343,
+    OBJ_KNOCK_DOWN = 1455,          /* "Knock Dn (047) SQ" */
+    OBJ_MOM_AND_POP = 1470          /* "Mom & Pop 52-53 SQ" */
+};
+
+enum {
+    FLAG_358 = 358,                 /* set by script 153; then the knock is silent */
+    FLAG_387 = 387                  /* set while NPC 033 goes from frame 15 of its start to its book */
+};
+
+#define SND_YOYO 0x80040776u        /* + 1 Zippy, + 2 Laughin' Larry (actors 1 .. 3) */
+#define SND_KNOCK_DOWN 0x8004077Eu
+#define SND_MOM_AND_POP_1 0x8004073Cu
+#define SND_MOM_AND_POP_2 0x80040746u
+
 /* sntrm.exe 0x426750 Spec_playSoundChapter4 */
 static void sound_chapter4(const u8 *o, int actor)
 {
@@ -36,21 +54,21 @@ static void sound_chapter4(const u8 *o, int actor)
 
     if (actor != -1) {
         if (actor >= 1 && actor <= 3 && rarely()) {
-            chapter_play_sound(0x80040776u + (u32)(actor - 1), 14, actor, 1);
+            chapter_play_sound(SND_YOYO + (u32)(actor - 1), 14, actor, 1);
         }
         return;
     }
     id = rd_s32(o + OBJ_ID);
-    if (id == 1455) {
-        if (!game_flag_get(358) && rarely()) {
-            chapter_play_sound(0x8004077Eu, 10, id, 0);
+    if (id == OBJ_KNOCK_DOWN) {
+        if (!game_flag_get(FLAG_358) && rarely()) {
+            chapter_play_sound(SND_KNOCK_DOWN, 10, id, 0);
         }
         return;
     }
-    if (id == 1470) {
+    if (id == OBJ_MOM_AND_POP) {
         /* Two chances, two sounds. */
-        if (rarely()) chapter_play_sound(0x8004073Cu, 15, id, 0);
-        if (rarely()) chapter_play_sound(0x80040746u, 15, id, 0);
+        if (rarely()) chapter_play_sound(SND_MOM_AND_POP_1, 15, id, 0);
+        if (rarely()) chapter_play_sound(SND_MOM_AND_POP_2, 15, id, 0);
         return;
     }
     for (k = 0; k < sizeof(objects) / sizeof(objects[0]); k++) {
@@ -75,10 +93,10 @@ void chapter4_spec(const u8 *o, int actor)
     if (actor == -1) {
         int id = rd_s32(o + OBJ_ID), frame = rd_s32(o + OBJ_FRAME);
 
-        if (id == 1338 && frame == 15) {
-            game_flag_set(387);
-        } else if (id == 1343 && frame == 6) {
-            game_flag_clear(387);
+        if (id == OBJ_NPC_033_START_ENC && frame == 15) {
+            game_flag_set(FLAG_387);
+        } else if (id == OBJ_NPC_033_GET_BOOK && frame == 6) {
+            game_flag_clear(FLAG_387);
         }
     }
 }

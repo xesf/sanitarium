@@ -14,6 +14,28 @@
 #include "speech.h"
 #include "world.h"
 
+/* SCN.007's objects with a sound (their names in the scene). */
+enum {
+    OBJ_ASSISTANT = 802,            /* "Preacher Bob's Assistan" */
+    OBJ_PREACHER_BOB = 803,
+    OBJ_NPC_024_CHURCH = 816,
+    OBJ_NPC_024_FOUNTAIN = 825,
+    OBJ_NPC_027_SIT = 838,
+    OBJ_NPC_028_SIT = 839,
+    OBJ_NPC_029_SIT = 840,
+    OBJ_NPC_027_DANCING = 844,
+    OBJ_NPC_028_DANCING = 845,
+    OBJ_NPC_026_OUT_OF_WAY = 861
+};
+
+/* Their sounds, in the resource pack. */
+#define SND_NPC_024 0x80040767u
+#define SND_PREACHER_BOB 0x80040768u        /* and the one after it */
+#define SND_ASSISTANT 0x8004076Au           /* and NPC 026 */
+#define SND_NPC_027 0x8004076Bu
+#define SND_NPC_028 0x8004076Cu
+#define SND_NPC_029 0x8004076Du
+
 /* sntrm.exe 0x426380 Spec_playSoundChapter3 */
 static void sound_chapter3(const u8 *o, int actor)
 {
@@ -21,28 +43,28 @@ static void sound_chapter3(const u8 *o, int actor)
         int id = rd_s32(o + OBJ_ID);
 
         switch (id) {
-        case 816:
-        case 825:
-            if (rarely()) chapter_play_sound(0x80040767u, 17, id, 0);
+        case OBJ_NPC_024_CHURCH:
+        case OBJ_NPC_024_FOUNTAIN:
+            if (rarely()) chapter_play_sound(SND_NPC_024, 17, id, 0);
             break;
-        case 803:
+        case OBJ_PREACHER_BOB:
             /* abs(rand()) & 1, with the sign of rand() (never negative). */
-            if (rarely()) chapter_play_sound(0x80040768u + (u32)(game_rand() & 1), 14, id, 0);
+            if (rarely()) chapter_play_sound(SND_PREACHER_BOB + (u32)(game_rand() & 1), 14, id, 0);
             break;
-        case 802:
-        case 861:
-            if (rarely()) chapter_play_sound(0x8004076Au, 18, id, 0);
+        case OBJ_ASSISTANT:
+        case OBJ_NPC_026_OUT_OF_WAY:
+            if (rarely()) chapter_play_sound(SND_ASSISTANT, 18, id, 0);
             break;
-        case 838:
-        case 844:
-            if (rarely()) chapter_play_sound(0x8004076Bu, 15, id, 0);
+        case OBJ_NPC_027_SIT:
+        case OBJ_NPC_027_DANCING:
+            if (rarely()) chapter_play_sound(SND_NPC_027, 15, id, 0);
             break;
-        case 839:
-        case 845:
-            if (rarely()) chapter_play_sound(0x8004076Cu, 15, id, 0);
+        case OBJ_NPC_028_SIT:
+        case OBJ_NPC_028_DANCING:
+            if (rarely()) chapter_play_sound(SND_NPC_028, 15, id, 0);
             break;
-        case 840:
-            if (rarely()) chapter_play_sound(0x8004076Du, 8, id, 0);
+        case OBJ_NPC_029_SIT:
+            if (rarely()) chapter_play_sound(SND_NPC_029, 8, id, 0);
             break;
         default:
             break;
