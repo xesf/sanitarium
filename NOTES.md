@@ -183,6 +183,34 @@ Stats (1512 bytes), World Stats (951928 bytes), Blowup Puzzle Data (752),
 Encounter Data (109 x n), Encounter Variables (2 x n), Action Lists
 (7096 x n), Time. Loading original saves is a goal.
 
+## Globals found in the machine code
+
+The export names these but gives no address; `tools/ida_make_idc.py` sets
+them in a new database:
+
+| Global | Address | How |
+|---|---|---|
+| g_scene (WorldStats) | 0x45AB20 | Scene_enter reads numActors (+0xB4) at 0x45ABD4 and passes &boundingRect (+0x0C) as 0x45AB2C; the actors land at 0x50188C, the export's `2468 * g_playerIndex + 5249164` |
+| g_playerIndex | 0x543508 | the actor index Scene_enter scales by 0x9A4 |
+| gameFlags | 0x5431A0 | Game_setGameFlag (0x407C90) |
+| g_drawStruct | 0x56DA00 | pushed for Screen_clearGraphicsInQueue |
+
+Scene_findActionArea (0x408980) walks 0x5316F0 = g_scene + 0xD6B4C + 0x84,
+the action areas' polygon index, and reads their flags 0x2C before it.
+
+## Rebuilding the IDA database
+
+The old .idb no longer opens. Make a new one from the export:
+
+1. `python3 tools/ida_make_idc.py` (writes `build/ida/sntrm_names.idc` and
+   `build/ida/sntrm_types.idc`; they are derived from decomp/, so they stay
+   in build/).
+2. Open `backup/Games/Sanitarium/sntrm.exe` in IDA as a new database and
+   let the auto analysis finish.
+3. File > Script file: `sntrm_names.idc`, then `sntrm_types.idc`. Each
+   prints a count in the output window; the second lists the prototypes
+   IDA refused.
+
 ## Notes on the export
 
 - `g_clipRect` is typed as a RECT, but `Screen_clip` (0x432840) reads its
