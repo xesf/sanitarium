@@ -874,6 +874,310 @@ static u32 actor_graphic_flags(const u8 *a)
     return rd_s32(a + ACTOR_DIRECTION) < 5 ? 0 : SCREEN_FLAG_MIRROR;
 }
 
+/* ------------------------------------------------------------------ */
+/* Who is in front of whom                                             */
+
+/* sntrm.exe 0x437690 qsort, the MSVC run time's: quicksort on the
+ * middle element, a selection sort ("shortsort") for 8 elements or
+ * fewer. Equal keys must land where they land in the original. */
+static void msvc_sort(int *v, int n, int (*compare)(int, int))
+{
+    int lo_stack[32], hi_stack[32], sp = 0, lo = 0, hi = n - 1, t;
+
+    if (n < 2) {
+        return;
+    }
+    for (;;) {
+        int size = hi - lo + 1;
+
+        if (size <= 8) {
+            int h = hi;
+
+            while (h > lo) {
+                int max = lo, p;
+
+                for (p = lo + 1; p <= h; p++) {
+                    if (compare(v[p], v[max]) > 0) {
+                        max = p;
+                    }
+                }
+                t = v[max]; v[max] = v[h]; v[h] = t;
+                h--;
+            }
+        } else {
+            int mid = lo + size / 2, low = lo, high = hi + 1;
+
+            t = v[mid]; v[mid] = v[lo]; v[lo] = t;
+            for (;;) {
+                do {
+                    low++;
+                } while (low <= hi && compare(v[low], v[lo]) <= 0);
+                do {
+                    high--;
+                } while (high > lo && compare(v[high], v[lo]) >= 0);
+                if (high < low) {
+                    break;
+                }
+                t = v[low]; v[low] = v[high]; v[high] = t;
+            }
+            t = v[lo]; v[lo] = v[high]; v[high] = t;
+            if (high - lo > hi - low) {
+                if (lo + 1 < high) {
+                    lo_stack[sp] = lo;
+                    hi_stack[sp++] = high - 1;
+                }
+                if (low < hi) {
+                    lo = low;
+                    continue;
+                }
+            } else {
+                if (low < hi) {
+                    lo_stack[sp] = low;
+                    hi_stack[sp++] = hi;
+                }
+                if (lo + 1 < high) {
+                    hi = high - 1;
+                    continue;
+                }
+            }
+        }
+        if (--sp < 0) {
+            return;
+        }
+        lo = lo_stack[sp];
+        hi = hi_stack[sp];
+    }
+}
+
+static int act(int index, int field)
+{
+    return rd_s32(scene_actor(&g_world.file, index) + field);
+}
+
+static void act_set(int index, int field, int value)
+{
+    wr_s32(scene_actor(&g_world.file, index) + field, value);
+}
+
+/* sntrm.exe 0x40A370 Scene_sortCompareCharacterUpdateItem: by the feet. */
+static int compare_feet(int a, int b)
+{
+    return act(a, ACTOR_Y1) + act(a, ACTOR_Y2) - act(b, ACTOR_Y2) - act(b, ACTOR_Y1);
+}
+
+/* sntrm.exe 0x406970 Scene_rectIntersect */
+static int rects_meet(int x, int y, int x1, int y1, int x2, int y2, int x3, int y3)
+{
+    return y1 >= y2 && y <= y3 && x <= x3 && x1 >= x2;
+}
+
+/* sntrm.exe 0x42FDE0 Scene_pointIntersectsRect: whether the point is
+ * below the line from (l, t) to (r, b); an empty line holds everything.
+ * The original divides by zero on a vertical line; that never happens in
+ * the data. */
+static int below_line(int x, int y, int l, int t, int r, int b)
+{
+    if (!(l || t || r || b)) {
+        return 1;
+    }
+    if (r == l) {
+        return 0;
+    }
+    return y > t + (b - t) * (x - l) / (r - l);
+}
+
+static int s_update[64];    /* updateList (0x451988): actor indices */
+
+/* sntrm.exe 0x40A300 Scene_buildUpdateList: the visible actors, from
+ * the farthest back. */
+static int build_update_list(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < scene_actor_count(&g_world.file) && n < 64; i++) {
+        if (act(i, ACTOR_FLAGS) & ACTOR_VISIBLE) {
+            s_update[n++] = i;
+        }
+    }
+    msvc_sort(s_update, n, compare_feet);
+    return n;
+}
+
+/* sntrm.exe 0x40A3C0 Scene_processUpdateList: each actor's draw priority
+ * against the objects it overlaps (a mask, a line or a polygon says
+ * whether it is behind), then against the other actors. Objects with
+ * OBJECT_ONLY_IN_FRONT show only once an actor has been behind them. */
+static void process_update_list(int count)
+{
+    int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
+    int masked = 0;     /* v74: kept from one object to the next */
+    int k, i, j;
+
+    for (k = 0; k < count; k++) {
+        int a = s_update[k], prio = act(a, ACTOR_PRIORITY), kind;
+        int x1, y1, fx, fy, right, bottom;
+
+        if (prio < 0) {
+            act_set(a, ACTOR_PRIORITY, abs(prio));
+            continue;
+        }
+        act_set(a, ACTOR_PRIORITY, 3);
+        kind = act(a, ACTOR_KIND);
+        if (kind == 1 || kind == 4) {
+            act_set(a, ACTOR_PRIORITY, 1);
+            continue;
+        }
+        act_set(a, ACTOR_FIELD_938, 1);
+        act_set(a, ACTOR_BEHIND_SET, 0);
+        x1 = act(a, ACTOR_X1);
+        y1 = act(a, ACTOR_Y1);
+        fx = x1 + act(a, ACTOR_X2);
+        fy = y1 + act(a, ACTOR_Y2);
+        bottom = act(a, ACTOR_RECT + 12) + y1 + 4;
+        right = x1 + act(a, ACTOR_RECT + 8);
+        if (chapter == 11 && a != g_world.player) {
+            bottom += 20;
+        }
+
+        for (i = 0; i < scene_object_count(&g_world.file); i++) {
+            u8 *o = scene_object(&g_world.file, i);
+            int ox = rd_s32(o + OBJ_X), oy = rd_s32(o + OBJ_Y), oprio = rd_s32(o + OBJ_PRIORITY);
+            u32 f;
+
+            if (!object_on_screen(o)) {
+                continue;
+            }
+            f = rd_u32(o + OBJ_FLAGS);
+            if (!rects_meet(ox, oy, ox + rd_s32(o + OBJ_RECT + 8), oy + rd_s32(o + OBJ_RECT + 12), x1, y1,
+                            right, bottom)) {
+                if ((f & OBJECT_ONLY_IN_FRONT) && !(f & OBJECT_IN_FRONT)) {
+                    wr_u32(o + OBJ_FLAGS, f | OBJECT_HIDDEN);
+                }
+                continue;
+            }
+            if (f & OBJECT_MASK_BY_LINE) {
+                masked = !below_line(fx, fy, rd_s32(o + OBJ_MASK_LINE), rd_s32(o + OBJ_MASK_LINE + 4),
+                                     rd_s32(o + OBJ_MASK_LINE + 8), rd_s32(o + OBJ_MASK_LINE + 12));
+            } else if (f & OBJECT_MASK_BY_POLYGON) {
+                const u8 *poly = scene_polygon(&g_world.file, rd_s32(o + OBJ_MASK_POLYGON));
+
+                masked = poly != NULL && polygon_contains(poly, fx, fy);
+            }
+            if ((f & OBJECT_IN_FRONT) || masked) {
+                if (f & OBJECT_ONLY_IN_FRONT) {
+                    f = (f & ~(u32)OBJECT_HIDDEN) | OBJECT_IN_FRONT;
+                    wr_u32(o + OBJ_FLAGS, f);
+                }
+            } else if (f & OBJECT_ONLY_IN_FRONT) {
+                f |= OBJECT_HIDDEN;
+                wr_u32(o + OBJ_FLAGS, f);
+            }
+
+            if (f & OBJECT_MASKS_ACTORS) {
+                if (masked) {
+                    if (act(a, ACTOR_FLAGS) & ACTOR_MASKED) {
+                        san_log("Assigning mask to masked character!\n");
+                    } else {
+                        act_set(a, ACTOR_MASK_OBJECT, i);
+                        act_set(a, ACTOR_FLAGS, act(a, ACTOR_FLAGS) | ACTOR_MASKED);
+                    }
+                }
+            } else if (masked) {
+                if (act(a, ACTOR_PRIORITY) < oprio) {
+                    act_set(a, ACTOR_BEHIND_SET, 1);
+                    act_set(a, ACTOR_PRIORITY, oprio + 3);
+                    for (j = 0; j < k; j++) {
+                        int b = s_update[j];
+
+                        if ((chapter != 2 || act(b, ACTOR_KIND) != 1)
+                            && act(b, ACTOR_PRIORITY) == act(a, ACTOR_PRIORITY)) {
+                            act_set(a, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) - 1);
+                        }
+                    }
+                }
+            } else if (act(a, ACTOR_PRIORITY) > oprio || act(a, ACTOR_PRIORITY) == 1) {
+                act_set(a, ACTOR_BEHIND_SET, 1);
+                act_set(a, ACTOR_PRIORITY, oprio - 1);
+                /* The original takes the rect of actors 0, 1 ... and the
+                 * priority of the list's actors in the same steps. */
+                for (j = 0; j < k; j++) {
+                    int b = s_update[j], bk = act(b, ACTOR_KIND);
+                    int rx = act(j, ACTOR_X1), ry = act(j, ACTOR_Y1);
+
+                    if (bk != 1 && bk != 4
+                        && rects_meet(rx, ry, rx + act(j, ACTOR_RECT + 8), ry + act(j, ACTOR_RECT + 12), x1,
+                                      y1, right, bottom)
+                        && act(b, ACTOR_PRIORITY) == act(a, ACTOR_PRIORITY)) {
+                        act_set(a, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) - 1);
+                    }
+                }
+            }
+        }
+
+        /* The other actors, by index; the original stops at `count`. */
+        for (j = 0; j < count; j++) {
+            int bk = act(j, ACTOR_KIND), bx, by, bfeet;
+
+            if (!(act(j, ACTOR_FLAGS) & ACTOR_VISIBLE) || bk == 1 || bk == 4 || j == a) {
+                continue;
+            }
+            bx = act(j, ACTOR_X1);
+            by = act(j, ACTOR_Y1);
+            if (!rects_meet(bx, by, bx + act(j, ACTOR_RECT + 8), by + act(j, ACTOR_RECT + 12), x1, y1, right,
+                            bottom)) {
+                continue;
+            }
+            bfeet = by + act(j, ACTOR_Y2);
+            if (bfeet > fy && act(a, ACTOR_PRIORITY) <= act(j, ACTOR_PRIORITY)) {
+                if (act(a, ACTOR_BEHIND_SET) || act(j, ACTOR_BEHIND_SET)) {
+                    if (!act(j, ACTOR_BEHIND_SET)) {
+                        act_set(j, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) - 1);
+                    }
+                } else {
+                    act_set(a, ACTOR_PRIORITY, act(j, ACTOR_PRIORITY) + 1);
+                }
+            }
+            if (bfeet < fy && act(a, ACTOR_PRIORITY) >= act(j, ACTOR_PRIORITY)) {
+                if (act(a, ACTOR_BEHIND_SET) || act(j, ACTOR_BEHIND_SET)) {
+                    if (!act(j, ACTOR_BEHIND_SET)) {
+                        act_set(j, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) + 1);
+                    }
+                } else {
+                    act_set(a, ACTOR_PRIORITY, act(j, ACTOR_PRIORITY) - 1);
+                }
+            }
+        }
+        if (act(a, ACTOR_HAS_REFLECTION)) {
+            act_set(act(a, ACTOR_REFLECTED_BY), ACTOR_PRIORITY, -act(a, ACTOR_PRIORITY));
+        }
+    }
+
+    /* From the front: an actor overlapping one nearer the front, with no
+     * higher priority, goes behind it. */
+    for (k = count - 1; k > 0; k--) {
+        int a = s_update[k], kind = act(a, ACTOR_KIND);
+        int x1, y1;
+
+        if (!(act(a, ACTOR_FLAGS) & ACTOR_VISIBLE) || kind == 1 || kind == 4) {
+            continue;
+        }
+        x1 = act(a, ACTOR_X1);
+        y1 = act(a, ACTOR_Y1);
+        for (j = k - 1; j >= 0; j--) {
+            int b = s_update[j], bk = act(b, ACTOR_KIND);
+
+            if (bk == 1 || bk == 4 || act(b, ACTOR_PRIORITY) > act(a, ACTOR_PRIORITY)) {
+                continue;
+            }
+            if (rects_meet(x1, y1, x1 + act(a, ACTOR_RECT + 8), y1 + act(a, ACTOR_RECT + 12),
+                           act(b, ACTOR_X1), act(b, ACTOR_Y1), act(b, ACTOR_X1) + act(b, ACTOR_RECT + 8),
+                           act(b, ACTOR_Y1) + act(b, ACTOR_RECT + 12))) {
+                act_set(b, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) + 1);
+            }
+        }
+    }
+}
+
 /* sntrm.exe 0x40E050 Actor_draw. The original clears the masked flag after
  * drawing; the scene update sets it again each frame. */
 static void draw_actors(void)
@@ -933,6 +1237,7 @@ void world_draw(void)
     screen_draw_frame_region(&bg, world_camera_x(), world_camera_y(), w, h, g_world.view_x,
                              g_world.view_y);
     screen_queue_clear();
+    process_update_list(build_update_list());
     draw_objects();
     draw_actors();
     screen_queue_draw();

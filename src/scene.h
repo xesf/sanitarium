@@ -93,6 +93,8 @@ enum {
     ACTOR_LAST_UPDATE = 0x928,  /* frame count of its last idle check */
     ACTOR_SCRIPT = 0x92C,       /* run when clicked (Scene_handleHit) */
     ACTOR_ACTION_FLAGS = 0x930, /* bits the scripts test */
+    ACTOR_BEHIND_SET = 0x934,   /* field_934: an object set its priority */
+    ACTOR_FIELD_938 = 0x938,    /* set to 1 by Scene_processUpdateList */
     ACTOR_SOUND = 0x93C,        /* speech resource playing, or 0 */
     ACTOR_COUNT_VALUE = 0x940,  /* numberValue01: a count kept with items */
     ACTOR_KIND = 0x944,         /* 0 person; 1 and 4 walk anywhere;
@@ -100,6 +102,8 @@ enum {
     ACTOR_HALF_WIDTH = 0x948,   /* the feet's box for collisions */
     ACTOR_HALF_HEIGHT = 0x94C,
     ACTOR_REFLECTION = 0x970,   /* drawn reflected (Actor_updateDirection) */
+    ACTOR_HAS_REFLECTION = 0x974, /* field_974: actor REFLECTED_BY is its */
+    ACTOR_REFLECTED_BY = 0x980,   /* reflection (opcode 0x5D) */
     ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
 };
 /* Direction +0x38: `cmp [edi+0x38], 5` in Actor_getGraphicsFlags
@@ -157,6 +161,9 @@ enum {
     OBJ_TICK = 0xB8,            /* last frame change, ms */
     OBJ_WAIT = 0xBC,            /* seconds between random restarts */
     OBJ_CHANCE = 0xC0,          /* 1 in n per frame to restart */
+    OBJ_MASK_LINE = 0x74,       /* 4 x s32: with flag 2, actors above the
+                                 * line from (l, t) to (r, b) are behind */
+    OBJ_MASK_POLYGON = 0x84,    /* with flag 0x40, actors inside are behind */
     OBJ_ACTION_FLAGS = 0x88,    /* bits the scripts test (0x1A .. 0x3A) */
     OBJ_PRIORITY = 0xC4,
     OBJ_SCRIPT = 0xC8,          /* run when clicked (Scene_handleHit) */
@@ -171,6 +178,7 @@ enum {
 /* Object flags, as Object_draw and Object_isVisible test them. */
 enum {
     OBJECT_VISIBLE = 0x1,
+    OBJECT_MASK_BY_LINE = 0x2,  /* actors above OBJ_MASK_LINE are behind */
     OBJECT_MASKS_ACTORS = 0x4,  /* not drawn: a mask for actors behind it */
     OBJECT_ONCE = 0x8,          /* plays forward once */
     OBJECT_IDLE = 0x10,         /* plays, then waits and restarts at random */
@@ -178,8 +186,12 @@ enum {
     OBJECT_BOUNCE_UP = 0x200,   /* ping-pong, going forward */
     OBJECT_BOUNCE_DOWN = 0x400, /* ping-pong, going back */
     OBJECT_RANDOM_STEP = 0x800, /* one frame on at random, every wait */
+    OBJECT_MASK_BY_POLYGON = 0x40, /* actors in OBJ_MASK_POLYGON are behind */
     OBJECT_MIRROR = 0x1000,     /* drawn with SCREEN_FLAG_MIRROR */
+    OBJECT_ONLY_IN_FRONT = 0x2000, /* OBJECT_HIDDEN until an actor has been
+                                  * behind it (Scene_processUpdateList) */
     OBJECT_HIDDEN = 0x4000,
+    OBJECT_IN_FRONT = 0x8000,   /* an actor has been behind it */
     OBJECT_ONCE_BACK = 0x10000, /* plays backward once */
     OBJECT_SLOW_DOWN = 0x40000, /* slows at the last frame, then stops */
     OBJECT_DESTROYED = 0x20000, /* Object_disableAndRemoveFromQueue */

@@ -33,7 +33,7 @@ logged at the same point.
 - [ ] The full WorldStats layout: actors, objects, action areas, ambient
       sounds, each field offset checked at compile time (SAN_STATIC_ASSERT).
 - [x] `Scene_enter`, `Scene_updateScene`, the camera and its pans.
-- [ ] `Scene_drawScene`: actors behind objects (the masks).
+- [x] `Scene_drawScene`: actors behind objects (the masks).
 - [x] `Actor_`: walking, directions, animation, paths.
 - [ ] `Polygon_` and the hit tests.
 - [x] `Script_`: the action list interpreter (`Script_process`; the

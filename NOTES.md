@@ -279,6 +279,32 @@ placed by the machine code (queue at 0x543428):
   encounters, puzzles, the menu, reflections (0x5D), chapter 9's player
   change, the grey palette (0x3B).
 
+## Draw order (checked)
+
+`Scene_drawScene` (0x40DD30) sorts the visible actors by their feet
+(`Scene_buildUpdateList`, 0x40A300, into 0x451988 with the CRT's qsort at
+0x437690: MSVC's, `cmp eax, 0x8` before its shortsort) and gives each a
+priority against the objects it overlaps (`Scene_processUpdateList`,
+0x40A3C0). Larger priorities are drawn first.
+
+| Field | Offset | Checked by |
+|---|---|---|
+| object mask line | +0x74 .. +0x80 | 0x40A532: `[edi+0x3C .. 0x48]`, edi = &flags (+0x38), with flag 2 |
+| object mask polygon | +0x84 | 0x40A565: `[edi+0x4C]` times 0x654, with flag 0x40 |
+| actor mask object | +0x0C | 0x40A618 writes 0x501898 |
+| actor field_934, field_938 | +0x934, +0x938 | the export; flag "an object set the priority" |
+| actor reflection | +0x974, +0x980 | Actor_process_401830 |
+
+- An actor whose feet are inside an object's polygon, or not below its
+  line, is behind it: drawn masked by an object with flag 4, else given
+  the object's priority + 3; otherwise the object's priority - 1.
+- Objects with flag 0x2000 stay hidden (0x4000) until an actor has been
+  behind them (0x8000).
+- The loop over earlier actors that lowers a priority takes its rects
+  from actors 0, 1 ... rather than from the list (0x40A74C). Kept.
+- The objects are tested against the wide view, so that actors in the
+  extension are hidden behind them too.
+
 ## Globals found in the machine code
 
 The export names these but gives no address; `tools/ida_make_idc.py` sets
