@@ -835,7 +835,7 @@ static void play_movie(struct run *r, u8 *cmd)
         }
         if (!change && !g_world.matte_var2 && rd_s32(g_world.file.world + WS_MUSIC_CURRENT) != MUSIC_NONE
             && resource_pack_exists(2)) {
-            sound_play_music(RESOURCE_ID(2, rd_s32(g_world.file.world + WS_MUSIC_CURRENT)) | 0x80000000u,
+            sound_play_music(RESOURCE_ID(2, rd_s32(g_world.file.world + WS_MUSIC_CURRENT)) | RESOURCE_HIGH_BIT,
                              g_sound_music_volume);
         }
     }

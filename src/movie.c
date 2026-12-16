@@ -46,6 +46,7 @@ int movie_view_from_name(const char *name)
 }
 
 enum { CAPTIONS_MAX = 64 };
+#define CAPTION_FONT 0x80010039u
 
 struct caption {
     int first, last, index;
@@ -307,7 +308,7 @@ int movie_play(int number)
         return 1;
     }
     /* WM_ASYLUM_INIT: the caption font. */
-    font = text_load_font(0x80010039u);
+    font = text_load_font(CAPTION_FONT);
     screen_clear(0);
     smk_audio_format(pl.smk, &rate, &channels, &bits);
     /* Utils_convertVolume (0x431B50): Smacker's linear volume. */
@@ -357,7 +358,7 @@ int movie_shot(int number, int ms)
     if (!open_player(&pl, number)) {
         return 0;
     }
-    font = text_load_font(0x80010039u);
+    font = text_load_font(CAPTION_FONT);
     screen_clear(0);
     last = (int)((u64)(u32)ms * 1000u / smk_frame_us(pl.smk));
     while (smk_frame(pl.smk) < last && smk_next(pl.smk)) {

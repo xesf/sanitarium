@@ -1712,14 +1712,16 @@ static void draw_actors(void)
 
 static void draw_items(void);
 
-/* sntrm.exe 0x40AD80 Scene_drawRain: tile 0x8001003A, 64 x 64, over
+#define RAIN_TILE 0x8001003Au
+
+/* sntrm.exe 0x40AD80 Scene_drawRain: tile RAIN_TILE, 64 x 64, over
  * the view at (x, y), w x h, moving with an eighth of the camera; a
  * frame further each call. The original covers 704 x 512 from the
  * screen's corner; here the whole view, clipped to it. */
 void world_draw_rain(int x, int y, int w, int h)
 {
     static int frame;
-    resource_id id = 0x8001003Au;
+    resource_id id = RAIN_TILE;
     int dx = x - world_camera_x() % 64 / 8, dy = y - world_camera_y() % 64 / 8, i, j, n;
 
     if (g_world.skip_draw) {
@@ -1955,7 +1957,7 @@ void world_update_ambient(void)
 
 static resource_id music_id(int entry)
 {
-    return RESOURCE_ID(2, entry) | 0x80000000u;
+    return RESOURCE_ID(2, entry) | RESOURCE_HIGH_BIT;
 }
 
 void world_change_music(int music, int how)

@@ -33,6 +33,8 @@ typedef u32 resource_id;
 
 #define RESOURCE_PACK(id) (((id) >> 16) & 0x7FFF)
 #define RESOURCE_INDEX(id) ((id) & 0xFFFF)
+/* Set in the ids the data stores; RESOURCE_PACK leaves it out. */
+#define RESOURCE_HIGH_BIT 0x80000000u
 #define RESOURCE_ID(pack, index) ((resource_id)(((u32)(pack) << 16) | (u32)(index)))
 
 void resource_init(void);

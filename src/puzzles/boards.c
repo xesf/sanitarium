@@ -37,6 +37,7 @@
 #include "graphic.h"
 #include "screen.h"
 #include "sound.h"
+#include "speech.h"
 #include "text.h"
 #include "world.h"
 
@@ -79,6 +80,10 @@ static const struct letter key_letters[] = {
 /* sntrm.exe 0x446B30, 0x446B50 and 0x446B68 g_puzzleBoard*_sound-
  * Resources: { index, played }. Text 0x8000042C + index, voice
  * 0x80040961 + index. */
+#define BOARD_TEXTS 0x8000042Cu
+#define BOARD_VOICES 0x80040961u
+#define SOLVED_LINE (SPEECH_MAX_SOUNDS + 1u)    /* Max, as a word is right */
+
 static const int salvation_lines[] = { 0, 1, 2 };
 static const int youth_lines[] = { 3, 4 };
 static const int key_lines[] = { 5, 6, 7 };
@@ -224,7 +229,7 @@ static void play_lines(void)
         return;
     }
     if (s.voice == 0 || !sound_is_playing(s.voice)) {
-        s.voice = 0x80040961u + (u32)b->lines[i];
+        s.voice = BOARD_VOICES + (u32)b->lines[i];
         sound_play(s.voice, 0, g_sound_voice_volume, 0);
         s.played[i] = 1;
     }
@@ -239,7 +244,7 @@ static void board_frame(void)
     }
     if (!game_flag_get(board()->flag) && strcmp(s_state[s.b].text, board()->answer) == 0) {
         if (s.solved) {
-            if (!sound_is_playing(0x80030001u)) {
+            if (!sound_is_playing(SOLVED_LINE)) {
                 game_flag_set(board()->flag);
                 cursor_show();
                 puzzle_exit();
@@ -248,7 +253,7 @@ static void board_frame(void)
             s.solved = 1;
             cursor_hide();
             stop_voice();
-            sound_play(0x80030001u, 0, g_sound_voice_volume, 0);
+            sound_play(SOLVED_LINE, 0, g_sound_voice_volume, 0);
         }
     }
 }
@@ -283,7 +288,7 @@ static void board_init(int b)
     text_load_font(puzzle_graphic(35));
     s.riddle[0] = 0;
     for (i = 0; i < boards[b].line_count; i++) {
-        const char *t = text_get(0x8000042Cu + (u32)boards[b].lines[i]);
+        const char *t = text_get(BOARD_TEXTS + (u32)boards[b].lines[i]);
         size_t n = strlen(s.riddle);
 
         s.played[i] = 0;
@@ -353,7 +358,7 @@ static void board_leave(void)
         return;
     }
     if (s.b == 0 && strcmp(s_state[0].text, "A N A L ") == 0) {
-        sound_play(0x80030000u + (u32)anal_sounds[game_rand() % 11], 0, g_sound_voice_volume, 0);
+        sound_play(SPEECH_MAX_SOUNDS + (u32)anal_sounds[game_rand() % 11], 0, g_sound_voice_volume, 0);
     }
     puzzle_exit();
 }

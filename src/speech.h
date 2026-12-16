@@ -34,6 +34,9 @@ resource_id speech_play_scene(int group, int offset);
  * the one playing. */
 void speech_reaction(int n);
 
+/* Max's own lines: sound pack 3. */
+#define SPEECH_MAX_SOUNDS 0x80030000u
+
 /* sntrm.exe 0x414B90 Speech_playProxy */
 void speech_play_proxy(int n);
 

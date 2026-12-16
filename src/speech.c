@@ -59,7 +59,7 @@ void speech_play(resource_id sound, resource_id text)
     }
 }
 
-static const u32 s_player_sounds[4] = { 0x80030000u, 0x80040087u, 0x80040124u, 0x800401BAu };
+static const u32 s_player_sounds[4] = { SPEECH_MAX_SOUNDS, 0x80040087u, 0x80040124u, 0x800401BAu };
 static const u32 s_player_texts[4] = { 0x80000053u, 0x8000014Au, 0x800001E7u, 0x8000027Du };
 
 /* The sound and text of the player's line n, per player type (Max's
@@ -141,9 +141,12 @@ void speech_reaction(int n)
     }
 }
 
+#define PROXY_SOUNDS (SPEECH_MAX_SOUNDS + 0x203u)  /* line n: this + n */
+#define PROXY_TEXTS 0x8000050Au
+
 void speech_play_proxy(int n)
 {
-    speech_play(0x80030203u + (u32)n, 0x8000050Au + (u32)n);
+    speech_play(PROXY_SOUNDS + (u32)n, PROXY_TEXTS + (u32)n);
 }
 
 resource_id speech_sound(void)
