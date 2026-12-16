@@ -904,12 +904,25 @@ void world_matte_step(void)
  * game goes on from the time in its file (Savegame_loadData's
  * Sound_resetSoundTimerThread). Kept across scenes. */
 static u32 s_clock_offset;
-static u32 s_clock_saved;
+static u32 s_clock_saved, s_clock_next;
 static int s_clock_resync;
+static u32 s_clock_now;
 
-void world_set_clock(u32 tick)
+u32 world_clock(void)
+{
+    return s_clock_now;
+}
+
+u32 world_next_frame(void)
+{
+    return s_clock_resync ? s_clock_next : g_world.next_frame;
+}
+
+void world_set_clock(u32 tick, u32 next_frame)
 {
     s_clock_saved = tick;
+    s_clock_next = next_frame;
+    s_clock_now = tick;
     s_clock_resync = 1;
 }
 
@@ -918,9 +931,10 @@ void world_update(u32 tick)
     if (s_clock_resync) {
         s_clock_offset = s_clock_saved - tick;
         s_clock_resync = 0;
-        g_world.next_frame = s_clock_saved;
+        g_world.next_frame = s_clock_next;
     }
     tick += s_clock_offset;
+    s_clock_now = tick;
     if (g_world.frames == 0 && g_world.next_frame == 0) {
         g_world.next_frame = tick;
     }

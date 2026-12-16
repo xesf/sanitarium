@@ -69,8 +69,17 @@ int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_
 void world_saved_player(void);
 
 /* The game clock (Game_getTick) goes on from `tick` at the next
- * world_update (Sound_resetSoundTimerThread). */
-void world_set_clock(u32 tick);
+ * world_update (Sound_resetSoundTimerThread), the next scene frame due
+ * at `next_frame` (g_nextScreenUpdate). */
+void world_set_clock(u32 tick, u32 next_frame);
+
+/* The game clock now (Game_getTick), as of the last world_update; the
+ * last frame's time is g_world.tick. */
+u32 world_clock(void);
+
+/* When the next scene frame is due (g_nextScreenUpdate), a load's
+ * included. */
+u32 world_next_frame(void);
 
 /* The scene runs in frames of WORLD_FRAME_MS (Scene_event_update,
  * 0x40F810, waits 55 ms after each). Runs the frames due at `tick` (ms):

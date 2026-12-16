@@ -53,6 +53,7 @@ enum {
     GS_MATTE_SOUND = 0x3F0,     /* g_mattePlaySound */
     GS_FRAMES = 0x3F4,          /* g_screenUpdateCount */
     GS_SCENE_FLAG1 = 0x518,     /* g_sceneFlag1 */
+    GS_NEXT_FRAME = 0x51C,      /* g_nextScreenUpdate */
     GS_MOVIES = 0x520           /* g_viewedMovies[49] */
 };
 SAN_STATIC_ASSERT(GS_AMBIENT_DONE == GS_FLAGS + GAME_FLAG_SAVED, flags_before_ambient);
@@ -120,6 +121,7 @@ static void stats_save(u8 *b)
     wr_s32(b + GS_MATTE_SOUND, g_world.matte_sound);
     wr_u32(b + GS_FRAMES, g_world.frames);
     wr_s32(b + GS_SCENE_FLAG1, g_world.scene_flag1);
+    wr_u32(b + GS_NEXT_FRAME, world_next_frame());
     for (i = 0; i < CONFIG_MOVIES; i++) {
         wr_s32(b + GS_MOVIES + 4 * i, config_movie_viewed(i));
     }
@@ -240,7 +242,7 @@ static int save_data(const char *path, const char *name, u32 chapter)
     if (g_world.file.script_count != 0) {
         ok = ok && write_block(f, g_world.file.scripts, SCRIPT_RECORD_SIZE, g_world.file.script_count);
     }
-    wr_u32(value, g_world.tick);
+    wr_u32(value, world_clock());
     ok = ok && write_block(f, value, 4, 1);
     free(vars);
     if (fclose(f) != 0) {
@@ -250,7 +252,8 @@ static int save_data(const char *path, const char *name, u32 chapter)
 }
 
 /* sntrm.exe 0x4151A0 Savegame_save. Savegame_canSave's disk space check
- * (0x4113C0) is left to the write: a short write fails the save. */
+ * is left to the write (docs/discarded.txt): a short write fails the
+ * save. */
 int savegame_save(int slot, const char *name)
 {
     char path[1024];
@@ -280,7 +283,8 @@ struct file {
 
 /* sntrm.exe 0x410D10 Resource_readFile's checks: the record size and
  * count no larger than what is expected. Returns the block's data, its
- * count in *count, or NULL. */
+ * count in *count, or NULL. Passing a block by is sntrm.exe 0x410E00
+ * Savegame_seek. */
 static const u8 *block(struct file *f, const char *what, u32 size, u32 max, u32 *count)
 {
     u32 s, n;
@@ -411,12 +415,13 @@ int savegame_load(int slot)
                 puzzle_reset();
                 stats_load(stats);
                 puzzle_block_load(puzzles);
+                encounter_load();   /* Encounter_load("SNTRM.DAT") */
                 memcpy(encounter_items(), items, (size_t)item_count * ENCOUNTER_ITEM_SIZE);
                 for (i = 0; i < (int)var_count; i++) {
                     encounter_set_variable(i, (s16)rd_u16(vars + 2 * i));
                 }
                 world_saved_player();
-                world_set_clock(rd_u32(time));
+                world_set_clock(rd_u32(time), rd_u32(stats + GS_NEXT_FRAME));
                 cursor_show();
                 san_log("loaded save %d: scene %d\n", slot, scene);
             }

@@ -212,29 +212,36 @@ static void set_item(const u8 *item, int index)
 }
 
 /* sntrm.exe 0x411C70 Encounter_getVariable, 0x411C50 setVariable */
+/* SNTRM.DAT, read the first time something needs it (the original
+ * reads it at the game's start, 0x41B750 and Game_startGame). */
+static int ready(void)
+{
+    return s.items != NULL || encounter_load();
+}
+
 int encounter_variable_count(void)
 {
-    return s.vars != NULL ? s.var_count : 0;
+    return ready() ? s.var_count : 0;
 }
 
 int encounter_item_count(void)
 {
-    return s.items != NULL ? s.item_count : 0;
+    return ready() ? s.item_count : 0;
 }
 
 u8 *encounter_items(void)
 {
-    return s.items;
+    return ready() ? s.items : NULL;
 }
 
 int encounter_variable(int index)
 {
-    return index >= 0 && index < s.var_count ? s.vars[index] : 0;
+    return ready() && index >= 0 && index < s.var_count ? s.vars[index] : 0;
 }
 
 void encounter_set_variable(int index, int value)
 {
-    if (index >= 0 && index < s.var_count) {
+    if (ready() && index >= 0 && index < s.var_count) {
         s.vars[index] = (s16)value;
     }
 }
