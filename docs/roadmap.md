@@ -182,6 +182,11 @@ differs; engine modules never assume one release's layout.
 - [ ] Enhanced: its layout, and its WebM movies (Matroska demuxer and a
       VP8/VP9 decoder, our own, no libraries), with the captions as for
       Smacker.
+- [ ] Enhanced: find out whether its new dialogue (seen in chapter 2,
+      maybe elsewhere) is in edited original files (SCN scripts, text
+      and speech packs) or in Unity assets beside them, like the bonus
+      material. Edited files play as they are; Unity assets would need a
+      reader for that container. Compare its files with GOG's first.
 - [ ] A movie layer that picks the decoder by file, so the views (fit,
       fill) and the in-game bars work for every release.
 
