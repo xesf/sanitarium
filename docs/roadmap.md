@@ -70,6 +70,21 @@ which come with the rest of the game.
 - [ ] Hotspot collection and focus, the outline and the prompt.
 - [ ] Inventory ring, dialogue and menus with the d-pad.
 - [ ] A pad layout for each puzzle.
+- [ ] A debug menu, drawn over the game in the engine's own font and
+      run with actions only (keyboard, pad), opened with F1 or Select +
+      Start, and there only with `--debug` or SAN_DEBUG. Each option
+      also has a command line flag, so `--shot` runs can use it:
+  - camera: follow (as the original) or free (WASD, right stick), and
+    scrolling at the screen's edges on or off;
+  - draw the action areas, the walkable polygons, the hotspot outlines,
+    the actors' rects and the mask lines;
+  - the game flags: list, set and clear; the player's items;
+  - jump to a scene, queue a script, trace the scripts (now
+    SAN_SCRIPT_TRACE);
+  - pause and step one frame; the frame rate;
+  - sound: mute, the music, the playing channels;
+  - the movie view (original, lines, fit, fill) and play a movie;
+  - the aspect (4:3, 16:10, 16:9).
 
 See `controls.md`.
 
