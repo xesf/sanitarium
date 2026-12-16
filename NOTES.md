@@ -782,7 +782,7 @@ The old .idb no longer opens. Make a new one from the export:
 1. `python3 tools/ida_make_idc.py` (writes `build/ida/sntrm_names.idc` and
    `build/ida/sntrm_types.idc`; they are derived from decomp/, so they stay
    in build/).
-2. Open `backup/Games/Sanitarium/sntrm.exe` in IDA as a new database and
+2. Open `backup/Games/Sanitarium GOG/sntrm.exe` in IDA as a new database and
    let the auto analysis finish.
 3. File > Script file: `sntrm_names.idc`, then `sntrm_types.idc`. Each
    prints a count in the output window; the second lists the prototypes

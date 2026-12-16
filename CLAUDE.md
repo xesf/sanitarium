@@ -10,7 +10,7 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
   `_Static_assert`.
 - Reverse from our IDA export (`decomp/ida/sntrm.c`; split it with
   `python3 tools/ida_split.py`, then read `build/ida/<Name>_<ADDR>.c`).
-  The binary is `backup/Games/Sanitarium/sntrm.exe` and the IDB is
+  The binary is `backup/Games/Sanitarium GOG/sntrm.exe` and the IDB is
   `backup/Reverse/sntrm/sntrm.idb`.
 - ScummVM's Asylum engine is not a source. It may be read only to learn
   about a bug of the original. A fix that it inspired credits it in a
