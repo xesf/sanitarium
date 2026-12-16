@@ -134,24 +134,6 @@ void script_unlink(int entry)
 /* ------------------------------------------------------------------ */
 /* What the commands work on                                           */
 
-static void not_written(const char *what)
-{
-    static char said[64][40];
-    static int count;
-    int i;
-
-    for (i = 0; i < count; i++) {
-        if (strcmp(said[i], what) == 0) {
-            return;
-        }
-    }
-    if (count < 64) {
-        strncpy(said[count], what, sizeof said[0] - 1);
-        count++;
-    }
-    san_log("script: %s not written yet\n", what);
-}
-
 /* An actor by index; -1 is not resolved here, as in the original. A bad
  * index gets a scratch record where the original wrote out of bounds. */
 static u8 *actor_at(int index)
@@ -1406,7 +1388,9 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case SCRIPT_SHOW_MENU: not_written("the menu (Menu_show)"); break;
+    case SCRIPT_SHOW_MENU:  /* Menu_show (0x4154F0): the game loop opens it */
+        g_world.show_menu = 1;
+        break;
     case SCRIPT_WAIT_SPEECH:  /* waits for the speech */
         if (!sound_playing((int)speech_sound())) {
             if (param(cmd, 1)) {

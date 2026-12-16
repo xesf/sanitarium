@@ -59,8 +59,9 @@ $(BUILD)/%.o: src/%.m $(HEADERS) VERSION
 run: $(TARGET)
 	./$(TARGET)
 
-# Every scene background, centred, in 4:3 and 16:9: a check of the resource,
-# graphic, palette and screen code without opening a window.
+# Every scene background, centred, and every menu screen, in the 4:3 view,
+# 16:10 and 16:9: a check of the resource, graphic, palette and screen code
+# without opening a window.
 shots: $(TARGET)
 	@mkdir -p $(BUILD)/shots
 	@for s in 5 6 7 8 9 10 11 12 13 14 15 16 17; do \
@@ -69,6 +70,14 @@ shots: $(TARGET)
 	    for a in 16:10 16:9; do \
 	        ./$(TARGET) --scene=$$s --aspect=$$a \
 	            --shot=$(BUILD)/shots/scene$$s-$$(echo $$a | tr : x).ppm > /dev/null || exit 1; \
+	    done; \
+	done
+	@for m in main new load save delete movies quit text audio settings keyboard return credits; do \
+	    ./$(TARGET) --menu=$$m --direct --time=600 --letterbox \
+	        --shot=$(BUILD)/shots/menu-$$m-4x3.ppm > /dev/null || exit 1; \
+	    for a in 16:10 16:9; do \
+	        ./$(TARGET) --menu=$$m --direct --time=600 --aspect=$$a \
+	            --shot=$(BUILD)/shots/menu-$$m-$$(echo $$a | tr : x).ppm > /dev/null || exit 1; \
 	    done; \
 	done
 	@echo "shots in $(BUILD)/shots"

@@ -18,6 +18,7 @@ ENGINE_SRC := \
 	src/speech.c \
 	src/encounter.c \
 	src/savegame.c \
+	src/menu.c \
 	src/config.c \
 	src/chapters/chapter.c \
 	src/chapters/chapter1.c \

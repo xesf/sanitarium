@@ -165,7 +165,8 @@ static void stats_load(const u8 *b)
     /* An encounter is never saved running (savegame_save refuses). */
     g_world.encounter = 0;
     g_world.player = rd_s32(b + GS_PLAYER);
-    if (g_world.player < 0 || g_world.player >= scene_actor_count(&g_world.file)) {
+    if (g_world.player < 0 || g_world.file.world == NULL
+        || g_world.player >= scene_actor_count(&g_world.file)) {
         g_world.player = 0;
     }
     g_world.pan_x = rd_float(b + GS_PAN_X);

@@ -41,6 +41,9 @@ struct viewer_options {
     int items[8];           /* --shot: the player's items (0: none) */
     int load_slot;          /* --load: start from this save; -1: none */
     int save_slot, save_ms; /* --save=slot@ms, in --shot; -1: none */
+    int flow;               /* a plain launch: the logo, then the menu or
+                             * a new game (--flow forces it) */
+    int menu;               /* --menu: open this screen (menu.h); -2: none */
 };
 
 /* Returns the exit status. */

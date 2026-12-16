@@ -26,6 +26,8 @@ struct world {
     int steer_dir;              /* 2 in this direction */
     int next_scene;             /* Game_switchScene asked by a script, or 0;
                                  * -1: the game quits (opcode 0x50) */
+    int show_menu;              /* Menu_show asked by a script (opcode 0x62):
+                                 * the game ends in the credits */
     int skip_draw;              /* g_skipDrawSceneFlag */
     int busy;                   /* g_globalFlag1: a script holds the player */
     int next_player;            /* g_scene.nextPlayer (chapter 9), or -1 */

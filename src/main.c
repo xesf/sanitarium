@@ -2,8 +2,10 @@
  * main.c - program entry, options and the error helpers.
  *
  * Replaces WinMain (sntrm.exe 0x436EA0), Game_initSystem (0x436FF0) and
- * Utils_parseCommandLine. Until the game loop is reimplemented, the program
- * runs the scene viewer (viewer.c).
+ * Utils_parseCommandLine. A plain launch plays the game from its start:
+ * the logo, then the menu (or a new game when there is no save). The
+ * options below that name a scene, a save, a movie or a shot go
+ * straight there, for development (viewer.c).
  *
  * Options:
  *   --data=<folder>      the game data (also SANITARIUM_DATA_DIR)
@@ -45,6 +47,11 @@
  *   --free-camera        the debug menu's free camera
  *   --load=<slot>        start from save slot 0 .. 25 (25: the quick save)
  *   --save=<slot>[@<ms>]  save to that slot after ms, in --shot
+ *   --menu=<screen>      open the menu on that screen (main, new, load,
+ *                        save, delete, movies, quit, text, audio,
+ *                        settings, keyboard, return, credits)
+ *   --flow               start as a plain launch does, also in --shot
+ *                        (the movies are not played there)
  */
 
 #include <stdarg.h>
@@ -54,6 +61,7 @@
 
 #include "config.h"
 #include "debug.h"
+#include "menu.h"
 #include "movie.h"
 #include "platform.h"
 #include "resource.h"
@@ -105,6 +113,7 @@ int main(int argc, char **argv)
     struct viewer_options opt;
     const char *value;
     int letterbox = 0;
+    int straight = 0, flow = 0;    /* into a scene, or the whole start */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -126,6 +135,7 @@ int main(int argc, char **argv)
     opt.field_638 = -1;
     opt.load_slot = -1;
     opt.save_slot = -1;
+    opt.menu = -2;
 
     {
         const char *env = getenv("SAN_DEBUG");
@@ -147,6 +157,7 @@ int main(int argc, char **argv)
             setenv("SANITARIUM_DATA_DIR", value, 1);
         } else if ((value = option(argv[i], "--scene")) != NULL) {
             opt.scene = atoi(value);
+            straight = 1;
         } else if ((value = option(argv[i], "--aspect")) != NULL) {
             int a;
 
@@ -164,6 +175,7 @@ int main(int argc, char **argv)
             letterbox = 1;
         } else if ((value = option(argv[i], "--shot")) != NULL) {
             opt.shot = value;
+            straight = 1;
         } else if ((value = option(argv[i], "--camera")) != NULL) {
             sscanf(value, "%d,%d", &opt.camera_x, &opt.camera_y);
         } else if ((value = option(argv[i], "--cursor")) != NULL) {
@@ -237,6 +249,7 @@ int main(int argc, char **argv)
             g_debug.camera = DEBUG_CAMERA_FREE;
         } else if ((value = option(argv[i], "--load")) != NULL) {
             opt.load_slot = atoi(value);
+            straight = 1;
         } else if ((value = option(argv[i], "--save")) != NULL) {
             const char *at = strchr(value, '@');
 
@@ -250,6 +263,17 @@ int main(int argc, char **argv)
             g_movie_view = (enum movie_view)movie_view_from_name(value);
         } else if ((value = option(argv[i], "--movie")) != NULL) {
             opt.movie = atoi(value);
+            straight = 1;
+        } else if ((value = option(argv[i], "--menu")) != NULL) {
+            opt.menu = menu_screen_from_name(value);
+            straight = 1;
+            if (opt.menu < -1) {
+                fprintf(stderr, "--menu: main, new, load, save, delete, movies, quit, text, audio,"
+                                " settings, keyboard, return or credits\n");
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--flow") == 0) {
+            flow = 1;
         } else if (strcmp(argv[i], "--mute") == 0) {
             opt.mute = 1;
         } else if (strcmp(argv[i], "--hits") == 0) {
@@ -263,10 +287,12 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--load=slot] [--save=slot@ms]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow]\n", argv[0]);
             return 2;
         }
     }
+
+    opt.flow = flow || !straight;
 
     resource_init();
     screen_init(opt.aspect, letterbox ? SCREEN_ASPECT_4_3 : opt.aspect);

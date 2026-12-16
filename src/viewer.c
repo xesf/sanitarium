@@ -11,7 +11,8 @@
  *   F12                                screenshot to the save folder
  *   F1, Select + Start                 the debug menu (--debug)
  *   Page Up / Page Down                previous / next scene (--debug)
- *   Escape, Start                      quit
+ *   Escape, Start                      the menu (menu.c)
+ *   F5 / F9                            quick save / quick load
  *
  * With --debug, the action area under the pointer is outlined. The
  * camera follows the player as in the game (the debug menu frees it).
@@ -29,11 +30,13 @@
 #include "focus.h"
 #include "game.h"
 #include "input.h"
+#include "menu.h"
 #include "movie.h"
 #include "polygon.h"
 #include "screen.h"
 #include "script.h"
 #include "sound.h"
+#include "speech.h"
 #include "text.h"
 #include <stdlib.h>
 
@@ -45,6 +48,9 @@
 #define SCROLL_SPEED 12.0f   /* pixels a frame at full tilt */
 #define EDGE 12              /* mouse scroll border, view pixels */
 #define LABEL_FONT RESOURCE_ID(1, 0x20) /* a 256 frame font in pack 1 */
+#define INTRO_VOICE 0x80120007u         /* Game_playIntro's line after the movie */
+#define MOVIE_LOGO 0                    /* MOV000: the ASC logo */
+#define MOVIE_OPENING 1                 /* MOV001: the opening cinematic */
 
 struct viewer {
     float camera_x, camera_y;
@@ -444,7 +450,8 @@ int viewer_action_from_name(const char *name)
         { "confirm", INPUT_CONFIRM }, { "cancel", INPUT_CANCEL }, { "inventory", INPUT_INVENTORY },
         { "next", INPUT_NEXT_TARGET }, { "prev", INPUT_PREV_TARGET }, { "up", INPUT_UP },
         { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT },
-        { "hotspots", INPUT_SHOW_HOTSPOTS },
+        { "hotspots", INPUT_SHOW_HOTSPOTS }, { "menu", INPUT_MENU }, { "erase", INPUT_ERASE },
+        { "skip", INPUT_SKIP }, { "quicksave", INPUT_QUICK_SAVE }, { "quickload", INPUT_QUICK_LOAD },
     };
     size_t i;
 
@@ -478,45 +485,157 @@ static void shot_input(const struct viewer_options *opt, u32 t)
     g_input.move_y = (float)(input_down(INPUT_DOWN) - input_down(INPUT_UP));
 }
 
-/* Escape is also Cancel: it quits only when there is nothing to put
- * away. Start and Escape will open the game's menu once it exists. */
-static int viewer_quit(void)
+/* sntrm.exe 0x40FE20 Scene_event_key's Escape, and Start: a line of
+ * speech stops first; else the menu opens, unless the cursor is hidden
+ * (a cut scene). Escape is also Cancel: it opens the menu only when
+ * there is nothing to put away (the inventory, a held item). */
+static int viewer_wants_menu(void)
 {
     const u8 *p = scene_actor(&g_world.file, g_world.player);
 
-    if (input_down(INPUT_QUIT)) {
-        return 1;
-    }
     if (!input_pressed(INPUT_MENU) || g_debug.open || g_world.encounter || puzzle_current() >= 0) {
         return 0;
     }
-    return !(input_pressed(INPUT_CANCEL)
-             && (world_inventory_open() || rd_s32(p + ACTOR_FIELD_638) != 0));
+    if (input_pressed(INPUT_CANCEL)
+        && (world_inventory_open() || rd_s32(p + ACTOR_FIELD_638) != 0)) {
+        return 0;
+    }
+    if (speech_stop()) {
+        return 0;
+    }
+    return !cursor_hidden();
+}
+
+/* Game_playIntro's line, after the opening movie: nothing moves until
+ * it ends (the original waits in a loop); Skip ends it. */
+static int s_intro_voice;
+
+static int viewer_intro_wait(u32 now)
+{
+    if (!s_intro_voice) {
+        return 0;
+    }
+    sound_clock(now);   /* the sounds' time, without output */
+    if (!sound_is_playing(INTRO_VOICE) || input_pressed(INPUT_SKIP)) {
+        sound_stop(INTRO_VOICE);
+        s_intro_voice = 0;
+        printf("new game: the opening line ends\n");
+        return 0;
+    }
+    return 1;
+}
+
+/* sntrm.exe 0x415830 Game_restart, 0x41B970 Game_startGame (mode 0,
+ * from scene 5 as Game_parseCommandLineStartWorld gives) and 0x41B630
+ * Game_playIntro: the opening movie, the scene's music, game flags 4
+ * and 12, and a line spoken over black. Returns 0 when the window was
+ * closed, -1 when the scene is missing. */
+static int viewer_new_game(struct viewer *v, int headless)
+{
+    sound_play_music(0, 0);
+    savegame_new_game();
+    if (!viewer_load(SCENE_FIRST)) {
+        return -1;
+    }
+    viewer_center(v);
+    cursor_hide();
+    if (headless) {
+        printf("new game: movie %d (not played in a shot)\n", MOVIE_OPENING);
+    } else if (!movie_play(MOVIE_OPENING)) {
+        return 0;
+    }
+    world_play_music();
+    screen_clear(0);
+    game_flag_set(4);
+    game_flag_set(12);
+    sound_play(INTRO_VOICE, 0, g_sound_voice_volume, 0);
+    s_intro_voice = 1;
+    cursor_show();
+    return 1;
+}
+
+/* sntrm.exe 0x41A500 Menu_eventHandler's first WM_ASYLUM_INIT: the logo
+ * movie, then a new game when there is no save, else the menu. Returns 0
+ * to quit. */
+static int viewer_start(struct viewer *v, int headless)
+{
+    if (headless) {
+        printf("start: movie %d (not played in a shot)\n", MOVIE_LOGO);
+    } else if (!movie_play(MOVIE_LOGO)) {
+        return 0;
+    }
+    if (!savegame_any()) {
+        return viewer_new_game(v, headless) > 0;
+    }
+    menu_open(0);
+    return 1;
+}
+
+/* What the menu asked for. Returns 0 to quit. */
+static int viewer_menu_request(struct viewer *v, enum menu_request r, int arg, int headless)
+{
+    switch (r) {
+    case MENU_NEW:
+        printf("menu: new game\n");
+        return viewer_new_game(v, headless) > 0;
+    case MENU_LOAD:
+        printf("menu: load %d\n", arg);
+        if (viewer_load_save(arg)) {
+            menu_close();
+            viewer_keep_camera(v);
+        } else {
+            menu_load_failed();
+        }
+        return 1;
+    case MENU_RESUME:
+        printf("menu: back to the game\n");
+        world_resume();
+        return 1;
+    case MENU_EXIT:
+        printf("menu: quit\n");
+        return 0;
+    case MENU_PLAY_MOVIE:
+        printf("menu: movie %d\n", arg);
+        if (!headless && !movie_play(arg)) {
+            return 0;
+        }
+        menu_after_movie();
+        return 1;
+    default:
+        return 1;
+    }
 }
 
 int viewer_run(const struct viewer_options *opt)
 {
     struct viewer v = { 0 };
-    u32 started;
+    u32 started, paused = 0;
 
     /* Heard only in the window; a --shot keeps the sounds' timing. */
     sound_init(opt->shot == NULL && !opt->mute);
     puzzle_reset();     /* Game_reset's table: a new game */
-    if (opt->load_slot >= 0 ? !viewer_load_save(opt->load_slot) : !viewer_load(opt->scene)) {
-        return 1;
-    }
-    if (opt->load_slot >= 0) {
-        viewer_keep_camera(&v);
-    } else {
-        viewer_center(&v);
-    }
-    if (opt->camera_x >= 0) v.camera_x = (float)opt->camera_x;
-    if (opt->camera_y >= 0) v.camera_y = (float)opt->camera_y;
-    viewer_clamp(&v);
     v.label = opt->label;
     v.hover = -1;
-    if (opt->camera_x >= 0 || opt->camera_y >= 0) {
-        wr_s32(g_world.file.world + WS_MOTION, 0);
+    if (!opt->flow) {
+        /* Straight into a scene or a save, as a game already started. */
+        if (opt->load_slot >= 0 ? !viewer_load_save(opt->load_slot) : !viewer_load(opt->scene)) {
+            return 1;
+        }
+        if (opt->load_slot >= 0) {
+            viewer_keep_camera(&v);
+        } else {
+            viewer_center(&v);
+        }
+        if (opt->camera_x >= 0) v.camera_x = (float)opt->camera_x;
+        if (opt->camera_y >= 0) v.camera_y = (float)opt->camera_y;
+        viewer_clamp(&v);
+        if (opt->camera_x >= 0 || opt->camera_y >= 0) {
+            wr_s32(g_world.file.world + WS_MOTION, 0);
+        }
+        if (opt->menu > -2) {
+            menu_open(1);
+            menu_open_screen((enum menu_screen)opt->menu);
+        }
     }
 
     if (opt->shot != NULL && opt->movie >= 0) {
@@ -534,7 +653,10 @@ int viewer_run(const struct viewer_options *opt)
         u32 t;
 
         g_script_headless = 1;
-        {
+        if (opt->flow && !viewer_start(&v, 1)) {
+            return 1;
+        }
+        if (g_world.file.world != NULL) {
             int k;
 
             for (k = 0; k < 8; k++) {
@@ -555,7 +677,9 @@ int viewer_run(const struct viewer_options *opt)
                    savegame_save(opt->save_slot, "Shot") ? "written" : "failed");
             ((struct viewer_options *)opt)->save_slot = -1;
         }
-        world_update(0);    /* the first frame sets each actor's area */
+        if (g_world.file.world != NULL) {
+            world_update(0);    /* the first frame sets each actor's area */
+        }
         if (opt->walk_x >= 0) {
             const u8 *p = scene_actor(&g_world.file, g_world.player);
 
@@ -576,6 +700,26 @@ int viewer_run(const struct viewer_options *opt)
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             shot_input(opt, t);
+            if (menu_active()) {
+                int arg;
+                enum menu_request r = menu_frame(t, &arg);
+
+                paused += FRAME_MS;
+                if (r != MENU_STAY && !viewer_menu_request(&v, r, arg, 1)) {
+                    break;
+                }
+                continue;
+            }
+            if (viewer_intro_wait(t)) {
+                paused += FRAME_MS;
+                continue;
+            }
+            if (opt->direct && viewer_wants_menu()) {
+                printf("frame %u: the menu opens\n", (unsigned)g_world.frames);
+                menu_open(1);
+                paused += FRAME_MS;
+                continue;
+            }
             g_world.run = opt->run;
             if (opt->encounter[0] >= 0 && t - FRAME_MS < (u32)opt->encounter_ms
                 && t >= (u32)opt->encounter_ms) {
@@ -594,7 +738,12 @@ int viewer_run(const struct viewer_options *opt)
                     viewer_steer(&walker, focus_update());
                 }
             }
-            world_update(t);
+            world_update(t - paused);
+            if (g_world.show_menu) {
+                g_world.show_menu = 0;
+                printf("frame %u: the menu (the end of the game)\n", (unsigned)g_world.frames);
+                menu_show();
+            }
             if (opt->save_slot >= 0 && t >= (u32)opt->save_ms) {
                 printf("frame %u: save %d %s\n", (unsigned)g_world.frames, opt->save_slot,
                        savegame_save(opt->save_slot, "Shot") ? "written" : "failed");
@@ -626,6 +775,18 @@ int viewer_run(const struct viewer_options *opt)
                     break;
                 }
             }
+        }
+        printf("after %u ms: %s, scene %d\n", (unsigned)opt->time_ms,
+               menu_active() ? "the menu" : "the game", g_world.scene);
+        if (menu_active() || g_world.file.world == NULL) {
+            /* The menu drew its last frame. */
+            if (!screen_write_ppm(opt->shot)) {
+                fprintf(stderr, "cannot write %s\n", opt->shot);
+                return 1;
+            }
+            world_leave();
+            sound_shutdown();
+            return 0;
         }
         if (opt->hits) {
             viewer_list_hits();
@@ -676,18 +837,59 @@ int viewer_run(const struct viewer_options *opt)
         sound_shutdown();
         return 0;
     }
+    if (opt->flow && !viewer_start(&v, 0)) {
+        platform_video_shutdown();
+        world_leave();
+        sound_shutdown();
+        return 0;
+    }
     started = platform_ticks();
     for (;;) {
         u32 start = platform_ticks();
         u32 spent;
 
         input_update();
-        if (viewer_quit()) {
+        if (input_down(INPUT_QUIT)) {
             break;
+        }
+        if (menu_active() || viewer_intro_wait(start - started - paused)) {
+            /* The world waits: its clock does not run. */
+            u32 before = start;
+
+            if (menu_active()) {
+                int arg;
+                enum menu_request r = menu_frame(start, &arg);
+
+                if (r != MENU_STAY && !viewer_menu_request(&v, r, arg, 0)) {
+                    break;
+                }
+                if (menu_shows_cursor() && input_pointer_mode() && g_input.pointer_inside) {
+                    cursor_draw(g_input.pointer_x, g_input.pointer_y);
+                }
+            } else {
+                screen_clear(0);
+            }
+            screen_present();
+            spent = platform_ticks() - start;
+            if (spent < FRAME_MS) {
+                platform_delay(FRAME_MS - spent);
+            }
+            paused += platform_ticks() - before;
+            continue;
+        }
+        if (viewer_wants_menu()) {
+            menu_open(1);
+            continue;
+        }
+        if (input_pressed(INPUT_QUICK_SAVE)) {
+            printf("quick save: %s\n", savegame_quick_save() ? "written" : "not now");
+        }
+        if (input_pressed(INPUT_QUICK_LOAD)) {
+            g_savegame_load_request = SAVEGAME_QUICK;
         }
         viewer_update(&v);
         if (debug_run_frame()) {
-            world_update(platform_ticks() - started);
+            world_update(platform_ticks() - started - paused);
         }
         if (g_savegame_load_request >= 0) {
             int slot = g_savegame_load_request;
@@ -699,6 +901,11 @@ int viewer_run(const struct viewer_options *opt)
         }
         if (!viewer_follow_world(&v, 0)) {
             break;
+        }
+        if (g_world.show_menu) {
+            g_world.show_menu = 0;
+            menu_show();
+            continue;
         }
         viewer_draw(&v);
         if (input_pointer_mode() && g_input.pointer_inside) {
