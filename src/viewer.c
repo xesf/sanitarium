@@ -977,7 +977,9 @@ int viewer_run(const struct viewer_options *opt)
         if (input_down(INPUT_QUIT)) {
             break;
         }
-        if (menu_active() || viewer_intro_wait(start - started - paused)) {
+        /* The opening line's wait runs on real time: the world's clock
+         * (less `paused`) stands still while it waits. */
+        if (menu_active() || viewer_intro_wait(start - started)) {
             /* The world waits: its clock does not run. */
             u32 before = start;
 

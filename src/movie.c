@@ -47,6 +47,8 @@ int movie_view_from_name(const char *name)
 
 enum { CAPTIONS_MAX = 64 };
 #define CAPTION_TOP 400     /* the caption rows, 400 .. 480 */
+#define CAPTION_LINE 20     /* a caption line's height */
+#define CAPTION_BAR 64      /* the fit view's bars with subtitles: 3 lines */
 #define CAPTION_FONT 0x80010039u
 
 struct caption {
@@ -132,6 +134,7 @@ struct player {
     int start, end, index;      /* the caption read last */
     int shown;                  /* g_subtitle_index */
     int redraw;                 /* g_subtitle_counter */
+    int over;                   /* the caption is over the picture */
     resource_id font;
 };
 
@@ -155,14 +158,15 @@ static int open_player(struct player *pl, int number)
 }
 
 /* Where the picture goes on the view, as g_movie_view asks: centred,
- * with even bars. Not the original's placement in the fit view, which
- * kept the caption rows (400 .. 480) free and so left a thin bar above
- * and a thick one below; the captions go over the picture there. */
+ * with even bars. Not the original's placement in the fit view: with
+ * subtitles on, each bar keeps CAPTION_BAR rows, and the captions go in
+ * the bottom one. */
 static void place(int sw, int sh, int *x, int *y, int *w, int *h)
 {
     if (g_movie_view == MOVIE_VIEW_FIT) {
         /* The larger scale that keeps both sides in, in 1/1000. */
-        int by_w = g_screen.width * 1000 / sw, by_h = g_screen.height * 1000 / sh;
+        int room = g_screen.height - (g_movie_subtitles ? 2 * CAPTION_BAR : 0);
+        int by_w = g_screen.width * 1000 / sw, by_h = room * 1000 / sh;
         int k = SAN_MIN(by_w, by_h);
 
         *w = sw * k / 1000;
@@ -245,17 +249,30 @@ static void draw_picture(const struct smk *s)
     }
 }
 
-/* A caption's text, centred in the caption rows (the caption font
- * loaded). */
-static void draw_caption_text(const char *t)
+/* A caption's text, centred in the bar from row `top` to the screen's
+ * bottom (the caption font loaded). Returns 0 when it does not fit and
+ * goes up over the picture. In the original's caption rows (top 400)
+ * it is placed as the original does. */
+static int draw_caption_text(const char *t, int top)
 {
-    int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, CAPTION_TOP, 20, 620, t);
-    int y = 10 * (44 - lines);
+    int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, top, 20, 620, t);
+    int y, fits = 1;
 
-    if (y <= CAPTION_TOP) {
-        y = CAPTION_TOP + 5;
+    if (top == CAPTION_TOP) {
+        y = 10 * (44 - lines);
+        if (y <= CAPTION_TOP) {
+            y = CAPTION_TOP + 5;
+        }
+    } else {
+        y = top + (g_screen.height - top - CAPTION_LINE * lines) / 2;
+        if (y < top) {
+            /* Too long for the bar: up from the bottom edge. */
+            y = g_screen.height - 4 - CAPTION_LINE * lines;
+            fits = 0;
+        }
     }
     text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, g_screen.origin_x + 10, y, 20, 620, t);
+    return fits;
 }
 
 void movie_caption(resource_id text)
@@ -266,7 +283,7 @@ void movie_caption(resource_id text)
         return;
     }
     font = text_load_font(CAPTION_FONT);
-    draw_caption_text(text_get(text));
+    draw_caption_text(text_get(text), CAPTION_TOP);
     text_load_font(font);
 }
 
@@ -274,7 +291,7 @@ void movie_caption(resource_id text)
  * caption of this frame, redrawn twice when it changes. */
 static void draw_caption(struct player *pl)
 {
-    int frame = smk_frame(pl->smk), index, over, below;
+    int frame = smk_frame(pl->smk), index, top;
 
     if (pl->caption_count == 0) {
         return;
@@ -294,22 +311,22 @@ static void draw_caption(struct player *pl)
         int x, y, w, h;
 
         picture_rect(pl->smk, &x, &y, &w, &h);
-        over = y + h > CAPTION_TOP;
-        below = SAN_MAX(y + h, 0);
+        /* The bar under the picture; the original's rows in its views. */
+        top = g_movie_view == MOVIE_VIEW_FIT ? SAN_MAX(y + h, 0) : CAPTION_TOP;
     }
-    if (over) {
-        /* Over the picture, drawn again on each frame. */
+    if (top >= g_screen.height || pl->over) {
+        /* No bar (the fill view), or a caption too long for it: over
+         * the picture, drawn again on each frame. */
         pl->redraw = 1;
     }
     if (pl->redraw > 0) {
-        if (!over) {
-            screen_fill_rect(g_screen.origin_x, CAPTION_TOP, SCREEN_BASE_WIDTH, g_screen.height - CAPTION_TOP, 0);
-        } else if (below < g_screen.height) {
-            /* The bar under the picture, which no frame redraws. */
-            screen_fill_rect(0, below, g_screen.width, g_screen.height - below, 0);
+        if (top < g_screen.height) {
+            screen_fill_rect(0, top, g_screen.width, g_screen.height - top, 0);
         }
+        pl->over = 0;
         if (pl->shown >= 0) {
-            draw_caption_text(text_get(s_caption_texts[pl->number] + (u32)pl->shown));
+            pl->over = !draw_caption_text(text_get(s_caption_texts[pl->number] + (u32)pl->shown),
+                                          SAN_MIN(top, g_screen.height));
         }
         pl->redraw--;
     }
