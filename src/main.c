@@ -8,7 +8,8 @@
  * Options:
  *   --data=<folder>      the game data (also SANITARIUM_DATA_DIR)
  *   --scene=<5..17>      the first scene shown
- *   --aspect=<4:3|16:10|16:9>
+ *   --aspect=<16:10|16:9>  the output's shape (default 16:10)
+ *   --letterbox          start with the original 4:3 view, with bars
  *   --shot=<file.ppm>    draw one frame into a PPM and exit, without a window
  *   --camera=<x>,<y>     the camera position for --shot
  *   --cursor=<x>,<y>     draw the cursor there in --shot
@@ -70,12 +71,13 @@ int main(int argc, char **argv)
 {
     struct viewer_options opt;
     const char *value;
+    int letterbox = 0;
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     memset(&opt, 0, sizeof(opt));
     opt.scene = 5;
-    opt.aspect = SCREEN_ASPECT_4_3;
+    opt.aspect = SCREEN_ASPECT_16_10;
     opt.camera_x = -1;
     opt.camera_y = -1;
     opt.cursor_x = -1;
@@ -94,6 +96,13 @@ int main(int argc, char **argv)
                     opt.aspect = (enum screen_aspect)a;
                 }
             }
+            /* The output is always wide; 4:3 is a view inside it. */
+            if (opt.aspect == SCREEN_ASPECT_4_3) {
+                opt.aspect = SCREEN_ASPECT_16_10;
+                letterbox = 1;
+            }
+        } else if (strcmp(argv[i], "--letterbox") == 0) {
+            letterbox = 1;
         } else if ((value = option(argv[i], "--shot")) != NULL) {
             opt.shot = value;
         } else if ((value = option(argv[i], "--camera")) != NULL) {
@@ -110,14 +119,14 @@ int main(int argc, char **argv)
         } else if (strncmp(argv[i], "-psn_", 5) == 0) {
             /* Finder's process serial number on old macOS: ignore. */
         } else {
-            fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=4:3|16:10|16:9]"
+            fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
                             " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--no-objects]\n", argv[0]);
             return 2;
         }
     }
 
     resource_init();
-    screen_init(opt.aspect);
+    screen_init(opt.aspect, letterbox ? SCREEN_ASPECT_4_3 : opt.aspect);
     if (!resource_pack_exists(1)) {
         san_fatal("The game data was not found in \"%s\". Copy the game's files there, or "
                   "point SANITARIUM_DATA_DIR at them.", platform_data_dir());

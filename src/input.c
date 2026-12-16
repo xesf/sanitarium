@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "input.h"
+#include "screen.h"
 
 #define BIT(a) (1u << (a))
 
@@ -195,14 +196,17 @@ static u32 pad_mask(float *move_x, float *move_y, float *look_x, float *look_y)
     return mask;
 }
 
+/* Platform positions are in output pixels; the game wants view pixels.
+ * In the 4:3 view the bars are outside. */
 static void set_pointer(int x, int y)
 {
+    x -= g_screen.view_x;
     if (x != g_input.pointer_x || y != g_input.pointer_y) {
         g_input.pointer_moved = 1;
     }
     g_input.pointer_x = x;
     g_input.pointer_y = y;
-    g_input.pointer_inside = 1;
+    g_input.pointer_inside = x >= 0 && x < g_screen.width;
 }
 
 static u32 mouse_button_action(int button)
@@ -242,7 +246,8 @@ static void handle_event(const struct platform_event *ev)
         break;
     case PLATFORM_EVENT_MOUSE_MOVE:
         /* A small jiggle of the mouse does not take over from the pad. */
-        if (ev->x - g_input.pointer_x > 2 || g_input.pointer_x - ev->x > 2
+        if (ev->x - g_screen.view_x - g_input.pointer_x > 2
+            || g_input.pointer_x - (ev->x - g_screen.view_x) > 2
             || ev->y - g_input.pointer_y > 2 || g_input.pointer_y - ev->y > 2) {
             g_input.last_device = INPUT_DEVICE_MOUSE;
         }

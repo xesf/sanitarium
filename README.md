@@ -24,8 +24,8 @@ need your own copy of the game, for example the GOG release.
   emulated mouse pointer. The game finds the hotspots near the player, and
   you choose between them with the shoulder buttons. Mouse, keyboard and
   touch also work. See [docs/controls.md](docs/controls.md).
-- **Widescreen.** You can change between 4:3 (640 x 480), 16:10 and 16:9
-  while the game runs. Scrolling scenes show more of their background.
+- **Widescreen.** The game starts wide (16:10, or 16:9), and you can switch
+  to the original 4:3 picture, with black bars, while the game runs. Scrolling scenes show more of their background.
   Fixed 640 x 480 screens get extension art on the sides, which is
   shipped separately from the game data. See
   [docs/widescreen.md](docs/widescreen.md).
@@ -62,9 +62,10 @@ folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
 
 ```sh
 ./sanitarium                 # the scene viewer, from the first chapter
-./sanitarium --scene=6 --aspect=16:9
+./sanitarium --scene=6 --aspect=16:9   # 16:9 output (default 16:10)
+./sanitarium --scene=6 --letterbox     # start in the original 4:3 view
 ./sanitarium --scene=17 --shot=out.ppm   # one frame to a file, no window
-make shots                   # every scene, 4:3 and 16:9, in build/shots
+make shots                   # every scene, 4:3 view, 16:10 and 16:9, in build/shots
 ```
 
 Viewer controls:
@@ -73,7 +74,7 @@ Viewer controls:
 |---|---|---|---|
 | Scroll | arrows, WASD | pointer at the edge | left stick, d-pad (right stick: faster) |
 | Next / previous scene | Page Down / Page Up | | R1 / L1 |
-| 4:3, 16:10, 16:9 | F2 | | Select |
+| Wide / 4:3 with bars | F2 | | Select |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
 | Quit | Escape | | Start, B |

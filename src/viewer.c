@@ -5,7 +5,7 @@
  *   Mouse at the window's edge         scroll
  *   Right stick                        scroll faster
  *   Page Up / Page Down, L1 / R1       previous / next scene
- *   F2, Select                         4:3, 16:10, 16:9
+ *   F2, Select                         wide <-> 4:3 with bars
  *   F11, Alt+Return, Cmd+Ctrl+F        full screen
  *   F12                                screenshot to the save folder
  *   Escape, Start, B                   quit
@@ -209,7 +209,7 @@ static void viewer_update(struct viewer *v)
         /* Keep the centre of the view where it was. */
         float cx = v->camera_x + g_screen.width / 2.0f;
 
-        screen_set_aspect((enum screen_aspect)((g_screen.aspect + 1) % SCREEN_ASPECT_COUNT));
+        screen_toggle_aspect();
         v->camera_x = cx - g_screen.width / 2.0f;
         printf("aspect %s (%d x %d)\n", screen_aspect_name(g_screen.aspect), g_screen.width,
                g_screen.height);
@@ -257,7 +257,7 @@ int viewer_run(const struct viewer_options *opt)
         return 0;
     }
 
-    if (!platform_video_init("Sanitarium", g_screen.width, g_screen.height)) {
+    if (!platform_video_init("Sanitarium", g_screen.out_width, g_screen.height)) {
         san_fatal("Unable to open the window");
     }
     input_init();

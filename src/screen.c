@@ -31,14 +31,15 @@ const char *screen_aspect_name(enum screen_aspect aspect)
     return s_aspects[aspect].name;
 }
 
-void screen_init(enum screen_aspect aspect)
+void screen_init(enum screen_aspect wide, enum screen_aspect aspect)
 {
     memset(&g_screen, 0, sizeof(g_screen));
     g_screen.pitch = SCREEN_MAX_WIDTH;
     g_screen.height = SCREEN_HEIGHT;
     g_screen.mirror_axis = -1;
-    g_screen.pixels = calloc((size_t)SCREEN_MAX_WIDTH * SCREEN_HEIGHT, 1);
-    if (g_screen.pixels == NULL) {
+    g_screen.wide = wide == SCREEN_ASPECT_16_9 ? SCREEN_ASPECT_16_9 : SCREEN_ASPECT_16_10;
+    g_screen.base = calloc((size_t)SCREEN_MAX_WIDTH * SCREEN_HEIGHT, 1);
+    if (g_screen.base == NULL) {
         san_fatal("Out of memory for the screen");
     }
     screen_set_aspect(aspect);
@@ -47,20 +48,32 @@ void screen_init(enum screen_aspect aspect)
 void screen_shutdown(void)
 {
     screen_clear_trans_tables();
-    free(g_screen.pixels);
+    free(g_screen.base);
+    g_screen.base = NULL;
     g_screen.pixels = NULL;
 }
 
 void screen_set_aspect(enum screen_aspect aspect)
 {
     if ((int)aspect < 0 || aspect >= SCREEN_ASPECT_COUNT) {
-        aspect = SCREEN_ASPECT_4_3;
+        aspect = g_screen.wide;
+    }
+    if (aspect != SCREEN_ASPECT_4_3) {
+        g_screen.wide = aspect;
     }
     g_screen.aspect = aspect;
+    g_screen.out_width = s_aspects[g_screen.wide].width;
     g_screen.width = s_aspects[aspect].width;
+    g_screen.view_x = (g_screen.out_width - g_screen.width) / 2;
+    g_screen.pixels = g_screen.base + g_screen.view_x;
     g_screen.origin_x = (g_screen.width - SCREEN_BASE_WIDTH) / 2;
     screen_reset_clip();
-    memset(g_screen.pixels, 0, (size_t)g_screen.pitch * g_screen.height);
+    memset(g_screen.base, 0, (size_t)g_screen.pitch * g_screen.height);
+}
+
+void screen_toggle_aspect(void)
+{
+    screen_set_aspect(g_screen.aspect == SCREEN_ASPECT_4_3 ? g_screen.wide : SCREEN_ASPECT_4_3);
 }
 
 void screen_clear(u8 colour)
@@ -820,20 +833,21 @@ void screen_grey_palette(resource_id id)
 
 /* ------------------------------------------------------------------ */
 
+/* Presents the whole output, bars included. */
 void screen_present(void)
 {
     static int presented_width;
 
     fade_update();
-    if (presented_width != g_screen.width) {
-        platform_video_set_mode(g_screen.width, g_screen.height);
-        presented_width = g_screen.width;
+    if (presented_width != g_screen.out_width) {
+        platform_video_set_mode(g_screen.out_width, g_screen.height);
+        presented_width = g_screen.out_width;
     }
     if (g_screen.palette_dirty) {
         platform_video_set_palette(g_screen.palette);
         g_screen.palette_dirty = 0;
     }
-    platform_video_present(g_screen.pixels, g_screen.pitch);
+    platform_video_present(g_screen.base, g_screen.pitch);
 }
 
 int screen_write_ppm(const char *path)
@@ -844,11 +858,11 @@ int screen_write_ppm(const char *path)
     if (f == NULL) {
         return 0;
     }
-    fprintf(f, "P6\n%d %d\n255\n", g_screen.width, g_screen.height);
+    fprintf(f, "P6\n%d %d\n255\n", g_screen.out_width, g_screen.height);
     for (y = 0; y < g_screen.height; y++) {
-        const u8 *row = g_screen.pixels + (size_t)y * g_screen.pitch;
+        const u8 *row = g_screen.base + (size_t)y * g_screen.pitch;
 
-        for (x = 0; x < g_screen.width; x++) {
+        for (x = 0; x < g_screen.out_width; x++) {
             fwrite(&g_screen.palette[3 * row[x]], 3, 1, f);
         }
     }

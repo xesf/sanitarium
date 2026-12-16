@@ -35,7 +35,7 @@ he can act on.
 | Show every hotspot | X or L2, hold | H, hold |
 | Look around (pan the camera) | right stick | |
 | Menu | Start | Escape |
-| 4:3, 16:10, 16:9 | Select (for now) | F2 |
+| Wide / 4:3 with bars | Select (for now) | F2 |
 | Full screen | | F11, Alt+Return |
 
 ### How focus works

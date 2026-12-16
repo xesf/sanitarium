@@ -22,6 +22,8 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
   NOTES.md what was checked.
 - The engine sees only actions (`input.h`), never keys or pad buttons.
   Every feature must work with a gamepad, with no emulated pointer.
+- The output is always wide (16:10 default, or 16:9); the toggle switches
+  the view between wide and 4:3 with bars, never the output's shape.
 - Fixed 640 x 480 screens draw at `g_screen.origin_x`. Extension art
   holds only new pixels (docs/widescreen.md).
 - `data/`, `backup/` and `decomp/` are never published.
@@ -33,5 +35,5 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
 ## Check
 
 ```sh
-make && make shots    # no warnings; every scene renders in 4:3 and 16:9
+make && make shots    # no warnings; every scene renders in the 4:3 view, 16:10 and 16:9
 ```

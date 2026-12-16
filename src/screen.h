@@ -2,17 +2,24 @@
  * screen.h - the 8 bit frame the game draws into, and its palette.
  *
  * The original runs at 640 x 480 in 256 colours through DirectDraw. The
- * frame here is always 480 lines high, but its width follows the aspect
- * mode, which can change at any time:
+ * output here is always wide, 480 lines high:
  *
- *   4:3    640 x 480   the original
- *   16:10  768 x 480
+ *   16:10  768 x 480   the default (Steam Deck)
  *   16:9   854 x 480
  *
- * Scrolling scenes show more of their background in the wider modes.
+ * and the game draws into a view inside it, whose width follows the aspect
+ * mode, toggled at any time:
+ *
+ *   wide   the whole output: scrolling scenes show more of their background
+ *   4:3    640 x 480 centred, black bars on both sides: the original
+ *
+ * The output never changes shape, so the window or display mode does not
+ * change on a toggle. `pixels` points at the view's top left corner, so
+ * drawing code never sees the bars.
+ *
  * Screens drawn for exactly 640 x 480 (menus, encounters, puzzles, the
- * last chapter) are drawn at `origin_x`, centred, with extension art or
- * black on both sides (see docs/widescreen.md).
+ * last chapter) are drawn at `origin_x`, centred in the view, with
+ * extension art or black on both sides (see docs/widescreen.md).
  *
  * The original kept every frame in a DirectDraw surface and let
  * DirectDraw blit the simple cases. Here every blit is done in software,
@@ -43,10 +50,14 @@ struct screen_clip {
 };
 
 struct screen {
-    u8 *pixels;
-    int width, height, pitch;
-    int origin_x;       /* left edge of the centred 640 wide area */
-    enum screen_aspect aspect;
+    u8 *pixels;         /* the view: base + view_x */
+    int width, height, pitch;   /* of the view; pitch is the output's */
+    int origin_x;       /* left edge of the centred 640 wide area, in the view */
+    enum screen_aspect aspect;  /* of the view */
+    enum screen_aspect wide;    /* of the output: 16:10 or 16:9 */
+    u8 *base;           /* the output */
+    int out_width;      /* the output's width */
+    int view_x;         /* the view's left edge in the output */
     struct screen_clip clip;
     u8 palette[256 * 3];    /* 8 bit RGB, as handed to the platform */
     int palette_dirty;
@@ -55,11 +66,17 @@ struct screen {
 
 extern struct screen g_screen;
 
-void screen_init(enum screen_aspect aspect);
+/* `wide` is the output's shape (16:10 or 16:9; anything else gives
+ * 16:10), `aspect` the view's to start with. */
+void screen_init(enum screen_aspect wide, enum screen_aspect aspect);
 void screen_shutdown(void);
 
-/* Changes the frame width; the content must be drawn again. */
+/* Changes the view: 4:3, or the output's wide aspect. Giving another wide
+ * aspect changes the output's shape too. The content must be drawn again. */
 void screen_set_aspect(enum screen_aspect aspect);
+
+/* Wide <-> 4:3. */
+void screen_toggle_aspect(void);
 const char *screen_aspect_name(enum screen_aspect aspect);
 int screen_aspect_width(enum screen_aspect aspect);
 
@@ -165,7 +182,7 @@ void screen_grey_palette(resource_id id);
 /* Hands the frame (and the palette, if it changed) to the platform. */
 void screen_present(void);
 
-/* Writes the frame as a binary PPM. Returns 1 on success. */
+/* Writes the whole output as a binary PPM. Returns 1 on success. */
 int screen_write_ppm(const char *path);
 
 #endif /* SAN_SCREEN_H */

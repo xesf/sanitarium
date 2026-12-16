@@ -5,7 +5,7 @@
 #
 #   make            the host's own build (macOS for now): ./sanitarium
 #   make run        build and run the scene viewer
-#   make shots      render every scene background into build/shots
+#   make shots      render every scene into build/shots (4:3 view, 16:10, 16:9)
 #   make clean
 #
 # Other platforms (Linux, Windows, iOS, Android, web, ...) get their own
@@ -64,7 +64,9 @@ run: $(TARGET)
 shots: $(TARGET)
 	@mkdir -p $(BUILD)/shots
 	@for s in 5 6 7 8 9 10 11 12 13 14 15 16 17; do \
-	    for a in 4:3 16:9; do \
+	    ./$(TARGET) --scene=$$s --letterbox \
+	        --shot=$(BUILD)/shots/scene$$s-4x3.ppm > /dev/null || exit 1; \
+	    for a in 16:10 16:9; do \
 	        ./$(TARGET) --scene=$$s --aspect=$$a \
 	            --shot=$(BUILD)/shots/scene$$s-$$(echo $$a | tr : x).ppm > /dev/null || exit 1; \
 	    done; \

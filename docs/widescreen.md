@@ -1,17 +1,24 @@
 # Widescreen
 
-The original runs at 640 x 480. The engine can show the game in three
-shapes, and you can change between them while you play:
+The original runs at 640 x 480. The engine's output is always wide, and
+the game starts wide:
 
-| Mode | Frame | |
+| Output | Frame | |
 |---|---|---|
-| 4:3 | 640 x 480 | the original |
-| 16:10 | 768 x 480 | |
-| 16:9 | 854 x 480 | |
+| 16:10 | 768 x 480 | the default (Steam Deck) |
+| 16:9 | 854 x 480 | `--aspect=16:9` |
 
-The frame is always 480 lines high, so the art keeps its original pixel
-size. The window or the screen scales the frame, with black bars where
-the shapes differ.
+The toggle changes the view inside that output, not the output's shape:
+
+| View | |
+|---|---|
+| wide | the whole output |
+| 4:3 | the original 640 x 480, centred, with black bars on both sides |
+
+So the toggle goes from wide to letterboxed and back; the window or the
+display mode never changes. The frame is always 480 lines high, so the
+art keeps its original pixel size, and the window or the screen scales
+it. `--letterbox` starts in the 4:3 view.
 
 ## Scrolling scenes
 
@@ -92,5 +99,7 @@ shipped.
 
 ## Changing the mode
 
-F2 on the keyboard, or Select on a gamepad (for now). Later, also in the
-options menu. The choice is saved with the settings.
+F2 on the keyboard, or Select on a gamepad (for now), switches between
+the wide view and the 4:3 view. Later, also in the options menu, which
+will also choose 16:10 or 16:9 for the output. The choice is saved with
+the settings.
