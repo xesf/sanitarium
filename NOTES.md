@@ -391,6 +391,31 @@ placed by the machine code (queue at 0x543428):
 - Volume: Utils_convertVolume makes "Cinematic Volume" (-500) linear,
   32768 at 0.
 
+## Chapter code and puzzles (checked)
+
+- g_specFunctions at 0x445158: 14 entries by chapter, 0 for chapter 0;
+  chapter 1 is 0x41BE10. Object_update calls it for each object with
+  actor -1; Actor_update calls it for each actor but the player after a
+  step on a path, except in chapter 9.
+- Spec_playSoundChapter1's actor half compares the actor index with
+  1582 and 1584 (object ids); no scene has that many actors, so it never
+  runs. Utils_getRandomBool is rand() % 10000 < 30.
+- g_puzzle_eventHandlers at 0x445030: 17 entries, entry 4 empty, entry
+  0 the VCR (0x41D250).
+- The VCR's state is 0x45A820 .. 0x45A84F: power, rewind, play, stop,
+  the 3 holes, the 3 jacks, the TV frame (0x45A848), done (0x45A84C).
+  Its 10 rectangles at 0x446780 (checked against the exe): the 4
+  buttons, the 3 holes, the 3 jacks' resting places.
+- The VCR palette (scene resource 29) holds white in entry 0: in its
+  full screen mode, Screen_setupPalette sets entries 0 and 255 from the
+  system palette (black and white), so graphic_palette does too.
+- Kept from the original: a jack can be taken from its resting place
+  while it is in a hole, and the hole still names it.
+- After the VCR is solved, Movie_play(2, Scene_handleEvent) hands back
+  to the scene; the bars then shrink from 82 with the grey fading back,
+  as world_matte_step does from 85 (matte_once removes the bars at the
+  end).
+
 ## Draw order (checked)
 
 `Scene_drawScene` (0x40DD30) sorts the visible actors by their feet

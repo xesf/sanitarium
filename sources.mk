@@ -18,6 +18,7 @@ ENGINE_SRC := \
 	src/speech.c \
 	src/encounter.c \
 	src/chapter.c \
+	src/puzzle.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

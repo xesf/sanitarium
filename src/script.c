@@ -17,6 +17,7 @@
 #include "graphic.h"
 #include "screen.h"
 #include "script.h"
+#include "puzzle.h"
 #include "encounter.h"
 #include "sound.h"
 #include "speech.h"
@@ -1111,8 +1112,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
     }
     case 0x36: r->e->line = param(cmd, 1) - 1; break;
     case 0x37:  /* a puzzle takes over */
-        not_written("puzzles");
-        screen_clear(0);
+        puzzle_start(param(cmd, 1));
         r->e->line++;
         return 1;
     case 0x3B:  /* the palette goes grey over 22 frames */

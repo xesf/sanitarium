@@ -10,6 +10,7 @@
 #include "chapter.h"
 #include "cursor.h"
 #include "encounter.h"
+#include "puzzle.h"
 #include "game.h"
 #include "graphic.h"
 #include "movie.h"
@@ -18,6 +19,7 @@
 #include "script.h"
 #include "sound.h"
 #include "speech.h"
+#include "text.h"
 #include "world.h"
 
 struct world g_world;
@@ -670,6 +672,23 @@ static void scene_rgb(u8 *rgb)
     graphic_palette(world_scene_palette(), rgb);
 }
 
+void world_resume(void)
+{
+    resource_id tables[3];
+    int i;
+
+    cursor_set(rd_u32(g_world.file.world + WS_CURSORS), 0, 0, 0, CURSOR_ANIM_NONE);
+    screen_fill_rect(0, 0, g_screen.width, g_screen.height, 0);
+    text_load_font(rd_u32(g_world.file.world + WS_FONT1));
+    screen_load_palette(world_scene_palette());
+    for (i = 0; i < 3; i++) {
+        tables[i] = rd_u32(g_world.file.world + WS_SHADE_TABLES + 4 * i);
+    }
+    screen_setup_trans_tables(3, tables);
+    screen_select_trans_table(1);
+    cursor_show();
+}
+
 void world_grey_step(int step)
 {
     u8 main[768];
@@ -737,7 +756,12 @@ void world_matte_step(void)
         }
     } else if (g_world.matte >= 170) {
         /* The screen is left as it was (the bars stay). */
-        if (g_world.encounter) {
+        if (g_world.matte_once) {
+            g_world.matte_once = 0;
+            g_world.matte = 0;
+            g_world.matte_bars = 0;
+            screen_load_palette(world_scene_palette());
+        } else if (g_world.encounter) {
             g_world.matte = 0;
             cursor_show();
         }
@@ -761,10 +785,15 @@ void world_update(u32 tick)
     while ((s32)(tick - g_world.next_frame) >= 0 && g_world.next_scene == 0) {
         g_world.tick = g_world.next_frame;
         sound_clock(g_world.tick);
-        encounter_scene_frame();
-        update_frame();
-        if (g_world.encounter) {
-            encounter_frame();
+        if (puzzle_current() >= 0) {
+            /* The puzzle's handler in place of the scene's. */
+            puzzle_frame();
+        } else {
+            encounter_scene_frame();
+            update_frame();
+            if (g_world.encounter) {
+                encounter_frame();
+            }
         }
         speech_update();
         if (g_world.matte > 0) {
@@ -1449,6 +1478,11 @@ void world_draw(void)
     struct graphic_frame bg;
     int w, h;
 
+    if (puzzle_current() >= 0) {
+        screen_clear(0);
+        puzzle_draw();
+        return;
+    }
     /* sntrm.exe 0x40DD30 Scene_drawScene: nothing while a script says so
      * (g_skipDrawSceneFlag, opcode 0x4F): black. */
     if (g_world.skip_draw) {

@@ -85,7 +85,10 @@ as the right mouse button does. The keyword in focus is underlined.
 Menus, the inventory ring, dialogue choices and puzzles use the d-pad or
 stick to move between their elements and A to choose. Each puzzle gets a
 layout of its own: for example, the pipes and the wheel puzzles move a
-selection over their pieces instead of a pointer.
+selection over their pieces instead of a pointer. In the VCR puzzle the
+directions move between the buttons, the holes and the jacks (the
+cursor, or the jack in hand, shows which), A presses or plugs, and B
+leaves.
 
 ### Rumble
 

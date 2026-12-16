@@ -9,6 +9,8 @@
 
 #include "screen.h"
 
+#define VIEWER_PRESSES 64
+
 struct viewer_options {
     int scene;
     enum screen_aspect aspect;
@@ -24,7 +26,7 @@ struct viewer_options {
     int script_line;        /* --script=n:line */
     int direct;             /* --direct: play without a pointer */
     int presses;            /* --press: actions pressed, in --shot */
-    int press_action[8], press_ms[8];
+    int press_action[VIEWER_PRESSES], press_ms[VIEWER_PRESSES];
     int clicks;             /* --shot: left clicks on background points */
     int click_x[4], click_y[4], click_ms[4];
     int hits;               /* --shot: list what can be clicked */

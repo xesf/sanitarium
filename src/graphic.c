@@ -137,7 +137,10 @@ const u8 *graphic_palette_data(resource_id id, int *count, int *first)
  * which multiplies each 6 bit value by 4. The original also clears the
  * graphics cache and remaps the 20 Windows system colours when the desktop
  * runs in 256 colours (Screen_updatePalTrans); a true colour presenter
- * needs neither. */
+ * needs neither. Out of a 256 colour desktop, Screen_setupPalette puts
+ * the system palette's first and last entries, black and white, in
+ * entries 0 and 255 (some palettes, such as the VCR puzzle's, hold white
+ * in entry 0). */
 int graphic_palette(resource_id id, u8 *rgb)
 {
     int count, first, i;
@@ -149,5 +152,7 @@ int graphic_palette(resource_id id, u8 *rgb)
     for (i = 0; i < 3 * count; i++) {
         rgb[3 * first + i] = (u8)(pal[4 + i] * 4);
     }
+    rgb[0] = rgb[1] = rgb[2] = 0;
+    rgb[765] = rgb[766] = rgb[767] = 255;
     return 1;
 }

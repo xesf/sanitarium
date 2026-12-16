@@ -195,8 +195,8 @@ int main(int argc, char **argv)
 
             snprintf(name, sizeof(name), "%.*s", (int)SAN_MIN(n, sizeof(name) - 1), value);
             action = viewer_action_from_name(name);
-            if (action < 0 || opt.presses >= 8) {
-                fprintf(stderr, "--press: confirm, cancel, inventory, next, prev, up, down, left, right, hotspots (8 at most)\n");
+            if (action < 0 || opt.presses >= VIEWER_PRESSES) {
+                fprintf(stderr, "--press: confirm, cancel, inventory, next, prev, up, down, left, right, hotspots (64 at most)\n");
                 return 1;
             }
             opt.press_action[opt.presses] = action;
@@ -235,7 +235,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line]]\n", argv[0]);
             return 2;
         }
     }

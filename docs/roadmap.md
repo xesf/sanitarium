@@ -80,7 +80,8 @@ which come with the rest of the game.
 - [x] Dialogue with the d-pad (the keyword list, an underline for the
       focus).
 - [ ] Menus with the d-pad (with `Menu_`).
-- [ ] A pad layout for each puzzle.
+- [ ] A pad layout for each puzzle (the VCR: done; the directions move
+      between its parts, the best lined up first).
 - [x] A debug menu (`--debug` or SAN_DEBUG; F1, or Select held with
       Start), each line also a flag: camera follow or free (WASD, right
       stick, edges on or off), the action areas, actors and hotspots
@@ -102,7 +103,8 @@ See `controls.md`.
 - [ ] Encounter variables and keywords in the save files; the subtitles
       setting in the menu.
 - [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
-- [ ] `Spec_` for each chapter, and the 16 puzzles.
+- [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
+      VCR done).
 - [ ] `Menu_`, `Savegame_`, `Config_`, loading original saves.
 - [ ] Play through every chapter, and compare with the original.
 

@@ -34,6 +34,7 @@ struct world {
      * g_matteInitialized, g_mattePlaySound, and the movie (0x5437B4). */
     int matte, matte_movie, matte_var2, matte_init, matte_sound, movie;
     int matte_bars;             /* the bars' height drawn this frame */
+    int matte_once;             /* the bars go once they are back (a puzzle's) */
     int script_bars;            /* the bars of script opcode 0x3E */
     u8 matte_grey[768];         /* g_palette: the scene in grey */
     /* A camera pan (motion 2 and 5): g_scene_offsetIndex,
@@ -164,6 +165,10 @@ int world_sound_pan(int x, int y);
 /* sntrm.exe 0x409EC0 Sound_changeMusic: to entry `music` of pack 2, at
  * once (how 1) or with a fade (how 2); the change runs in the frames. */
 void world_change_music(int music, int how);
+
+/* Scene_handleEvent's WM_ASYLUM_INIT, back from a puzzle: the cursor,
+ * the font, the palette and the translucency tables. */
+void world_resume(void);
 
 /* sntrm.exe 0x4054C0 Screen_updatePalette: step 0 .. 20 of the scene
  * going grey (to g_world.matte_grey, 4 / 85 a step); from 21 the grey,

@@ -24,6 +24,7 @@
 #include "cursor.h"
 #include "debug.h"
 #include "encounter.h"
+#include "puzzle.h"
 #include "focus.h"
 #include "game.h"
 #include "input.h"
@@ -114,7 +115,7 @@ static void viewer_draw(const struct viewer *v)
     if (v->hover >= 0 && g_debug.enabled) {
         world_outline_action(v->hover, 255);
     }
-    if (!input_pointer_mode() && !g_debug.open && !g_world.encounter) {
+    if (!input_pointer_mode() && !g_debug.open && !g_world.encounter && puzzle_current() < 0) {
         focus_draw();
     }
     debug_draw();
@@ -312,7 +313,14 @@ static void viewer_update(struct viewer *v)
     int menu = debug_update(), blocked = menu;
 
     viewer_camera(v);
-    if (g_world.encounter) {
+    if (puzzle_current() >= 0) {
+        if (!menu) {
+            puzzle_input(input_pointer_mode() && g_input.pointer_inside
+                             ? g_input.pointer_x - g_screen.origin_x : -1,
+                         g_input.pointer_y);
+        }
+        blocked = 1;
+    } else if (g_world.encounter) {
         if (!menu) {
             encounter_input(input_pointer_mode() && g_input.pointer_inside
                                 ? g_input.pointer_x - g_screen.origin_x : -1,
@@ -325,7 +333,8 @@ static void viewer_update(struct viewer *v)
         focus_reset();
     }
     viewer_steer(v, blocked);
-    if (!menu && !g_world.encounter && input_pointer_mode() && g_input.pointer_inside
+    if (!menu && !g_world.encounter && puzzle_current() < 0 && input_pointer_mode()
+        && g_input.pointer_inside
         && input_pressed(INPUT_POINTER_PRIMARY)) {
         viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
                      g_input.pointer_y - g_world.view_y + world_camera_y(), v->steer != 0);
@@ -396,6 +405,8 @@ static void shot_input(const struct viewer_options *opt, u32 t)
 {
     int k;
 
+    /* A press lasts one frame: released on the next. */
+    g_input.released = g_input.down;
     g_input.pressed = g_input.down = 0;
     for (k = 0; k < opt->presses; k++) {
         if (t - FRAME_MS < (u32)opt->press_ms[k] && t >= (u32)opt->press_ms[k]) {
@@ -415,7 +426,7 @@ static int viewer_quit(void)
     if (input_down(INPUT_QUIT)) {
         return 1;
     }
-    if (!input_pressed(INPUT_MENU) || g_debug.open || g_world.encounter) {
+    if (!input_pressed(INPUT_MENU) || g_debug.open || g_world.encounter || puzzle_current() >= 0) {
         return 0;
     }
     return !(input_pressed(INPUT_CANCEL)
@@ -499,7 +510,9 @@ int viewer_run(const struct viewer_options *opt)
             }
             if (opt->direct) {
                 world_draw();   /* the camera and view the focus works in */
-                if (g_world.encounter) {
+                if (puzzle_current() >= 0) {
+                    puzzle_input(-1, -1);
+                } else if (g_world.encounter) {
                     encounter_input(-1, -1);
                 } else {
                     focus_update();
