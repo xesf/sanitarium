@@ -1,0 +1,15 @@
+# sources.mk - the engine sources every platform builds, relative to the
+# repository root. Each platform target adds its own backend from
+# src/platforms/.
+
+ENGINE_SRC := \
+	src/main.c \
+	src/resource.c \
+	src/graphic.c \
+	src/screen.c \
+	src/scene.c \
+	src/input.c \
+	src/viewer.c
+
+# Shared by the POSIX hosts (macOS, Linux, iOS, Android).
+POSIX_SRC := src/platforms/posix.c

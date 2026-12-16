@@ -1,0 +1,12 @@
+# Game data and private material: never committed.
+/data/
+/backup/
+
+# Build output
+/build/
+/dist/
+/sanitarium
+*.ppm
+
+.DS_Store
+/decomp/

@@ -1,0 +1,75 @@
+# sanitarium - a reimplementation of the Sanitarium engine in C99
+#
+# The engine is plain C99 with no third party code. Each host has a backend
+# in src/platforms/ that uses only the libraries of its system.
+#
+#   make            the host's own build (macOS for now): ./sanitarium
+#   make run        build and run the scene viewer
+#   make shots      render every scene background into build/shots
+#   make clean
+#
+# Other platforms (Linux, Windows, iOS, Android, web, ...) get their own
+# targets as their backends are written; see docs/platforms.md.
+
+include sources.mk
+
+VERSION := $(shell cat VERSION 2>/dev/null || echo dev)
+TARGET  := sanitarium
+BUILD   := build
+
+HOST := $(shell uname -s)
+ifeq ($(HOST),Darwin)
+PLATFORM ?= macos
+else
+PLATFORM ?= unsupported
+endif
+
+WARN := -Wall -Wextra -Wno-unused-parameter
+DEFS := -DSAN_VERSION='"$(VERSION)"'
+
+ifeq ($(PLATFORM),macos)
+CC        := clang
+MACOS_MIN := -mmacosx-version-min=11.0
+CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc $(MACOS_MIN)
+OBJCFLAGS := $(DEFS) -fobjc-arc $(WARN) -g -O2 -Isrc $(MACOS_MIN)
+HOST_SRC  := src/platforms/macos.m $(POSIX_SRC)
+LDFLAGS   := $(MACOS_MIN) -framework AppKit -framework CoreGraphics -framework GameController
+else
+$(error No backend for $(HOST) yet. See docs/platforms.md)
+endif
+
+OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC)))
+HEADERS := $(wildcard src/*.h src/platforms/*.h)
+
+.PHONY: all clean run shots
+
+all: $(TARGET)
+
+$(TARGET): $(OBJ)
+	$(CC) $(OBJ) $(LDFLAGS) -o $@
+
+$(BUILD)/%.o: src/%.c $(HEADERS) VERSION
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: src/%.m $(HEADERS) VERSION
+	@mkdir -p $(dir $@)
+	$(CC) $(OBJCFLAGS) -c $< -o $@
+
+run: $(TARGET)
+	./$(TARGET)
+
+# Every scene background, centred, in 4:3 and 16:9: a check of the resource,
+# graphic, palette and screen code without opening a window.
+shots: $(TARGET)
+	@mkdir -p $(BUILD)/shots
+	@for s in 5 6 7 8 9 10 11 12 13 14 15 16 17; do \
+	    for a in 4:3 16:9; do \
+	        ./$(TARGET) --scene=$$s --aspect=$$a \
+	            --shot=$(BUILD)/shots/scene$$s-$$(echo $$a | tr : x).ppm > /dev/null || exit 1; \
+	    done; \
+	done
+	@echo "shots in $(BUILD)/shots"
+
+clean:
+	rm -rf $(BUILD) $(TARGET)

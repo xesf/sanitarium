@@ -1,0 +1,33 @@
+# sanitarium
+
+A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
+`../aitd`. Read README.md, NOTES.md and docs/ first.
+
+## Rules
+
+- C99 only (`-std=c99 -pedantic`). No third party code, no SDL. A backend
+  uses only its system's libraries. Use `SAN_STATIC_ASSERT`, not
+  `_Static_assert`.
+- Reverse from our IDA export (`decomp/ida/sntrm.c`; split it with
+  `python3 tools/ida_split.py`, then read `build/ida/<Name>_<ADDR>.c`).
+  The binary is `backup/Games/Sanitarium/sntrm.exe` and the IDB is
+  `backup/Reverse/sntrm/sntrm.idb`.
+- ScummVM's Asylum engine is not a source. It may be read only to learn
+  about a bug of the original. A fix that it inspired credits it in a
+  comment.
+- Above each reimplemented routine: `/* sntrm.exe 0x<ADDR> <IDA name> */`.
+  Names are `module_function` in snake case.
+- Read data files with `rd_u16` / `rd_u32` from `sanitarium.h`, never by
+  casting to a struct. Check every offset against the data, and note in
+  NOTES.md what was checked.
+- The engine sees only actions (`input.h`), never keys or pad buttons.
+  Every feature must work with a gamepad, with no emulated pointer.
+- Fixed 640 x 480 screens draw at `g_screen.origin_x`. Extension art
+  holds only new pixels (docs/widescreen.md).
+- `data/`, `backup/` and `decomp/` are never published.
+
+## Check
+
+```sh
+make && make shots    # no warnings; every scene renders in 4:3 and 16:9
+```

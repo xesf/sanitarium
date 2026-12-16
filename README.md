@@ -1,0 +1,93 @@
+# sanitarium
+
+A reimplementation of the Sanitarium engine (DreamForge, 1998) in C99.
+It runs the game from its original data files.
+
+The work is based on our own reverse engineering of `sntrm.exe`, the
+Windows release. Each function is rebuilt from the disassembly, and the C
+code names the original address in a comment. No code from other projects
+is used (see [Credits](#credits)).
+
+The repository has no game data and no part of the original program. You
+need your own copy of the game, for example the GOG release.
+
+> Status: early. The resource packs, graphics, palettes and scene files
+> load, and a viewer scrolls through every scene background with the
+> keyboard, mouse or a gamepad. The game itself does not run yet. See
+> [docs/roadmap.md](docs/roadmap.md).
+
+## Goals
+
+- **Faithful.** It plays like the original, including the original bugs
+  that matter to the game, and fixes the ones that break it.
+- **Modern controls.** You can play the whole game with a gamepad and no
+  emulated mouse pointer. The game finds the hotspots near the player, and
+  you choose between them with the shoulder buttons. Mouse, keyboard and
+  touch also work. See [docs/controls.md](docs/controls.md).
+- **Widescreen.** You can change between 4:3 (640 x 480), 16:10 and 16:9
+  while the game runs. Scrolling scenes show more of their background.
+  Fixed 640 x 480 screens get extension art on the sides, which is
+  shipped separately from the game data. See
+  [docs/widescreen.md](docs/widescreen.md).
+- **Portable.** Plain C99 with no third party libraries. Each platform
+  has a small backend that uses only what comes with the system. See
+  [docs/platforms.md](docs/platforms.md).
+
+## Build on macOS
+
+You need the Xcode command line tools.
+
+```sh
+make
+```
+
+The build writes the `sanitarium` executable to the repository root.
+
+## Add the game data
+
+Copy the game's files into `data/`:
+
+```
+data/RES.000 ... RES.018, RES.104, RES.204, RES.304
+data/SCN.005 ... SCN.017
+data/SNTRM.DAT
+data/Music/MUS.005 ...
+data/Vids/*.smk
+```
+
+The engine finds file names in upper or lower case. To use another
+folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
+
+## Run
+
+```sh
+./sanitarium                 # the scene viewer, from the first chapter
+./sanitarium --scene=6 --aspect=16:9
+./sanitarium --scene=17 --shot=out.ppm   # one frame to a file, no window
+make shots                   # every scene, 4:3 and 16:9, in build/shots
+```
+
+Viewer controls:
+
+| Action | Keyboard | Mouse | Gamepad |
+|---|---|---|---|
+| Scroll | arrows, WASD | pointer at the edge | left stick, d-pad (right stick: faster) |
+| Next / previous scene | Page Down / Page Up | | R1 / L1 |
+| 4:3, 16:10, 16:9 | F2 | | Select |
+| Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
+| Screenshot | F12 | | |
+| Quit | Escape | | Start, B |
+
+`SAN_DEBUG=1` prints what the engine loads.
+
+## License
+
+GPL version 3 or later. See [LICENSE](LICENSE).
+
+## Credits
+
+- Sanitarium by DreamForge Intertainment, published by ASC Games (1998).
+- The ScummVM team's Asylum engine is a separate implementation of the
+  same game. We do not use its code. Where its authors found and fixed a
+  bug of the original game, we credit them in the code next to our own
+  fix.
