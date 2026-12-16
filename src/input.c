@@ -68,7 +68,7 @@ static const u32 s_pad_bindings[PAD_BUTTON_COUNT] = {
     [PAD_L1] = BIT(INPUT_PREV_TARGET),
     [PAD_R1] = BIT(INPUT_NEXT_TARGET),
     [PAD_L2] = BIT(INPUT_SHOW_HOTSPOTS),
-    [PAD_R2] = 0,
+    [PAD_R2] = BIT(INPUT_RUN),
     [PAD_L3] = 0,
     [PAD_R3] = 0,
     [PAD_START] = BIT(INPUT_MENU),
@@ -103,6 +103,10 @@ static u32 keyboard_mask(void)
         if (s_key_down[s_key_bindings[i].key]) {
             mask |= s_key_bindings[i].actions;
         }
+    }
+    /* Shift held: run. */
+    if (s_modifiers & PLATFORM_MOD_SHIFT) {
+        mask |= BIT(INPUT_RUN);
     }
     /* Tab cycles the hotspots, Shift+Tab backwards. */
     if (s_key_down[KEY_TAB]) {

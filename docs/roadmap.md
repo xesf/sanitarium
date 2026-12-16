@@ -114,6 +114,8 @@ See `controls.md`.
       script 55).
 - [x] Chapter 4: its sounds, flag 387, reactions, and the count on
       item 2.
+- [x] Run (new): Shift, R2 or a double click makes the player walk
+      twice as fast (a second walk step each frame).
 - [ ] The cursor's gate on the scene's clicks (no clicks while it is
       hidden, unless g_flag1) and the click that skips a line (script
       opcodes 0x40 .. 0x42 with g_flag1 / g_flag2).

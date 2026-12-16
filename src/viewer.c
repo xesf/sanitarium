@@ -34,6 +34,8 @@
 #include "script.h"
 #include "sound.h"
 #include "text.h"
+#include <stdlib.h>
+
 #include "viewer.h"
 #include "walk.h"
 #include "world.h"
@@ -312,6 +314,27 @@ static void viewer_update(struct viewer *v)
 {
     int menu = debug_update(), blocked = menu;
 
+    /* Run: held (Shift, R2), or a double click or tap, which lasts until
+     * the walk it started ends. */
+    {
+        static u32 last_ms;
+        static int last_x, last_y, latched;
+        int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+        if (input_pointer_mode() && input_pressed(INPUT_POINTER_PRIMARY)) {
+            u32 now = platform_ticks();
+
+            latched = now - last_ms < 350 && abs(g_input.pointer_x - last_x) < 24
+                      && abs(g_input.pointer_y - last_y) < 24;
+            last_ms = latched ? 0 : now;
+            last_x = g_input.pointer_x;
+            last_y = g_input.pointer_y;
+        } else if (latched && status != ACTOR_STATUS_WALKING && status != ACTOR_STATUS_WALKING_PATH
+                   && !input_down(INPUT_POINTER_PRIMARY)) {
+            latched = 0;
+        }
+        g_world.run = !menu && (input_down(INPUT_RUN) || latched);
+    }
     viewer_camera(v);
     if (puzzle_current() >= 0) {
         if (!menu) {
@@ -504,6 +527,7 @@ int viewer_run(const struct viewer_options *opt)
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             shot_input(opt, t);
+            g_world.run = opt->run;
             if (opt->encounter[0] >= 0 && t - FRAME_MS < (u32)opt->encounter_ms
                 && t >= (u32)opt->encounter_ms) {
                 encounter_run(opt->encounter[0], opt->encounter[1], opt->encounter[2],

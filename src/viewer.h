@@ -24,7 +24,8 @@ struct viewer_options {
     int place_x, place_y;   /* --shot: the player's feet start there */
     int encounter[4], encounter_ms; /* --encounter; [0] -1: none */
     int script_line;        /* --script=n:line */
-    int direct;             /* --direct: play without a pointer */
+    int direct;
+    int run;            /* --run: the player runs the whole time */             /* --direct: play without a pointer */
     int presses;            /* --press: actions pressed, in --shot */
     int press_action[VIEWER_PRESSES], press_ms[VIEWER_PRESSES];
     int clicks;             /* --shot: left clicks on background points */

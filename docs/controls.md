@@ -19,6 +19,7 @@ The same as the original:
 |---|---|---|
 | Use, look, talk | left click | tap |
 | Walk towards the pointer | right button, hold | (planned: hold) |
+| Run (new) | double click, or Shift held | double tap |
 | Inventory ring | left click on Max, right click to close | tap Max |
 | Show every hotspot (new) | middle click, hold | (planned: long press) |
 
@@ -30,6 +31,7 @@ he can act on.
 | Action | Gamepad | Keyboard |
 |---|---|---|
 | Walk (8 directions, sliding along walls as the mouse walk does) | left stick, d-pad | arrows |
+| Run while walking (new) | R2, hold | Shift, hold |
 | Act on the focused hotspot | A | E, Return, Space |
 | Next / previous hotspot in reach | R1 / L1 | R / Q, Tab / Shift+Tab |
 | Inventory ring | Y | I |

@@ -187,6 +187,8 @@ int main(int argc, char **argv)
             opt.encounter_ms = at != NULL ? atoi(at + 1) : 0;
         } else if (strcmp(argv[i], "--direct") == 0) {
             opt.direct = 1;
+        } else if (strcmp(argv[i], "--run") == 0) {
+            opt.run = 1;
         } else if ((value = option(argv[i], "--press")) != NULL) {
             const char *at = strchr(value, '@');
             char name[32];

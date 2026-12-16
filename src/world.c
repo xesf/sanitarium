@@ -545,6 +545,22 @@ static void steer(void)
     }
 }
 
+/* Not in the original: while run is held and the player walks under
+ * the player's control, a second step each frame (the walk and its
+ * animation twice as fast). */
+static void player_run(void)
+{
+    int status;
+
+    if (!g_world.run || g_world.busy || g_world.encounter) {
+        return;
+    }
+    status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+    if (status == ACTOR_STATUS_WALKING || status == ACTOR_STATUS_WALKING_PATH) {
+        actor_update(g_world.player);
+    }
+}
+
 /* sntrm.exe 0x40B5B0 Scene_updateScene: while a movie holds the screen
  * (the matte bars at 170 without sound) only the scripts run. Returns 1
  * when a script left the scene. */
@@ -557,6 +573,7 @@ static int update_frame(void)
         for (i = 0; i < n; i++) {
             actor_update(i);
         }
+        player_run();
         update_objects();
         world_update_ambient();
         update_music();

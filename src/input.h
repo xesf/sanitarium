@@ -43,6 +43,7 @@ enum input_action {
     INPUT_PREV_TARGET,
     INPUT_SHOW_HOTSPOTS,        /* held: mark every hotspot on screen */
     INPUT_SKIP,                 /* skip a line of speech or a movie */
+    INPUT_RUN,                  /* held: the player walks twice as fast */
 
     /* Directions, for menus, dialogue and puzzles (also repeat when held). */
     INPUT_UP,
