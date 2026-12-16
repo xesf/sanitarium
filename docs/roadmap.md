@@ -30,8 +30,9 @@ logged at the same point.
 
 ## 3. The scene
 
-- [ ] The full WorldStats layout: actors, objects, action areas, ambient
-      sounds, each field offset checked at compile time (SAN_STATIC_ASSERT).
+- [x] The WorldStats layout the engine uses: actors, objects, action
+      areas, paths, scripts, each field offset checked at compile time
+      (SAN_STATIC_ASSERT in scene.c). Not yet: the ambient sounds.
 - [x] `Scene_enter`, `Scene_updateScene`, the camera and its pans.
 - [x] `Scene_drawScene`: actors behind objects (the masks).
 - [x] `Actor_`: walking, directions, animation, paths.
