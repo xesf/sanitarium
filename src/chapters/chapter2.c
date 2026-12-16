@@ -1,7 +1,8 @@
 /*
  * chapter2.c - chapter 2's own code (SCN.006): the creatures that swarm
  * the player (actors 13 .. 21, their shadows 22 .. 29), the big one
- * (actor 11, the scarecrow), the player's blows, and the villagers' sounds.
+ * (actor 11, the scarecrow), the player's blows, the pumpkins,
+ * and the villagers' sounds.
  *
  * The original keeps their state in one block of globals, read through
  * several names: dword_543540, g_data (0x543564), g_actorData (0x543598)
@@ -26,6 +27,9 @@
 
 /* SCN.006's actors (their names in the scene). */
 enum {
+    ACTOR_MEG = 1,
+    ACTOR_LUMPY = 2,
+    ACTOR_SUCKER_BOY = 5,
     ACTOR_LUMPY_AND_CAROL = 8,
     ACTOR_ARMED_MAX = 10,           /* the player in the fight */
     ACTOR_SCARECROW = 11,           /* "the big one" */
@@ -40,6 +44,44 @@ enum {
     ACTOR_SCARECROW_BLOOD = 40
 };
 
+/* SCN.006's objects named here (their names in the scene). */
+enum {
+    OBJ_TICATAC = 391,          /* "TicaTac01" */
+    OBJ_OPENING_GATE = 485,
+    OBJ_JESSIE = 984,           /* "Jessie status" */
+    OBJ_MARTY = 991,            /* "Marty 02" */
+    OBJ_EILEEN_ON_BENCH = 993,
+    OBJ_994 = 994,              /* not in the scene */
+    OBJ_FISHING_BOY = 1001,
+    OBJ_DENNIS = 1011,          /* "Dennis Status" */
+    OBJ_SAILOR_BOY = 1013,
+    OBJ_EILEEN_ON_GROUND = 1019,
+    OBJ_SAILOR = 1021,          /* "Sailor status" */
+    OBJ_SUCKER_SITTING = 1084,
+    OBJ_SAILOR_AFTER_GAME = 1096,
+    OBJ_MARIA = 1199,           /* "Maris Status Quo" */
+    OBJ_CROW_1_FLIES_AWAY = 1485,
+    OBJ_CROW_1_PECKS = 1486,
+    OBJ_CROW_2_PECKS = 1495,    /* "Crow 2 Ambient Pecks" */
+    OBJ_CROW_2_FLIES_AWAY = 1500,
+    OBJ_CROW_3_FLIES_AWAY = 1502,
+    OBJ_CROW_3_PECKS = 1503,
+    OBJ_CROW_4_FLIES_AWAY = 1506,
+    OBJ_CROW_4_PECKS = 1507,
+    OBJ_DENNIS_2 = 1580         /* "Dennis status" */
+};
+
+/* Their sounds and the villagers', in the resource pack. */
+#define SND_TICATAC 0x80040734u     /* and the two after it */
+#define SND_JESSIE 0x80040738u      /* and the two after it */
+#define SND_MARTY 0x8004073Eu
+#define SND_MEG 0x8004073Fu
+#define SND_DENNIS 0x80040740u
+#define SND_EILEEN 0x80040741u
+#define SND_SAILOR 0x80040742u
+#define SND_SUCKER 0x80040743u
+#define SND_FISHING_BOY 0x80040744u
+
 /* The scene's sounds (WS_SOUNDS slots), by what they go with here. */
 enum {
     SFX_CROW_LANDS = 1,
@@ -51,7 +93,7 @@ enum {
     SFX_HIT_2 = 7,
     SFX_SCARECROW_MISSED = 9,
     SFX_SCARECROW_FALLS = 10,
-    SFX_EGG = 17
+    SFX_PUMPKIN = 17
 };
 
 /* Chapter 2's game flags. Where only the scripts give them meaning, the
@@ -62,29 +104,29 @@ enum {
     FLAG_ATTACK = 235,          /* set with each attack (scripts 137 .. 141) */
     FLAG_238 = 238,             /* set when Armed Max is down */
     FLAG_239 = 239,             /* cleared then */
-    FLAG_EGG_STRUCK = 263,      /* 263 .. 269: egg k struck */
-    FLAG_EGG_STRUCK_LAST = 269,
-    FLAG_EGG_BROKEN = 270,      /* 270 .. 276: egg k broken */
+    FLAG_PUMPKIN_STRUCK = 263,  /* 263 .. 269: pumpkin k struck (k as in */
+    FLAG_PUMPKIN_STRUCK_LAST = 269, /* chapter2_status19_player's tables) */
+    FLAG_PUMPKIN_DEAD = 270,    /* 270 .. 276: pumpkin k dead */
     FLAG_BACK_TO_MAX = 279,     /* the fight is won: Max again */
-    FLAG_CROW_1_DEAD = 319,     /* the last of each group killed */
-    FLAG_CROW_2_DEAD = 320,
-    FLAG_CROWS_3_4_DEAD = 321,
-    FLAG_CROWS_5_9_DEAD = 322,
-    FLAG_CROWS_6_7_8_DEAD = 323,
+    FLAG_KILLED_1 = 319,        /* the last of each group of ACTOR_CROW_n killed */
+    FLAG_KILLED_2 = 320,
+    FLAG_KILLED_3_4 = 321,
+    FLAG_KILLED_5_9 = 322,
+    FLAG_KILLED_6_7_8 = 323,
     FLAG_368 = 368,             /* set by script 143 */
     FLAG_HIT_ONCE = 369,
     FLAG_HIT_TWICE = 370,
     FLAG_CROWS_OFF = 371,       /* set by script 142: every crow thrown off */
     FLAG_ATTACK_1 = 438,        /* 438 .. 442: which attack, with FLAG_ATTACK */
     FLAG_ATTACK_5 = 442,
-    FLAG_HEAD_1_STILL = 447,    /* the villagers' heads: still or turning */
-    FLAG_HEAD_1_TURNING = 448,
-    FLAG_HEAD_2_STILL = 450,
-    FLAG_HEAD_2_TURNING = 451,
-    FLAG_HEAD_3_STILL = 452,
-    FLAG_HEAD_3_TURNING = 453,
-    FLAG_HEAD_4_STILL = 454,
-    FLAG_HEAD_4_TURNING = 455,
+    FLAG_CROW_1_REST = 447,     /* the four crows: set as "Crow k Pecks" */
+    FLAG_CROW_1_PECKS = 448,    /* ends, and while it plays */
+    FLAG_CROW_2_REST = 450,
+    FLAG_CROW_2_PECKS = 451,
+    FLAG_CROW_3_REST = 452,
+    FLAG_CROW_3_PECKS = 453,
+    FLAG_CROW_4_REST = 454,
+    FLAG_CROW_4_PECKS = 455,
     FLAG_SCARECROW_FELL = 556,  /* it fell once; the second time it stays down */
     FLAG_1131 = 1131,           /* set when the scarecrow is beaten */
     FLAG_1137 = 1137            /* set by script 144: the crows go home */
@@ -348,15 +390,15 @@ static void update15_player(int i)
             set(ACTOR_CROW_BLOOD, ACTOR_X1, get(t, ACTOR_X1));
             set(ACTOR_CROW_BLOOD, ACTOR_Y1, get(t, ACTOR_Y1));
             switch (t) {
-            case ACTOR_CROW_9: flag = gone(ACTOR_CROW_5) ? FLAG_CROWS_5_9_DEAD : 0; break;
-            case ACTOR_CROW_5: flag = gone(ACTOR_CROW_9) ? FLAG_CROWS_5_9_DEAD : 0; break;
-            case ACTOR_CROW_2: flag = FLAG_CROW_2_DEAD; break;
-            case ACTOR_CROW_1: flag = FLAG_CROW_1_DEAD; break;
-            case ACTOR_CROW_3: flag = gone(ACTOR_CROW_4) ? FLAG_CROWS_3_4_DEAD : 0; break;
-            case ACTOR_CROW_4: flag = gone(ACTOR_CROW_3) ? FLAG_CROWS_3_4_DEAD : 0; break;
-            case ACTOR_CROW_6: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_8) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
-            case ACTOR_CROW_7: flag = gone(ACTOR_CROW_6) && gone(ACTOR_CROW_8) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
-            case ACTOR_CROW_8: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_6) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
+            case ACTOR_CROW_9: flag = gone(ACTOR_CROW_5) ? FLAG_KILLED_5_9 : 0; break;
+            case ACTOR_CROW_5: flag = gone(ACTOR_CROW_9) ? FLAG_KILLED_5_9 : 0; break;
+            case ACTOR_CROW_2: flag = FLAG_KILLED_2; break;
+            case ACTOR_CROW_1: flag = FLAG_KILLED_1; break;
+            case ACTOR_CROW_3: flag = gone(ACTOR_CROW_4) ? FLAG_KILLED_3_4 : 0; break;
+            case ACTOR_CROW_4: flag = gone(ACTOR_CROW_3) ? FLAG_KILLED_3_4 : 0; break;
+            case ACTOR_CROW_6: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_8) ? FLAG_KILLED_6_7_8 : 0; break;
+            case ACTOR_CROW_7: flag = gone(ACTOR_CROW_6) && gone(ACTOR_CROW_8) ? FLAG_KILLED_6_7_8 : 0; break;
+            case ACTOR_CROW_8: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_6) ? FLAG_KILLED_6_7_8 : 0; break;
             default: break;
             }
             if (flag) {
@@ -682,7 +724,7 @@ static void update15_big(int i, int p)
             }
         }
     } else if (in_box(l, t, r, b, px, py)) {
-        for (l = FLAG_EGG_STRUCK; l <= FLAG_EGG_STRUCK_LAST; l++) {
+        for (l = FLAG_PUMPKIN_STRUCK; l <= FLAG_PUMPKIN_STRUCK_LAST; l++) {
             game_flag_clear(l);
         }
         actor_stop(p);
@@ -872,22 +914,22 @@ void chapter2_status7(int i)
 }
 
 /* sntrm.exe 0x4246F0 Actor_updateStatus19_Player: a stroke at one of the
- * seven eggs. */
+ * seven pumpkins ("Pumpkin n Dies" and "Pumpkin n Loop"). */
 void chapter2_status19_player(void)
 {
-    static const int egg[7] = { 1531, 1532, 1533, 1534, 1535, 1536, 1530 };
-    static const int nest[7] = { 1524, 1525, 1526, 1527, 1528, 1529, 1523 };
+    static const int dies[7] = { 1531, 1532, 1533, 1534, 1535, 1536, 1530 };
+    static const int loop[7] = { 1524, 1525, 1526, 1527, 1528, 1529, 1523 };
     int k;
 
     for (k = 0; k < 7; k++) {
-        if (game_flag_get(FLAG_EGG_STRUCK + k)) {
-            game_flag_set(FLAG_EGG_BROKEN + k);
+        if (game_flag_get(FLAG_PUMPKIN_STRUCK + k)) {
+            game_flag_set(FLAG_PUMPKIN_DEAD + k);
             DATA(36)++;
-            game_flag_clear(FLAG_EGG_STRUCK + k);
-            world_object_start(egg[k], 8);
-            sfx(SFX_EGG);
+            game_flag_clear(FLAG_PUMPKIN_STRUCK + k);
+            world_object_start(dies[k], 8);
+            sfx(SFX_PUMPKIN);
             {
-                u8 *o = world_object_by_id(nest[k]);
+                u8 *o = world_object_by_id(loop[k]);
 
                 if (o != NULL) {
                     wr_u32(o + OBJ_FLAGS, rd_u32(o + OBJ_FLAGS) & ~1u);
@@ -1004,22 +1046,22 @@ void chapter2_reaction(int n)
 static void sound_chapter2(const u8 *o, int actor)
 {
     static const u32 villagers[6] = {
-        0x80040738u, 0x80040739u, 0x8004073Au, 0x80040734u, 0x80040735u, 0x80040736u
+        SND_JESSIE, SND_JESSIE + 1, SND_JESSIE + 2, SND_TICATAC, SND_TICATAC + 1, SND_TICATAC + 2
     };
     int id, k, busy = 0;
 
     if (actor != -1) {
-        if (actor == 1) {
-            if (rarely()) chapter_play_sound(0x8004073Fu, 18, 1, 1);
-        } else if (actor == 5) {
-            if (rarely()) chapter_play_sound(0x80040743u, 15, 5, 1);
-        } else if (actor == 2) {
+        if (actor == ACTOR_MEG) {
+            if (rarely()) chapter_play_sound(SND_MEG, 18, ACTOR_MEG, 1);
+        } else if (actor == ACTOR_SUCKER_BOY) {
+            if (rarely()) chapter_play_sound(SND_SUCKER, 15, ACTOR_SUCKER_BOY, 1);
+        } else if (actor == ACTOR_LUMPY) {
             (void)rarely();
         }
         return;
     }
     id = rd_s32(o + OBJ_ID);
-    if (id == 984 || id == 391) {
+    if (id == OBJ_JESSIE || id == OBJ_TICATAC) {
         if (!rarely()) {
             return;
         }
@@ -1027,28 +1069,28 @@ static void sound_chapter2(const u8 *o, int actor)
             busy |= sound_is_playing(villagers[k]);
         }
         if (!busy) {
-            u32 base = id == 984 ? 0x80040738u : 0x80040734u;
+            u32 base = id == OBJ_JESSIE ? SND_JESSIE : SND_TICATAC;
 
-            chapter_play_sound(base + (u32)(game_rand() % 3), id == 984 ? 13 : 19, id, 0);
+            chapter_play_sound(base + (u32)(game_rand() % 3), id == OBJ_JESSIE ? 13 : 19, id, 0);
         }
-    } else if (id == 1011 || id == 1580) {
-        if (rarely()) chapter_play_sound(0x80040740u, 16, id, 0);
-    } else if (id == 1013 || id == 1021 || id == 1096) {
-        if (rarely()) chapter_play_sound(0x80040742u, 19, id, 0);
-    } else if (id == 1084) {
-        if (rarely()) chapter_play_sound(0x80040743u, 15, id, 0);
-    } else if (id == 1001) {
-        if (rarely()) chapter_play_sound(0x80040744u, 19, id, 0);
-    } else if (id == 991) {
-        chapter_play_sound(0x8004073Eu, 15, 991, 0);
-    } else if (id == 993 || id == 994 || id == 1019) {
-        if (rarely()) chapter_play_sound(0x80040741u, 28, id, 0);
-    } else if (id == 1199) {
+    } else if (id == OBJ_DENNIS || id == OBJ_DENNIS_2) {
+        if (rarely()) chapter_play_sound(SND_DENNIS, 16, id, 0);
+    } else if (id == OBJ_SAILOR_BOY || id == OBJ_SAILOR || id == OBJ_SAILOR_AFTER_GAME) {
+        if (rarely()) chapter_play_sound(SND_SAILOR, 19, id, 0);
+    } else if (id == OBJ_SUCKER_SITTING) {
+        if (rarely()) chapter_play_sound(SND_SUCKER, 15, id, 0);
+    } else if (id == OBJ_FISHING_BOY) {
+        if (rarely()) chapter_play_sound(SND_FISHING_BOY, 19, id, 0);
+    } else if (id == OBJ_MARTY) {
+        chapter_play_sound(SND_MARTY, 15, OBJ_MARTY, 0);
+    } else if (id == OBJ_EILEEN_ON_BENCH || id == OBJ_994 || id == OBJ_EILEEN_ON_GROUND) {
+        if (rarely()) chapter_play_sound(SND_EILEEN, 28, id, 0);
+    } else if (id == OBJ_MARIA) {
         (void)rarely();
     }
 }
 
-/* The villagers' heads: now and then one turns (object a starts b). */
+/* The crows in the field: now and then one pecks (object a starts b). */
 static int frame_of(int id)
 {
     const u8 *o = world_object_by_id(id);
@@ -1056,7 +1098,7 @@ static int frame_of(int id)
     return o != NULL ? rd_s32(o + OBJ_FRAME) : -1;
 }
 
-static void heads(u8 *o, int id, int a, int b, int chance, int clear, int set_flag)
+static void pecks(u8 *o, int id, int a, int b, int chance, int clear, int set_flag)
 {
     if (id == a && game_rand() % chance < 3 && frame_of(b) == 0 && rd_s32(o + OBJ_FRAME) == 0) {
         game_flag_clear(clear);
@@ -1073,7 +1115,7 @@ void chapter2_spec(u8 *o, int actor)
     if (actor == -1) {
         int id = rd_s32(o + OBJ_ID);
 
-        if (id == 485) {
+        if (id == OBJ_OPENING_GATE) {
             if (game_flag_get(FLAG_1137)) {
                 game_flag_clear(FLAG_1137);
                 enable_actors();
@@ -1083,33 +1125,34 @@ void chapter2_spec(u8 *o, int actor)
                 game_flag_set(FLAG_1131);
             }
         }
-        heads(o, id, 1485, 1486, 75, FLAG_HEAD_1_STILL, FLAG_HEAD_1_TURNING);
-        if (id == 1486 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_HEAD_1_STILL);
-            game_flag_clear(FLAG_HEAD_1_TURNING);
+        pecks(o, id, OBJ_CROW_1_FLIES_AWAY, OBJ_CROW_1_PECKS, 75, FLAG_CROW_1_REST, FLAG_CROW_1_PECKS);
+        if (id == OBJ_CROW_1_PECKS && rd_s32(o + OBJ_FRAME) == 15) {
+            game_flag_set(FLAG_CROW_1_REST);
+            game_flag_clear(FLAG_CROW_1_PECKS);
             /* sic: object 0's frame, not this one's */
             wr_s32(scene_object(&g_world.file, 0) + OBJ_FRAME, 0);
         }
-        if (id == 1500 && game_rand() % 50 < 3 && rd_s32(o + OBJ_FRAME) == 0 && frame_of(1495) == 0) {
-            game_flag_clear(FLAG_HEAD_2_STILL);
-            game_flag_set(FLAG_HEAD_2_TURNING);
-            world_object_start(1495, 8);
+        if (id == OBJ_CROW_2_FLIES_AWAY && game_rand() % 50 < 3 && rd_s32(o + OBJ_FRAME) == 0
+            && frame_of(OBJ_CROW_2_PECKS) == 0) {
+            game_flag_clear(FLAG_CROW_2_REST);
+            game_flag_set(FLAG_CROW_2_PECKS);
+            world_object_start(OBJ_CROW_2_PECKS, 8);
         }
-        if (id == 1495 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_HEAD_2_STILL);
-            game_flag_clear(FLAG_HEAD_2_TURNING);
+        if (id == OBJ_CROW_2_PECKS && rd_s32(o + OBJ_FRAME) == 15) {
+            game_flag_set(FLAG_CROW_2_REST);
+            game_flag_clear(FLAG_CROW_2_PECKS);
             wr_s32(o + OBJ_FRAME, 0);
         }
-        heads(o, id, 1502, 1503, 50, FLAG_HEAD_3_STILL, FLAG_HEAD_3_TURNING);
-        if (id == 1503 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_HEAD_3_STILL);
-            game_flag_clear(FLAG_HEAD_3_TURNING);
+        pecks(o, id, OBJ_CROW_3_FLIES_AWAY, OBJ_CROW_3_PECKS, 50, FLAG_CROW_3_REST, FLAG_CROW_3_PECKS);
+        if (id == OBJ_CROW_3_PECKS && rd_s32(o + OBJ_FRAME) == 15) {
+            game_flag_set(FLAG_CROW_3_REST);
+            game_flag_clear(FLAG_CROW_3_PECKS);
             wr_s32(o + OBJ_FRAME, 0);
         }
-        heads(o, id, 1506, 1507, 50, FLAG_HEAD_4_STILL, FLAG_HEAD_4_TURNING);
-        if (id == 1507 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_HEAD_4_STILL);
-            game_flag_clear(FLAG_HEAD_4_TURNING);
+        pecks(o, id, OBJ_CROW_4_FLIES_AWAY, OBJ_CROW_4_PECKS, 50, FLAG_CROW_4_REST, FLAG_CROW_4_PECKS);
+        if (id == OBJ_CROW_4_PECKS && rd_s32(o + OBJ_FRAME) == 15) {
+            game_flag_set(FLAG_CROW_4_REST);
+            game_flag_clear(FLAG_CROW_4_PECKS);
             wr_s32(o + OBJ_FRAME, 0);
         }
     }
