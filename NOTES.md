@@ -269,6 +269,17 @@ placed by the machine code (queue at 0x543428):
   actor +0x92C (0x5021B8); object sound +0x6A0. A left click while the
   right button is held does nothing (cursor_state bit 2, set by
   Cursor_setState on WM_RBUTTONDOWN).
+- The inventory: a left click on the player who has items sets status
+  6; the items (actor +0x618, 8 slots) sit on a ring of 80 pixels
+  (Game_initSinCosTables(8, 80.0, 40, 40) from Game_init; item i of n at
+  90 + i * (360 / n) degrees, table 0x56DA40 from n(n - 1) / 2). Icons:
+  WorldStats 0xD6A88 + 4 * item, lit 0xD6A48 + 4 * item (Actor_updateAndDraw
+  reads `[4*item + 0x5315A8]` and `[4*item + 0x531568]`; data: SCN.005
+  has items 1 and 2, SCN.006 items 1 .. 11; 0xD6A48 itself is the polygon
+  count). The item under the pointer is WorldStats 0x120 (0x45AC40). A
+  click on an icon puts that item in the player's hand (+0x638), which
+  scripts test with opcode 0x2A; clicks then only hit things with action
+  flag 8 (Scene_hitTestScene).
 - Scene exits are scripts: in SCN.005 area 41 runs script 37, which
   leaves (movie 3, then scene 6) only once the player's field 0x638 is 2
   and the floor of area 49 is open (game flags 3 .. 6 clear). The chain

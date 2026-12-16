@@ -76,6 +76,7 @@ int world_enter(int scene)
     g_world.file = file;
     g_world.scene = scene;
     g_world.object_x = g_world.object_y = -1;
+    g_world.pointer_x = g_world.pointer_y = -1;
     g_world.frames = 0;
     g_world.next_frame = 0;
     g_world.steer = 0;
@@ -1213,6 +1214,8 @@ static void draw_actors(void)
     }
 }
 
+static void draw_items(void);
+
 void world_draw(void)
 {
     struct graphic_frame bg;
@@ -1240,6 +1243,13 @@ void world_draw(void)
     process_update_list(build_update_list());
     draw_objects();
     draw_actors();
+    {
+        int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+        if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
+            draw_items();
+        }
+    }
     screen_queue_draw();
 }
 
@@ -1268,6 +1278,136 @@ void world_outline_action(int index, u8 colour)
                          view_x(rd_s32(poly + 4 + 8 * j)), view_y(rd_s32(poly + 8 + 8 * j)),
                          colour);
     }
+}
+
+/* ------------------------------------------------------------------ */
+/* The inventory                                                       */
+
+/* sntrm.exe 0x41BAD0 Game_initSinCosTables(8, 80.0, 40, 40): for 1 .. 8
+ * items, item i at 90 + i * (360 / n) degrees on a circle of 80 pixels,
+ * less half the icon's size. 0x56DA40, 36 pairs. */
+static int s_ring[36][2];
+
+static void make_ring(void)
+{
+    int n, i, k = 0;
+
+    for (n = 1; n <= 8; n++) {
+        int angle = 90;
+
+        for (i = 0; i < n; i++, k++) {
+            double r = (double)(angle % 360) * 3.141592653589 * 0.005555555555555556;
+
+            s_ring[k][0] = (int)(cos(r) * 80.0 - 20.0);
+            s_ring[k][1] = (int)(sin(r) * 80.0 + 20.0);
+            angle += 360 / n;
+        }
+    }
+}
+
+int world_item_count(void)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int n = 0;
+
+    while (n < 8 && rd_s32(p + ACTOR_REACTIONS + 4 * n) != 0) {
+        n++;
+    }
+    return n;
+}
+
+/* sntrm.exe 0x41BBB0 Game_getSinCosValues; chapter 11 always uses the
+ * ring of 8, from its fourth place. */
+void world_item_place(int i, int n, int *x, int *y)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int k;
+
+    if (s_ring[0][1] == 0) {
+        make_ring();
+    }
+    if (rd_u32(g_world.file.world + WS_CHAPTER) == 11) {
+        k = 8 * 7 / 2 + 3 + i;
+    } else {
+        k = n * (n - 1) / 2 + i;
+    }
+    k = SAN_MIN(SAN_MAX(k, 0), 35);
+    *x = rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2) + s_ring[k][0];
+    *y = rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2) / 2 - s_ring[k][1];
+}
+
+static int item_at(int i, int n, int x, int y)
+{
+    int ix, iy;
+
+    world_item_place(i, n, &ix, &iy);
+    return x >= ix && x <= ix + 40 && y >= iy && y <= iy + 40;
+}
+
+/* sntrm.exe 0x40DE20 Actor_updateAndDraw: the item icons, the one under
+ * the pointer lit. Not yet: the item's name spoken when the pointer
+ * comes onto it (g_reaction_functions, 0x445198), and chapter 4's
+ * numbers. */
+static void draw_items(void)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    u8 *w = g_world.file.world;
+    int n = world_item_count(), i, lit = 0;
+
+    for (i = 0; i < n; i++) {
+        int item = rd_s32(p + ACTOR_REACTIONS + 4 * i), x, y;
+        resource_id id;
+
+        if (item < 0 || item > 16) {
+            continue;
+        }
+        world_item_place(i, n, &x, &y);
+        if (g_world.pointer_x >= 0 && item_at(i, n, g_world.pointer_x, g_world.pointer_y)) {
+            if (rd_s32(w + WS_ITEM_HOVER) != i + 1) {
+                san_log("item %d under the pointer (its name is not spoken yet)\n", item);
+            }
+            wr_s32(w + WS_ITEM_HOVER, i + 1);
+            lit = 1;
+            id = rd_u32(w + WS_ITEM_ICONS_LIT + 4 * (u32)item);
+        } else {
+            id = rd_u32(w + WS_ITEM_ICONS + 4 * (u32)item);
+        }
+        screen_queue_add(id, 0, view_x(x), view_y(y), 0, 0, 1);
+    }
+    if (!lit) {
+        wr_s32(w + WS_ITEM_HOVER, 0);
+    }
+}
+
+/* sntrm.exe 0x40FC00 Scene_event_playerReaction: a click while the
+ * items are out takes the one under the pointer into the player's hand
+ * (ACTOR_FIELD_638, what a script then asks for), or nothing; the items
+ * go away either way. Chapter 9's first three run scripts instead. */
+static void pick_item(int x, int y)
+{
+    u8 *p = scene_actor(&g_world.file, g_world.player);
+    int n = world_item_count(), i;
+
+    wr_s32(p + ACTOR_FIELD_638, 0);
+    for (i = 0; i < n; i++) {
+        if (item_at(i, n, x, y)) {
+            break;
+        }
+    }
+    if (i < n) {
+        static const int chapter9[3] = { 2206, 2207, 2208 };
+
+        if (rd_u32(g_world.file.world + WS_CHAPTER) == 9 && i < 3) {
+            int k = world_action_index(chapter9[i]);
+
+            if (k >= 0) {
+                script_queue(rd_s32(scene_action(&g_world.file, k) + ACTION_SCRIPT), g_world.player);
+            }
+        } else {
+            wr_s32(p + ACTOR_FIELD_638, rd_s32(p + ACTOR_REACTIONS + 4 * i));
+        }
+    }
+    actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
 }
 
 /* sntrm.exe 0x4341E0 Scene_hitTestPixel: whether (x, y), relative to
@@ -1315,6 +1455,32 @@ static int hit_object_pixels(const u8 *o, int x, int y)
 {
     return hit_pixel(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x - rd_s32(o + OBJ_X),
                      y - rd_s32(o + OBJ_Y), rd_u32(o + OBJ_FLAGS) & OBJECT_MIRROR);
+}
+
+/* A background point on an object's current frame, the nearest to its
+ * centre, where a click hits it; 0 when the frame is empty. */
+int world_object_point(int index, int *out_x, int *out_y)
+{
+    const u8 *o = scene_object(&g_world.file, index);
+    struct graphic_frame f;
+    int ox = rd_s32(o + OBJ_X), oy = rd_s32(o + OBJ_Y), best = -1, x, y;
+
+    if (!graphic_frame(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), &f)) {
+        return 0;
+    }
+    for (y = 0; y < f.height; y += 2) {
+        for (x = 0; x < f.width; x += 2) {
+            int bx = ox + f.x + x, by = oy + f.y + y;
+            int d = abs(x - f.width / 2) + abs(y - f.height / 2);
+
+            if ((best < 0 || d < best) && hit_object_pixels(o, bx, by)) {
+                best = d;
+                *out_x = bx;
+                *out_y = by;
+            }
+        }
+    }
+    return best >= 0;
 }
 
 /* sntrm.exe 0x40EAA0 Scene_hitTestObject: the last object drawn first. */
@@ -1557,7 +1723,7 @@ int world_click(int x, int y, int walking, int *type)
     }
     if (!world_hit_player(x, y) || status >= 11 || rd_s32(p + ACTOR_REACTIONS) == 0) {
         if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
-            san_log("click: the inventory (Scene_event_playerReaction) not written yet\n");
+            pick_item(x, y);
             return -1;
         }
         i = world_hit_test(x, y, type);

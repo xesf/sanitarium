@@ -206,9 +206,12 @@ static void viewer_list_hits(void)
         const u8 *o = scene_object(&g_world.file, i);
 
         if (rd_u32(o + OBJ_ACTION_FLAGS) != 0) {
-            printf("object %d: id %d, flags %X, script %d, at (%d, %d)%s\n", i, rd_s32(o + OBJ_ID),
-                   (unsigned)rd_u32(o + OBJ_ACTION_FLAGS), rd_s32(o + OBJ_SCRIPT),
-                   rd_s32(o + OBJ_X), rd_s32(o + OBJ_Y),
+            int px = -1, py = -1;
+
+            world_object_point(i, &px, &py);
+            printf("object %d: id %d, flags %X, script %d, click at (%d, %d)%s\n", i,
+                   rd_s32(o + OBJ_ID), (unsigned)rd_u32(o + OBJ_ACTION_FLAGS),
+                   rd_s32(o + OBJ_SCRIPT), px, py,
                    rd_u32(o + OBJ_FLAGS) & OBJECT_VISIBLE ? "" : ", hidden");
         }
     }
@@ -320,7 +323,10 @@ static void viewer_update(struct viewer *v)
     }
     viewer_clamp(v);
     v->hover = -1;
+    g_world.pointer_x = g_world.pointer_y = -1;
     if (input_pointer_mode() && g_input.pointer_inside) {
+        g_world.pointer_x = g_input.pointer_x - g_world.view_x + world_camera_x();
+        g_world.pointer_y = g_input.pointer_y - g_world.view_y + world_camera_y();
         v->hover = viewer_hover(g_input.pointer_x, g_input.pointer_y);
     }
 }
@@ -354,6 +360,8 @@ int viewer_run(const struct viewer_options *opt)
                 if (opt->flags[k] > 0) {
                     game_flag_set(opt->flags[k]);
                 }
+                wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_REACTIONS + 4 * k,
+                       opt->items[k]);
             }
         }
         if (opt->place_x >= 0) {
@@ -385,8 +393,14 @@ int viewer_run(const struct viewer_options *opt)
                 script_queue(opt->script, g_world.player);
                 ((struct viewer_options *)opt)->script = -1;
             }
-            if (opt->click_x >= 0 && t - FRAME_MS < (u32)opt->click_ms && t >= (u32)opt->click_ms) {
-                viewer_click(opt->click_x, opt->click_y, 0);
+            {
+                int k;
+
+                for (k = 0; k < opt->clicks; k++) {
+                    if (t - FRAME_MS < (u32)opt->click_ms[k] && t >= (u32)opt->click_ms[k]) {
+                        viewer_click(opt->click_x[k], opt->click_y[k], 0);
+                    }
+                }
             }
             if (g_world.next_scene != 0) {
                 printf("frame %u: the script asks for scene %d\n", (unsigned)g_world.frames,
@@ -400,15 +414,17 @@ int viewer_run(const struct viewer_options *opt)
             viewer_list_hits();
         }
         world_draw();   /* sets the view offsets the hit test needs */
-        if (opt->walk_x >= 0 || opt->steer >= 0) {
+        if (opt->walk_x >= 0 || opt->steer >= 0 || opt->clicks > 0) {
             const u8 *p = scene_actor(&g_world.file, g_world.player);
 
-            printf("player at (%d, %d), status %d, after %u frames\n",
+            printf("player at (%d, %d), status %d, holding %d, after %u frames\n",
                    rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2),
                    rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2), rd_s32(p + ACTOR_STATUS),
-                   (unsigned)g_world.frames);
+                   rd_s32(p + ACTOR_FIELD_638), (unsigned)g_world.frames);
         }
         if (opt->cursor_x >= 0) {
+            g_world.pointer_x = opt->cursor_x - g_world.view_x + world_camera_x();
+            g_world.pointer_y = opt->cursor_y - g_world.view_y + world_camera_y();
             v.hover = viewer_hover(opt->cursor_x, opt->cursor_y);
             printf("action area at the cursor: %d\n", v.hover);
         }

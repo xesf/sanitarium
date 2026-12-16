@@ -49,9 +49,13 @@ enum {
     WS_SCENE_RECTS = 0xBC,      /* RECTs (4 x s32) the actors stay in */
     WS_SCENE_RECT = 0x11C,      /* s32, the one in use */
     WS_SCENE_SCRIPT = 0x124,    /* s32, queued on entry (1 in every scene) */
+    WS_ITEM_HOVER = 0x120,      /* field_120: item under the pointer + 1 */
     WS_RESOURCES = 0x128,       /* the scene's own graphics: palettes,
                                  * fonts, the extra cursors ... */
     WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
+    WS_ITEM_ICONS_LIT = 0xD6A48, /* resource id per item 1 .. 16 (+4 * item;
+                                 * +0 holds the polygon count) */
+    WS_ITEM_ICONS = 0xD6A88,    /* resource id per item 1 .. 16 */
     WS_ACTORS = 0xA6D6C,        /* ACTOR_RECORD_SIZE each */
     WS_PATHS = 0xC4F74,         /* PATH_RECORD_SIZE each, one per actor */
     WS_ACTIONS = 0xD6B4C        /* ACTION_RECORD_SIZE each */

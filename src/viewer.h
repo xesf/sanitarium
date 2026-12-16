@@ -20,13 +20,13 @@ struct viewer_options {
     int walk_x, walk_y;     /* --shot: the player walks there; -1: no */
     int steer;              /* --shot: walks by hand that way; -1: no */
     int place_x, place_y;   /* --shot: the player's feet start there */
-    int click_x, click_y;   /* --shot: a left click on this background
-                             * point after click_ms; -1: none */
-    int click_ms;
+    int clicks;             /* --shot: left clicks on background points */
+    int click_x[4], click_y[4], click_ms[4];
     int hits;               /* --shot: list what can be clicked */
     int script;             /* --shot: queue this script; -1: none */
     int field_638;          /* --shot: set the player's field 0x638 */
     int flags[8];           /* --shot: game flags to set (0: none) */
+    int items[8];           /* --shot: the player's items (0: none) */
 };
 
 /* Returns the exit status. */

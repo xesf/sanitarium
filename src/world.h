@@ -37,6 +37,8 @@ struct world {
      * g_scene_offsetAdd, and the 4:3 view's start, g_scene_xLeft and
      * g_scene_yTop, all floats in the original. */
     float pan_index, pan_add, pan_x, pan_y;
+    int pointer_x, pointer_y;   /* the pointer on the background, for the
+                                 * inventory's highlight; -1: none */
     int object_x, object_y;     /* g_object_x / g_object_y: centre of the
                                  * tracked object's frame, or -1 */
 };
@@ -133,6 +135,15 @@ int world_action_at(int x, int y);
 
 /* What a click hits (HitType in the original). */
 enum { WORLD_HIT_AREA = 2, WORLD_HIT_OBJECT = 3, WORLD_HIT_ACTOR = 4 };
+
+/* The inventory: the player's items in a ring around him while his
+ * status is 6 or 10. Item i of n (0 ..) has its 40 x 40 icon at this
+ * background point (Game_getSinCosValues, 0x41BBB0). */
+int world_item_count(void);
+void world_item_place(int i, int n, int *x, int *y);
+
+/* A background point where a click hits the object, or 0. */
+int world_object_point(int index, int *x, int *y);
 
 /* sntrm.exe 0x40EA50 Scene_hitTest, at a background point. */
 int world_hit_test(int x, int y, int *type);
