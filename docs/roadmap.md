@@ -36,12 +36,12 @@ logged at the same point.
 - [x] `Scene_enter`, `Scene_updateScene`, the camera and its pans.
 - [x] `Scene_drawScene`: actors behind objects (the masks).
 - [x] `Actor_`: walking, directions, animation, paths.
-- [ ] `Polygon_` and the hit tests.
+- [x] `Polygon_` and the hit tests.
 - [x] `Script_`: the action list interpreter (`Script_process`; the
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
 - [x] Clicks: `Scene_hitTest`, `Scene_handleHit`, scene changes.
-- [ ] The inventory (`Scene_event_playerReaction`), the chapter hit
-      hooks.
+- [ ] The inventory (`Scene_event_playerReaction`).
+- [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none).
 - [x] `Object_` updates (not yet: their sounds).
 
 At this point chapter 1 can be walked through with the mouse.

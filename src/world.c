@@ -1485,8 +1485,9 @@ static void chapter_hook(const char *what)
 
 /* sntrm.exe 0x40F050 Scene_handleHit: queues what was clicked's script
  * for the player, unless it runs already. Not yet: the chapter hooks
- * (sceneHitActionAreaFuncs ...) and stopping the sound of what was
- * clicked. */
+ * (sceneHitActionAreaFuncs at 0x4450D8 for chapters 2, 7 and 11,
+ * sceneHitCharacterFuncs at 0x445118 for 2 and 11; the others hold an
+ * empty function, 0x426C50) and stopping the sound of what was clicked. */
 void world_handle_hit(int index, int type)
 {
     int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
@@ -1507,7 +1508,7 @@ void world_handle_hit(int index, int type)
         if (!script_in_queue(script)) {
             script_queue(script, g_world.player);
         }
-        chapter_hook("object");
+        /* sceneHitObjectFuncs (0x445098) holds only empty functions. */
     } else if (type == WORLD_HIT_ACTOR) {
         const u8 *a = scene_actor(&g_world.file, index);
         u32 flags = rd_u32(a + ACTOR_ACTION_FLAGS);
