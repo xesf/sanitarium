@@ -1,0 +1,247 @@
+/*
+ * text.c - bitmap fonts (see text.h).
+ */
+
+#include "graphic.h"
+#include "screen.h"
+#include "text.h"
+
+static resource_id s_font;     /* currentFontResId */
+static int s_spacing;          /* currentFontFlags */
+static int s_trans;            /* currentFontTransTableNum */
+static int s_x, s_y;           /* g_text_posX, g_text_posY (16 bit) */
+
+/* sntrm.exe 0x435640 Text_loadFont with 0x435620 Text_getFontFlags. The
+ * spacing is kept when the font is cleared. */
+resource_id text_load_font(resource_id font)
+{
+    resource_id previous = s_font;
+
+    s_font = font;
+    if (font != 0) {
+        s_spacing = (int)((graphic_flags(font) >> 4) & 0x0F);
+    }
+    return previous;
+}
+
+/* sntrm.exe 0x435670 Text_setPosition */
+void text_set_position(int x, int y)
+{
+    s_x = (s16)x;
+    s_y = (s16)y;
+}
+
+/* sntrm.exe 0x435690 Text_setFontTransTableNum */
+void text_set_trans_table(int table)
+{
+    s_trans = table;
+}
+
+/* sntrm.exe 0x435890 Text_getWidthChar */
+int text_char_width(u8 c)
+{
+    struct graphic_frame f;
+
+    if (!graphic_frame(s_font, c, &f)) {
+        return 0;
+    }
+    return f.x + f.width - s_spacing;
+}
+
+/* sntrm.exe 0x4356A0 Text_drawChar */
+void text_draw_char(u8 c)
+{
+    if (s_trans) {
+        screen_draw_trans(s_font, c, s_x, s_y, 0, s_trans);
+    } else {
+        screen_draw(s_font, c, s_x, s_y, 0);
+    }
+    s_x = (s16)(s_x + text_char_width(c));
+}
+
+/* sntrm.exe 0x435730 Text_draw */
+void text_draw(const char *s)
+{
+    if (s == NULL) {
+        return;
+    }
+    for (; *s != '\0'; s++) {
+        text_draw_char((u8)*s);
+    }
+}
+
+/* sntrm.exe 0x435780 Text_drawString */
+void text_draw_n(const char *s, int length)
+{
+    if (s == NULL) {
+        return;
+    }
+    for (; *s != '\0' && length != 0; s++, length--) {
+        text_draw_char((u8)*s);
+    }
+}
+
+/* sntrm.exe 0x4357C0 Text_getWidth */
+int text_width(const char *s)
+{
+    int w = 0;
+
+    if (s == NULL) {
+        return 0;
+    }
+    for (; *s != '\0'; s++) {
+        w += text_char_width((u8)*s);
+    }
+    return w;
+}
+
+/* sntrm.exe 0x435830 Text_getWidthString */
+int text_width_n(const char *s, int length)
+{
+    int w = 0;
+
+    if (s == NULL) {
+        return 0;
+    }
+    for (; *s != '\0' && length != 0; s++, length--) {
+        w += text_char_width((u8)*s);
+    }
+    return w;
+}
+
+/* sntrm.exe 0x4358D0 Text_drawCentered */
+void text_draw_centered(int x, int y, int width, const char *s)
+{
+    text_set_position(san_sar(width - text_width(s), 1) + x, y);
+    text_draw(s);
+}
+
+/* sntrm.exe 0x435940 Text_drawCenteredString */
+static void text_draw_centered_n(int x, int y, int width, int length, const char *s)
+{
+    text_set_position(san_sar(width - text_width_n(s, length), 1) + x, y);
+    text_draw_n(s, length);
+}
+
+/* sntrm.exe 0x435980 Text_drawPosition */
+void text_draw_right(int x, int y, const char *s)
+{
+    text_set_position(x - (s16)text_width(s), y);
+    text_draw(s);
+}
+
+/* sntrm.exe 0x435760 Text_drawResource */
+void text_draw_resource(resource_id id)
+{
+    text_draw(text_get(id));
+}
+
+const char *text_get(resource_id id)
+{
+    /* resource_get ends every entry with a 0 byte. */
+    return (const char *)resource_get(id, NULL);
+}
+
+/* sntrm.exe 0x4359E0 Text_drawEx.
+ *
+ * A line is cut before the word that would pass `width`. A run of spaces
+ * after a cut is skipped. Bytes 1 and 2 end a line; byte 2 is measured as
+ * a character first, as in the original. */
+int text_draw_wrapped(int first, int count, enum text_align align, int x, int y,
+                      int spacing, int width, const char *s)
+{
+    const char *text = s;   /* start of the line being measured */
+    const char *line;       /* start of the line to draw */
+    const char *end;        /* end of the line to draw */
+    int printed = 0, index = 0, drawing = 0;
+    int char_w, space_w = 0;
+
+    if (s == NULL || *s == '\0') {
+        return 0;
+    }
+    line = s;
+    end = s;
+    for (;;) {
+        const char *word, *word_start;
+        int w;
+
+        char_w = 0;
+        if (drawing) {
+            char cur = *end;
+
+            if (index >= first && index <= first + count) {
+                if (align == TEXT_ALIGN_CENTER) {
+                    text_draw_centered_n(x, y, width, (int)(end - line), line);
+                } else if (align == TEXT_ALIGN_LEFT) {
+                    text_set_position(x, y);
+                    text_draw_n(text, (int)(end - text));
+                }
+                y += spacing;
+                printed++;
+            }
+            index++;
+            if (cur == '\0') {
+                break;
+            }
+            text = end + 1;
+            space_w = 0;
+            if (cur == ' ' && *text == ' ') {
+                do {
+                    text++;
+                } while (*text == ' ');
+            }
+        }
+        word = text;
+        w = 0;
+        for (;;) {
+            u8 c = (u8)*word;
+
+            w += char_w;
+            char_w = space_w;
+            word_start = word;
+            if (c != ' ') {
+                do {
+                    if (c == 0 || c == 1) {
+                        break;
+                    }
+                    char_w += text_char_width(c);
+                    c = (u8)*++word;
+                } while (c != ' ');
+            }
+            if (w + char_w > width) {
+                break;
+            }
+            c = (u8)*word;
+            if (c == 0 || c == 1 || c == 2) {
+                word_start = NULL;
+                break;
+            }
+            word++;
+            space_w = text_char_width(' ');
+        }
+        line = text;
+        if (word_start == NULL) {
+            end = word;
+        } else if (word_start == text) {
+            /* Original bug: a first word wider than the line gives a line
+             * of length -1, which draws the rest of the text, and then the
+             * same line again forever. Fixed: the word gets a line of its
+             * own. */
+            end = word;
+        } else {
+            end = word_start - 1;
+        }
+        drawing = 1;
+    }
+    return printed;
+}
+
+/* sntrm.exe 0x414690 Text_drawSubtitles */
+void text_draw_subtitles(const char *s, resource_id font, int y)
+{
+    if (s == NULL) {
+        return;
+    }
+    text_load_font(font);
+    text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, 20, y, 16, 600, s);
+}

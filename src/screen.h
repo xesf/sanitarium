@@ -13,6 +13,10 @@
  * Screens drawn for exactly 640 x 480 (menus, encounters, puzzles, the
  * last chapter) are drawn at `origin_x`, centred, with extension art or
  * black on both sides (see docs/widescreen.md).
+ *
+ * The original kept every frame in a DirectDraw surface and let
+ * DirectDraw blit the simple cases. Here every blit is done in software,
+ * with the original's own software routines as the model.
  */
 
 #ifndef SAN_SCREEN_H
@@ -44,8 +48,9 @@ struct screen {
     int origin_x;       /* left edge of the centred 640 wide area */
     enum screen_aspect aspect;
     struct screen_clip clip;
-    u8 palette[256 * 3];
+    u8 palette[256 * 3];    /* 8 bit RGB, as handed to the platform */
     int palette_dirty;
+    int mirror_axis;        /* g_screen_flag, Screen_setFlag; -1 for none */
 };
 
 extern struct screen g_screen;
@@ -58,29 +63,104 @@ void screen_set_aspect(enum screen_aspect aspect);
 const char *screen_aspect_name(enum screen_aspect aspect);
 int screen_aspect_width(enum screen_aspect aspect);
 
-void screen_set_palette(const u8 *rgb);
-/* Loads the palette of graphic `id`. Returns 0 when it has none. */
-int screen_load_palette(resource_id id);
-
 void screen_clear(u8 colour);
 void screen_set_clip(int left, int top, int right, int bottom);
 void screen_reset_clip(void);
 
-enum {
-    SCREEN_DRAW_MIRROR = 2,     /* the original's DDBLTFX_MIRRORLEFTRIGHT */
-    SCREEN_DRAW_COLORKEY = 0x100 /* skip pixels of colour 0 */
-};
+/* sntrm.exe 0x431EA0 Screen_setFlag: the x around which mirrored frames
+ * turn, or -1 to turn them inside the graphic's max width. */
+void screen_set_mirror_axis(int x);
 
-/* Draws a frame with its top left corner at (x + frame->x, y + frame->y).
- * The core of Screen_drawCore (sntrm.exe 0x434C00) without the masked path. */
-void screen_draw_frame(const struct graphic_frame *frame, int x, int y, int flags);
+/* Draw flags, with the original's values. */
+#define SCREEN_FLAG_MIRROR 0x2u            /* DDBLTFX_MIRRORLEFTRIGHT */
+#define SCREEN_FLAG_TRANS 0x10000000u      /* through the selected table */
+#define SCREEN_FLAG_SOFTWARE 0x80000000u   /* the original's software path */
+
+/* sntrm.exe 0x434F40 Screen_draw: frame `index` of graphic `id` at
+ * (x, y), colour 0 transparent. */
+int screen_draw(resource_id id, int index, int x, int y, u32 flags);
+
+/* sntrm.exe 0x434FD0 Screen_drawNoColorKey: every pixel drawn. */
+int screen_draw_opaque(resource_id id, int index, int x, int y, u32 flags);
+
+/* sntrm.exe 0x434F80 Screen_drawTrans: through translucency table
+ * `table` (see screen_setup_trans_tables). */
+int screen_draw_trans(resource_id id, int index, int x, int y, u32 flags, int table);
+
+/* sntrm.exe 0x435010 Screen_drawDest: behind the 1 bit mask `mask` drawn
+ * at (mask_x, mask_y). A set bit hides the frame. */
+int screen_draw_masked(resource_id id, int index, int x, int y,
+                       resource_id mask, int mask_x, int mask_y, u32 flags);
+
+/* sntrm.exe 0x4348F0 Screen_addGraphicToQueueCrossFade: blends the frame
+ * with frame 0 of `under` (seen through an offset of (under_x, under_y))
+ * through table `table`, and writes the result to the screen. */
+int screen_draw_crossfade(resource_id id, int index, int x, int y,
+                          resource_id under, int under_x, int under_y,
+                          int colorkey, int table);
 
 /* Draws the part of a frame from (src_x, src_y) of size w x h at (x, y),
  * for backgrounds larger than the screen. */
 void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int src_y,
                               int w, int h, int x, int y);
 
+/* sntrm.exe 0x436320 Screen_fillRect */
 void screen_fill_rect(int x, int y, int w, int h, u8 colour);
+
+/*
+ * Translucency tables: 64 KB each, indexed [source << 8 | destination].
+ * sntrm.exe 0x433640 Screen_setupTransTables, 0x433700
+ * Screen_clearTransTables and 0x433750 Screen_selectTransTable.
+ */
+void screen_setup_trans_tables(int count, const resource_id *ids);
+void screen_clear_trans_tables(void);
+int screen_select_trans_table(int index);
+int screen_trans_table_count(void);
+
+/*
+ * The draw queue (sntrm.exe 0x4300B0 Screen_clearGraphicsInQueue, 0x430140
+ * Screen_addGraphicToQueue, 0x4301F0 Screen_addGraphicToQueueMasked,
+ * 0x4300F0 Screen_drawGraphicsInQueue). Items are drawn from the highest
+ * priority number down to 0, and in the order they were added within one
+ * priority, so priority 0 ends up in front.
+ */
+#define SCREEN_QUEUE_PRIORITIES 4096
+#define SCREEN_QUEUE_ITEMS 2048
+
+void screen_queue_clear(void);
+/* `table` is 0 for none, or the translucency table + 1. */
+void screen_queue_add(resource_id id, int index, int x, int y, u32 flags, int table, int priority);
+void screen_queue_add_masked(resource_id id, int index, int x, int y, resource_id mask,
+                             int mask_x, int mask_y, u32 flags, int priority);
+void screen_queue_draw(void);
+
+/*
+ * Palette. `screen_palette_*` take 6 bit palette blocks from the
+ * resources and keep a copy of the last one set, to fade from.
+ */
+void screen_set_palette(const u8 *rgb);   /* 8 bit RGB, 256 entries */
+/* Loads the palette of graphic `id`. Returns 0 when it has none. */
+int screen_load_palette(resource_id id);
+
+/* sntrm.exe 0x4153F0 Screen_setPaletteGamma: brightens the palette of
+ * graphic `id` by `level` (0..), writing 8 bit RGB into `rgb`. */
+void screen_palette_gamma(resource_id id, int level, u8 *rgb);
+
+/* sntrm.exe 0x432460 Screen_palette_doFade: fades from the current palette
+ * to the one of `id` in `steps` steps of `ms` each. The original ran it in
+ * a thread; here screen_present advances it. */
+void screen_fade_to_palette(resource_id id, int steps, int ms);
+
+/* sntrm.exe 0x4322E0 Screen_paletteFade: fades every entry to the colour
+ * of entry `index`, presenting each step. Blocks, as in the original. */
+void screen_fade_to_colour(int index, int steps, int ms);
+
+/* Whether a fade started by screen_fade_to_palette is running. */
+int screen_fade_running(void);
+void screen_fade_stop(void);
+
+/* sntrm.exe 0x4071D0 Screen_makeGreyPalette: the palette of `id` in grey. */
+void screen_grey_palette(resource_id id);
 
 /* Hands the frame (and the palette, if it changed) to the platform. */
 void screen_present(void);

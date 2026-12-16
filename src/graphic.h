@@ -8,7 +8,9 @@
  *                            nibble >= 2 mirrors around the max width
  *   0x08  u32      frame_base  added to every frame offset
  *   0x0C  u32      palette     offset of the palette, when flags & 0x2000
- *   0x10  u32[2]   unknown
+ *   0x10  u32      hotspots  offset of u8 x, u8 y per frame, when
+ *                            flags & 0x1000 (cursors)
+ *   0x14  u32      unknown
  *   0x18  u16      frame count
  *   0x1A  u16      max width   used to mirror frames
  *   0x1C  u32[n]   frame offsets, from frame_base
@@ -37,6 +39,7 @@
 #include "resource.h"
 
 #define GRAPHIC_FLAG_PALETTE 0x2000
+#define GRAPHIC_FLAG_HOTSPOTS 0x1000
 
 struct graphic_frame {
     int x, y;
@@ -61,5 +64,13 @@ int graphic_frame(resource_id id, int index, struct graphic_frame *out);
  * Screen_setPalette (0x4322A0) with Screen_setupPalette (0x4320E0), which
  * multiplies each 6 bit value by 4. */
 int graphic_palette(resource_id id, u8 *rgb);
+
+/* The hotspot of a cursor frame, (0, 0) when the graphic has none.
+ * Cursor_getHotspot (0x432770). */
+void graphic_hotspot(resource_id id, int index, int *x, int *y);
+
+/* The raw palette block (u16 count, u8 first, u8 unused, 6 bit RGB), or
+ * NULL. Screen_getPaletteData (0x432280). Sets *count and *first. */
+const u8 *graphic_palette_data(resource_id id, int *count, int *first);
 
 #endif /* SAN_GRAPHIC_H */

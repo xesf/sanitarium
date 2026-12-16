@@ -8,6 +8,8 @@ ENGINE_SRC := \
 	src/graphic.c \
 	src/screen.c \
 	src/scene.c \
+	src/text.c \
+	src/cursor.c \
 	src/input.c \
 	src/viewer.c
 

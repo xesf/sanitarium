@@ -1,0 +1,51 @@
+# Routines of sntrm.exe that are not reimplemented, with the reason.
+# One a line: <ADDR> <reason>. Read by tools/progress.py.
+#
+# A routine goes here only when its work has no place in the new design
+# (DirectDraw, Win32, threads, caches of surfaces) or is done in another
+# way that a comment in src/ explains. Everything else is reimplemented.
+
+# DirectDraw and display modes: the platform backend presents an 8 bit
+# frame with a palette (platform.h).
+00430260 DirectDraw: GDI flip for dialog boxes; the backend owns the window
+00431FE0 DirectDraw: palette for a mode change; the backend owns the display
+004328D0 DirectDraw surface creation; frames are drawn from the resource bytes
+004328F0 DirectDraw surface creation; frames are drawn from the resource bytes
+00433F50 DirectDraw: copies a frame into a surface; frames are drawn from the resource bytes
+00435C20 DirectDraw: video card checks
+00435C90 DirectDraw: display mode change; the backend owns the display
+004360C0 DirectDraw teardown
+00436120 DirectDraw: back buffer to front buffer copy; screen_present hands the frame to the backend
+004363C0 DirectDraw: GDI device context of the back buffer
+004363E0 DirectDraw: GDI device context of the back buffer
+00436670 DirectDraw: restores the desktop mode
+00436E10 DirectDraw creation
+00436E60 DirectDraw teardown
+00432060 16 bit display path, never used (named _UNUSED)
+
+# Surface caches: no surfaces, so nothing to cache.
+00433B70 surface cache
+00433BB0 surface cache
+00433C30 surface cache
+00433C40 surface cache
+00433CC0 surface cache
+00433DC0 surface cache
+00433E10 surface cache: frame to surface on first use
+
+# 256 colour desktops: remapping the 20 Windows system colours is not needed
+# with a true colour presenter (see graphic.c).
+00431EC0 system colour remap for 256 colour desktops
+00431F90 system colour remap for 256 colour desktops
+
+# Palette fade thread: screen_present advances fades (screen.c).
+00430D50 palette fade thread (named _UNUSED)
+00432620 palette fade thread; replaced by fade_update in screen.c
+00432670 palette fade thread; replaced by fade_update in screen.c
+004326C0 palette fade thread; replaced by fade_update in screen.c
+
+# Cursor on the front buffer: the cursor is drawn into the frame before it
+# is presented (cursor.c), so nothing is saved under it.
+004350A0 cursor: surface to save what is under the cursor
+00435290 cursor: redraw on the front buffer between frames
+00435300 cursor: restores what was under the cursor
+004354F0 cursor: draw on the back buffer; cursor_draw is called by the game loop

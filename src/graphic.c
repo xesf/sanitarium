@@ -86,32 +86,68 @@ int graphic_frame(resource_id id, int index, struct graphic_frame *out)
     return 1;
 }
 
-/* sntrm.exe 0x432280 Screen_getPaletteData, 0x4322A0 Screen_setPalette and
- * 0x4320E0 Screen_setupPalette. The original also clears the graphics cache
- * and remaps the 20 Windows system colours when the desktop runs in 256
- * colours (Screen_updatePalTrans); a true colour presenter needs neither. */
-int graphic_palette(resource_id id, u8 *rgb)
+/* sntrm.exe 0x432770 Cursor_getHotspot */
+void graphic_hotspot(resource_id id, int index, int *x, int *y)
+{
+    u32 size;
+    const u8 *data;
+    u32 offset;
+
+    *x = 0;
+    *y = 0;
+    if (id == 0) {
+        return;
+    }
+    data = graphic_data(id, &size);
+    if (!(rd_u32(data + 0x04) & GRAPHIC_FLAG_HOTSPOTS) || index < 0
+        || index >= rd_u16(data + 0x18)) {
+        return;
+    }
+    offset = rd_u32(data + 0x10) + 2 * (u32)index;
+    if (offset + 2 > size) {
+        return;
+    }
+    *x = data[offset];
+    *y = data[offset + 1];
+}
+
+/* sntrm.exe 0x432280 Screen_getPaletteData */
+const u8 *graphic_palette_data(resource_id id, int *count, int *first)
 {
     u32 size;
     const u8 *data = graphic_data(id, &size);
     u32 offset;
-    int count, first, i;
 
     if ((rd_u32(data + 0x04) & GRAPHIC_FLAG_PALETTE) == 0) {
-        return 0;
+        return NULL;
     }
     offset = rd_u32(data + 0x0C);
     if (offset > size || size - offset < 4) {
-        return 0;
+        return NULL;
     }
-    count = rd_u16(data + offset);
-    first = data[offset + 2];
-    /* Screen_setupPalette ignores a range that leaves the 256 entries. */
-    if (first + count > 256 || 4 + 3 * (u32)count > size - offset) {
+    *count = rd_u16(data + offset);
+    *first = data[offset + 2];
+    if (*first + *count > 256 || 4 + 3 * (u32)*count > size - offset) {
+        return NULL;
+    }
+    return data + offset;
+}
+
+/* sntrm.exe 0x4322A0 Screen_setPalette with 0x4320E0 Screen_setupPalette,
+ * which multiplies each 6 bit value by 4. The original also clears the
+ * graphics cache and remaps the 20 Windows system colours when the desktop
+ * runs in 256 colours (Screen_updatePalTrans); a true colour presenter
+ * needs neither. */
+int graphic_palette(resource_id id, u8 *rgb)
+{
+    int count, first, i;
+    const u8 *pal = graphic_palette_data(id, &count, &first);
+
+    if (pal == NULL) {
         return 0;
     }
     for (i = 0; i < 3 * count; i++) {
-        rgb[3 * first + i] = (u8)(data[offset + 4 + i] * 4);
+        rgb[3 * first + i] = (u8)(pal[4 + i] * 4);
     }
     return 1;
 }

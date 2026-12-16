@@ -11,6 +11,8 @@
  *   --aspect=<4:3|16:10|16:9>
  *   --shot=<file.ppm>    draw one frame into a PPM and exit, without a window
  *   --camera=<x>,<y>     the camera position for --shot
+ *   --cursor=<x>,<y>     draw the cursor there in --shot
+ *   --label              draw the scene number and aspect
  */
 
 #include <stdarg.h>
@@ -75,6 +77,8 @@ int main(int argc, char **argv)
     opt.aspect = SCREEN_ASPECT_4_3;
     opt.camera_x = -1;
     opt.camera_y = -1;
+    opt.cursor_x = -1;
+    opt.cursor_y = -1;
 
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
@@ -93,6 +97,10 @@ int main(int argc, char **argv)
             opt.shot = value;
         } else if ((value = option(argv[i], "--camera")) != NULL) {
             sscanf(value, "%d,%d", &opt.camera_x, &opt.camera_y);
+        } else if ((value = option(argv[i], "--cursor")) != NULL) {
+            sscanf(value, "%d,%d", &opt.cursor_x, &opt.cursor_y);
+        } else if (strcmp(argv[i], "--label") == 0) {
+            opt.label = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
             printf("sanitarium %s\n", SAN_VERSION);
             return 0;
@@ -100,7 +108,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=4:3|16:10|16:9]"
-                            " [--shot=file.ppm] [--camera=x,y]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label]\n", argv[0]);
             return 2;
         }
     }

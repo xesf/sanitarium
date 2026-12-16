@@ -25,6 +25,10 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
 - Fixed 640 x 480 screens draw at `g_screen.origin_x`. Extension art
   holds only new pixels (docs/widescreen.md).
 - `data/`, `backup/` and `decomp/` are never published.
+- Progress: after reimplementing or dropping routines, run
+  `python3 tools/progress.py` (it rewrites docs/progress.md). A routine
+  that the new design makes useless goes into docs/discarded.txt with
+  the reason; nothing is dropped silently.
 
 ## Check
 

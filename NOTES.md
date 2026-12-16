@@ -90,6 +90,24 @@ need that.
 Palettes are D3GR resources with flag 0x2000. Their colours are 6 bit;
 `Screen_setupPalette` (0x4320E0) multiplies them by 4.
 
+Checked against the data (milestone 2):
+
+- Cursors have flag 0x1000 and a table of u8 x, u8 y per frame at the
+  offset in header +0x10 (`Cursor_getHotspot`, 0x432770). Pack 1 entries 2
+  and 3: flags 0x1002, 7 frames, table at 0x38.
+- Fonts are graphics of 256 frames, one per byte value (pack 1 entries 16,
+  22, 25 and 32). The pen moves by frame width + frame x - spacing, with the
+  spacing in bits 4..7 of the flags (`Text_getFontFlags`, 0x435620); it is
+  0 in every font of pack 1. Drawing a string with entry 32 gives readable
+  letters.
+- Masks for `Screen_drawDest` (0x435010) are not D3GR: u32 height, u32
+  width, then 1 bit per pixel rows of width / 8 bytes, the leftmost pixel in
+  bit 0 (`Screen_bltMasked`, 0x432CF0, shifts the byte right). Scenes 5 and
+  6 have 7 and 13 such entries, all with widths that are multiples of 8;
+  each entry is 8 + height * width / 8 bytes, plus up to 12 bytes of padding.
+- Translucency tables are 64 KB entries indexed [source << 8 | destination]
+  (`Screen_blitTransTable`, 0x432990). The source pixel 0 is skipped.
+
 ### SCN.xxx (scenes)
 
 See `src/scene.h`. All 13 files parse to their exact end with the block

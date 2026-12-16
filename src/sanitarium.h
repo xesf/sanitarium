@@ -58,6 +58,13 @@ static inline s32 rd_s32(const u8 *p)
     return (s32)rd_u32(p);
 }
 
+/* x86 `sar`: arithmetic shift right, rounding toward minus infinity, for
+ * values that can be negative (C leaves >> on them to the compiler). */
+static inline int san_sar(int v, int n)
+{
+    return v >= 0 ? v >> n : -((-v - 1) >> n) - 1;
+}
+
 /* Fatal error: shows a message box on hosts that have one, then exits.
  * Replaces Utils_fatalError (sntrm.exe 0x430280). */
 void san_fatal(const char *format, ...);

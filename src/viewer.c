@@ -13,14 +13,17 @@
 
 #include <stdio.h>
 
+#include "cursor.h"
 #include "input.h"
 #include "scene.h"
 #include "screen.h"
+#include "text.h"
 #include "viewer.h"
 
 #define FRAME_MS 16
 #define SCROLL_SPEED 12.0f   /* pixels a frame at full tilt */
 #define EDGE 12              /* mouse scroll border, frame pixels */
+#define LABEL_FONT RESOURCE_ID(1, 0x20) /* a 256 frame font in pack 1 */
 
 struct viewer {
     int scene;
@@ -28,6 +31,7 @@ struct viewer {
     resource_id background;
     struct graphic_frame frame;
     float camera_x, camera_y;
+    int label;      /* draw the scene number */
 };
 
 static int viewer_load(struct viewer *v, int scene)
@@ -46,6 +50,7 @@ static int viewer_load(struct viewer *v, int scene)
     v->file = file;
     v->scene = scene;
     v->background = scene_world_u32(&file, WS_BACKGROUND);
+    cursor_set(scene_world_u32(&file, WS_CURSORS), 0, 0x7FFF, -1, CURSOR_ANIM_LOOP);
     palette = scene_world_u32(&file, WS_PALETTE);
     if (!screen_load_palette(palette)) {
         fprintf(stderr, "scene %d: resource %08X has no palette\n", scene, (unsigned)palette);
@@ -81,6 +86,14 @@ static void viewer_draw(const struct viewer *v)
     screen_clear(0);
     screen_draw_frame_region(&v->frame, (int)v->camera_x, (int)v->camera_y, g_screen.width,
                              g_screen.height, x, y);
+    if (v->label) {
+        char label[64];
+
+        snprintf(label, sizeof(label), "Scene %d  %s", v->scene, screen_aspect_name(g_screen.aspect));
+        text_load_font(LABEL_FONT);
+        text_set_position(8, 8);
+        text_draw(label);
+    }
 }
 
 static void viewer_center(struct viewer *v)
@@ -158,8 +171,13 @@ int viewer_run(const struct viewer_options *opt)
     if (opt->camera_y >= 0) v.camera_y = (float)opt->camera_y;
     viewer_clamp(&v);
 
+    v.label = opt->label;
     if (opt->shot != NULL) {
         viewer_draw(&v);
+        if (opt->cursor_x >= 0) {
+            cursor_show();
+            cursor_draw(opt->cursor_x, opt->cursor_y);
+        }
         if (!screen_write_ppm(opt->shot)) {
             fprintf(stderr, "cannot write %s\n", opt->shot);
             return 1;
@@ -172,6 +190,7 @@ int viewer_run(const struct viewer_options *opt)
         san_fatal("Unable to open the window");
     }
     input_init();
+    cursor_show();
     for (;;) {
         u32 start = platform_ticks();
         u32 spent;
@@ -182,6 +201,9 @@ int viewer_run(const struct viewer_options *opt)
         }
         viewer_update(&v);
         viewer_draw(&v);
+        if (input_pointer_mode() && g_input.pointer_inside) {
+            cursor_draw(g_input.pointer_x, g_input.pointer_y);
+        }
         screen_present();
 
         spent = platform_ticks() - start;
