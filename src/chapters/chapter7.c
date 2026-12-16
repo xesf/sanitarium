@@ -25,8 +25,24 @@ enum {
     FLAG_ITEMS_ASKED = 1021,    /* object 1337: open the items */
     FLAG_ITEMS_NONE = 1022,     /* no item (or none taken): area 2445's script */
     FLAG_ITEMS_OPEN = 1023,     /* the items are out, waiting for a choice */
-    FLAG_COMPANION_GONE = 1108  /* actors 1 and 2 no longer follow */
+    FLAG_COMPANION_GONE = 1108, /* actors 1 and 2 no longer follow */
+    FLAG_405 = 405,             /* set by script 20: drawers 3 silent */
+    FLAG_423 = 423              /* set by scripts 59 and 60: drawers 3 sound */
 };
+
+/* SCN.011's objects and actors named here (their names in the scene). */
+enum {
+    OBJ_GLOBE = 1261,
+    OBJ_DRAWERS_3 = 1276,
+    OBJ_FREEZER_HALL = 1337,    /* "Freezer Hall Interior" */
+    OBJ_OLD_MAN_3 = 1377,
+    AREA_COMPANION_STOP = 2504, /* the 21st click on it */
+    ACTOR_BREATH_FRONT = 1,     /* the companion, from the front */
+    ACTOR_BREATH_BEHIND = 2     /* and from behind */
+};
+
+#define SND_DRAWERS_3 0x80040749u
+#define SND_OLD_MAN_3 0x8004074Au
 
 /* The action areas whose scripts object 1337 runs. */
 enum {
@@ -45,13 +61,13 @@ static void sound_chapter7(const u8 *o, int actor)
         return;
     }
     id = rd_s32(o + OBJ_ID);
-    if (id == 1276) {
-        if (!game_flag_get(405) && game_flag_get(423) && game_rand() % 100 < 20) {
-            chapter_play_sound(0x80040749u, 18, id, 0);
+    if (id == OBJ_DRAWERS_3) {
+        if (!game_flag_get(FLAG_405) && game_flag_get(FLAG_423) && game_rand() % 100 < 20) {
+            chapter_play_sound(SND_DRAWERS_3, 18, id, 0);
         }
-    } else if (id == 1377) {
+    } else if (id == OBJ_OLD_MAN_3) {
         if (game_rand() % 100 < 20) {
-            chapter_play_sound(0x8004074Au, 18, id, 0);
+            chapter_play_sound(SND_OLD_MAN_3, 18, id, 0);
         }
     }
 }
@@ -108,10 +124,10 @@ static void companion(int actor)
     int dir = rd_s32(a0 + ACTOR_DIRECTION), x = rd_s32(a0 + ACTOR_X1), y = rd_s32(a0 + ACTOR_Y1);
     u8 *a = scene_actor(&g_world.file, actor);
 
-    if (actor == 1) {
+    if (actor == ACTOR_BREATH_FRONT) {
         if (dir < 2 || dir == 7) {
-            script_actor_hide(1);
-            script_actor_show(2);
+            script_actor_hide(ACTOR_BREATH_FRONT);
+            script_actor_show(ACTOR_BREATH_BEHIND);
         } else if (dir == 2 || dir == 3) {
             wr_s32(a + ACTOR_X1, x);
             wr_s32(a + ACTOR_Y1, y - 15);
@@ -122,13 +138,13 @@ static void companion(int actor)
             wr_s32(a + ACTOR_X1, x + 5);
             wr_s32(a + ACTOR_Y1, y - 10);
         }
-    } else if (actor == 2) {
+    } else if (actor == ACTOR_BREATH_BEHIND) {
         if (dir <= 2 || dir >= 7) {
             wr_s32(a + ACTOR_X1, x + 10);
             wr_s32(a + ACTOR_Y1, y - 10);
         } else {
-            script_actor_hide(2);
-            script_actor_show(1);
+            script_actor_hide(ACTOR_BREATH_BEHIND);
+            script_actor_show(ACTOR_BREATH_FRONT);
         }
     }
 }
@@ -149,14 +165,14 @@ void chapter7_spec(const u8 *o, int actor)
         return;
     }
     switch (rd_s32(o + OBJ_ID)) {
-    case 1261:
+    case OBJ_GLOBE:
         if (game_flag_get(FLAG_1261_WAITS) && !sound_is_playing(speech_sound())) {
             game_flag_clear(FLAG_1261_WAITS);
             cursor_show();
             game_global_flag1_set(0);
         }
         break;
-    case 1337:
+    case OBJ_FREEZER_HALL:
         items_choice();
         break;
     default:
@@ -180,9 +196,9 @@ void chapter7_hit_area(int id)
 {
     static int clicks;
 
-    if (id == 2504 && clicks++ >= 20) {
+    if (id == AREA_COMPANION_STOP && clicks++ >= 20) {
         game_flag_set(FLAG_COMPANION_GONE);
-        actor_set_position(1, 570, 225, 0, 0);
-        script_actor_show(1);
+        actor_set_position(ACTOR_BREATH_FRONT, 570, 225, 0, 0);
+        script_actor_show(ACTOR_BREATH_FRONT);
     }
 }
