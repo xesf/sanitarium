@@ -35,6 +35,8 @@ enum {
 /* Objects 2514 .. 2519 at frame 3: as many of flags 776 .. 781 as are
  * set pick the area whose script runs. */
 #define FLAG_COUNTED 776
+#define OBJ_BODY_FIRST 2514     /* "body slides 1" .. "body 6" */
+#define OBJ_BODY_LAST 2519
 static const int counted_area[7] = { 2524, 2518, 2519, 2520, 2521, 2522, 2523 };
 
 static resource_id graphic(int n)
@@ -146,7 +148,7 @@ void chapter9_spec(const u8 *o, int actor)
         return;
     }
     id = rd_s32(o + OBJ_ID);
-    if (id < 2514 || id > 2519 || rd_s32(o + OBJ_FRAME) != 3) {
+    if (id < OBJ_BODY_FIRST || id > OBJ_BODY_LAST || rd_s32(o + OBJ_FRAME) != 3) {
         return;
     }
     for (k = 0; k < 6; k++) {

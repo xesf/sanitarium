@@ -41,7 +41,8 @@ enum {
     FLAG_2674_DONE = 897,       /* object 2674 played through, no speech */
     FLAG_AMBIENT_5_FADES = 937, /* object 2445 fades ambient sound 5 too */
     FLAG_WHEEL_TURN = 612,      /* 612 .. 618: turn wheel 0 .. 6 a step */
-    FLAG_ACTORS_QUIET = 528     /* while set, actors 1 to 6 do not hum */
+    FLAG_ACTORS_QUIET = 528,    /* while set, actors 1 to 6 do not hum */
+    FLAG_553 = 553              /* while set, the widow's statue is silent */
 };
 
 /* The objects. */
@@ -50,8 +51,13 @@ enum {
     OBJ_LIGHTS = 2129,          /* runs the lights */
     OBJ_FADER = 2445,           /* fades ambient sounds 4 and 5 out */
     OBJ_GIVER = 2500,           /* gives item 1, then the player back */
-    OBJ_2674 = 2674
+    OBJ_2674 = 2674,
+    OBJ_WIDOW_STATUE = 1786,    /* "Fisherman's Widow Statu" */
+    OBJ_LIGHT_2_ALT = 2634      /* "Ghost 2 b" */
 };
+
+#define SND_WIDOW_STATUE 0x8004074Eu
+#define SFX_WHEELS_RIGHT 6      /* the scene's sound */
 
 #define WHEELS 7
 
@@ -207,7 +213,7 @@ static void check_wheels(void)
         }
     }
     game_flag_set(FLAG_WHEELS_RIGHT);
-    sound_play(rd_u32(world() + WS_SOUNDS + 4u * 6u), 0, g_sound_sfx_volume - 10, 0);
+    sound_play(rd_u32(world() + WS_SOUNDS + 4u * SFX_WHEELS_RIGHT), 0, g_sound_sfx_volume - 10, 0);
 }
 
 /* sntrm.exe 0x42ECB0 Spec_playSoundChapter8 */
@@ -240,9 +246,9 @@ static void sound_chapter8(const u8 *o, int actor)
         return;
     }
     id = rd_s32(o + OBJ_ID);
-    if (id == 1786) {
-        if (!game_flag_get(553) && !sound_is_playing(speech_sound())) {
-            chapter_play_sound(0x8004074Eu, 10, id, 0);
+    if (id == OBJ_WIDOW_STATUE) {
+        if (!game_flag_get(FLAG_553) && !sound_is_playing(speech_sound())) {
+            chapter_play_sound(SND_WIDOW_STATUE, 10, id, 0);
         }
         return;
     }
@@ -301,7 +307,7 @@ void chapter8_spec(const u8 *o, int actor)
             turn_wheel(id - OBJ_WHEEL_FIRST);
         } else if (id == OBJ_LIGHTS) {
             for (i = 0; i < LIGHTS; i++) {
-                check_light(i, i == 1 && game_flag_get(FLAG_LIGHT_2_ALT) ? 2634 : lights[i].object);
+                check_light(i, i == 1 && game_flag_get(FLAG_LIGHT_2_ALT) ? OBJ_LIGHT_2_ALT : lights[i].object);
             }
             for (i = 0; i < (int)(sizeof(quiet_objects) / sizeof(quiet_objects[0])); i++) {
                 stop_when_quiet(quiet_objects[i]);
