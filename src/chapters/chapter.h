@@ -21,4 +21,8 @@ void chapter_actor(int index);
  * `item` (Reaction_chapterN). */
 void chapter_reaction(int item);
 
+/* sntrm.exe 0x42AA90 Scene_hitAreaChapter7 (sceneHitActionAreaFuncs,
+ * 0x4450D8): chapter 7's area `id` was clicked. */
+void chapter7_hit_area(int id);
+
 #endif /* SAN_CHAPTER_H */

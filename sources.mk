@@ -24,15 +24,19 @@ ENGINE_SRC := \
 	src/chapters/chapter4.c \
 	src/chapters/chapter5.c \
 	src/chapters/chapter6.c \
+	src/chapters/chapter7.c \
 	src/puzzles/boards.c \
 	src/puzzles/hivecontrol.c \
 	src/puzzles/hivemachine.c \
 	src/puzzles/lock.c \
+	src/puzzles/morguedoor.c \
 	src/puzzles/pipes.c \
 	src/puzzles/puzzle.c \
 	src/puzzles/tictactoe.c \
+	src/puzzles/timemachine.c \
 	src/puzzles/vcr.c \
 	src/puzzles/wheel.c \
+	src/puzzles/writings.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

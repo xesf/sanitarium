@@ -72,3 +72,15 @@
 # Movies: the Smacker library drew into a DirectDraw surface.
 00433490 DirectDraw: blits the movie surface; movie.c draws into the frame
 004362E0 DirectDraw: clears the movie surface; movie.c clears the frame
+
+# Puzzle 10, the furnace (chapter 7, Puzzle_11_* in the IDB): cut from
+# the game. Script 60 (area 1259, "Furnace Controls") says its line,
+# sets flag 424 (the furnace works) and returns at line 18; its puzzle
+# line, 21, is never reached, and the puzzle's graphics (scene 11's
+# 11 .. 18 and 54 .. 57) are one palette with no frame (0x800B011E) and
+# a one-frame stub (0x800B0141).
+0042C470 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
+0042C140 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
+0042B530 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
+0042E530 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
+0042E560 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs

@@ -372,6 +372,44 @@ int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, i
     return 1;
 }
 
+/* Not in the original: as screen_draw_pixels, with mask `mask_id` at
+ * (mask_x, mask_y) hiding the pixels under its set bits (as
+ * screen_draw_masked). */
+int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, int x, int y,
+                              resource_id mask_id, int mask_x, int mask_y)
+{
+    struct rect src, dst, msrc, mdst;
+    struct mask m;
+
+    dst.left = x + f->x;
+    dst.top = y + f->y;
+    dst.right = dst.left + f->width;
+    dst.bottom = dst.top + f->height;
+    src.left = 0;
+    src.top = 0;
+    src.right = f->width;
+    src.bottom = f->height;
+    screen_clip(&src, &dst, 0, &g_screen.clip);
+    if (src.bottom <= src.top || src.right <= src.left) {
+        return 0;
+    }
+    if (!mask_get(mask_id, &m)) {
+        blit(pixels, f->width, src, dst, 0, 1);
+        return 1;
+    }
+    mdst.left = mask_x;
+    mdst.top = mask_y;
+    mdst.right = mask_x + m.width;
+    mdst.bottom = mask_y + m.height;
+    msrc.left = 0;
+    msrc.top = 0;
+    msrc.right = m.width;
+    msrc.bottom = m.height;
+    screen_clip(&msrc, &mdst, 0, &g_screen.clip);
+    blit_masked(pixels, f->width, src, dst, 0, &m, &mdst, mask_x, mask_y);
+    return 1;
+}
+
 /* sntrm.exe 0x434F40 Screen_draw */
 int screen_draw(resource_id id, int index, int x, int y, u32 flags)
 {

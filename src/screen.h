@@ -109,6 +109,10 @@ int screen_draw_trans(resource_id id, int index, int x, int y, u32 flags, int ta
  * table `table` unless it is -1. */
 int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, int y, int table);
 
+/* Not in the original: the same with a mask (as screen_draw_masked). */
+int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, int x, int y,
+                              resource_id mask_id, int mask_x, int mask_y);
+
 /* sntrm.exe 0x435010 Screen_drawDest: behind the 1 bit mask `mask` drawn
  * at (mask_x, mask_y). A set bit hides the frame. */
 int screen_draw_masked(resource_id id, int index, int x, int y,

@@ -41,7 +41,8 @@ logged at the same point.
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
 - [x] Clicks: `Scene_hitTest`, `Scene_handleHit`, scene changes.
 - [x] The inventory (`Scene_event_playerReaction`, `Actor_updateAndDraw`).
-- [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none).
+- [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none):
+      2 and 7 done, 11 left.
 - [x] `Object_` updates and their sounds.
 
 At this point chapter 1 can be walked through with the mouse: Max wakes
@@ -120,6 +121,9 @@ See `controls.md`.
       22 to 24).
 - [x] Chapter 6: its sounds and reactions, and puzzles 15 (the hive
       machine, script 6) and 16 (the hive control, script 97).
+- [x] Chapter 7: its sounds, the companions, the item choice, its
+      reactions and hit hook, and puzzles 9 (the writings), 11 (the
+      morgue door) and 13 (the time machine); puzzle 10 was cut.
 - [x] Encounter portraits without their black (new): the black that
       reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk

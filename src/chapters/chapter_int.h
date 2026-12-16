@@ -32,5 +32,7 @@ void chapter5_spec(u8 *o, int actor);
 void chapter5_reaction(int n);
 void chapter6_spec(const u8 *o, int actor);
 void chapter6_reaction(int n);
+void chapter7_spec(const u8 *o, int actor);
+void chapter7_reaction(int n);
 
 #endif /* SAN_CHAPTER_INT_H */

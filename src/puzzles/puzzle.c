@@ -120,7 +120,7 @@ static struct puzzle s_puzzles[17] = {
     { "the youth board", 0, 0, 0, 0, 0, 0, 0, 0 },
     { "the key hides to board", 0, 0, 0, 0, 0, 0, 0, 0 },
     { "the writings", 0, 0, 0, 0, 0, 0, 0, 0 },
-    { "puzzle 11", 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "the furnace (cut)", 0, 0, 0, 0, 0, 0, 0, 0 },
     { "the morgue door", 0, 0, 0, 0, 0, 0, 0, 0 },
     { "the clock", 0, 0, 0, 0, 0, 0, 0, 0 },
     { "the time machine", 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -139,6 +139,9 @@ static void fill_table(void)
     s_puzzles[6] = g_puzzle_board_salvation;
     s_puzzles[7] = g_puzzle_board_youth;
     s_puzzles[8] = g_puzzle_board_key;
+    s_puzzles[9] = g_puzzle_writings;
+    s_puzzles[11] = g_puzzle_morguedoor;
+    s_puzzles[13] = g_puzzle_timemachine;
     s_puzzles[15] = g_puzzle_hive_machine;
     s_puzzles[16] = g_puzzle_hive_control;
 }
@@ -304,5 +307,7 @@ void puzzle_reset(void)
     puzzle_pipes_reset();
     puzzle_wheel_reset();     /* the boards and chapter 5's lightning */
     puzzle_hive_control_reset();
+    puzzle_morguedoor_reset();
+    puzzle_timemachine_reset();
     s_current = -1;
 }

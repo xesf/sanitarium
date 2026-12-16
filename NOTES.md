@@ -551,6 +551,57 @@ placed by the machine code (queue at 0x543428):
   game): with it, the script runs to its end. A scan of SCN.010's 116
   scripts (queued at 2 s; script 1 never ends here) found nothing not
   written.
+- Chapter 7 (0x42AB00 Spec_chapter7): object 1276 plays 0x80040749
+  with flag 423 and not 405, object 1377 0x8004074A, each one time in 5
+  (Spec_playSoundChapter7). Actors 1 and 2 follow the player by actor
+  0's direction (x at 0x5018A4, records 0x9A4 apart) until flag 1108;
+  object 1261 frees the player when flag 1009's line ends; object 1337
+  (visible with flag 384) opens the item ring on flag 1021 and queues
+  area 2447 (item 3 held), 2448 (another item) or 2445 (none).
+  Reaction_chapter7: items 1 .. 8 say 239, 234, 249, 259, 260, 272,
+  237, 262. Scene_hitAreaChapter7 (0x42AA90): the 21st click on area
+  2504 sets flag 1108 and shows actor 1 at (570, 225); its counter is a
+  static that the original never resets. Left out: flag 1144 on area
+  1088 with Control held (a key, not an action).
+- The writings (puzzle 9, scripts 69:25, 99, 102): 12 lines, texts
+  0x80000721 + i, at the points in Puzzle_Writings_update (left
+  aligned at x 70 / 130, the last two centred at 320); drawn once into
+  a copy of graphic 5. With item 3 (the glass) the lens (graphic 9,
+  mask 8, rim 7 at frames 0 .. 26) shows that copy shrunk by 95 / 75
+  around the pointer; flag 481. The palette flickers to graphic 6
+  seven times in 10.
+- Puzzle 10 (Puzzle_11_*, 0x42B530 .. 0x42C470) is a cut furnace:
+  script 60 (area 1259, "Furnace Controls") returns at line 18 before
+  its puzzle line 21, and scene 11's graphics 11 .. 18 are all
+  0x800B011E (a palette, no frame) and 54 .. 57 the one-frame button
+  0x800B0141. Listed in docs/discarded.txt. Puzzle_hitTest2 (0x42E490)
+  stays for the fisherman, which calls it too.
+- The morgue door (puzzle 11, scripts 13:14, 97): hot rectangles and
+  draw points from 0x42C610 / 0x42D1E0, graphics 19 .. 33, sounds 0 ..
+  8. The valve winds the right gear (a frame in 3 of its 16, to 14);
+  the lever beside it (frame 4 at rest) sends it to the upper (up, to
+  0) or lower gear (down, to 7), a step of 0 .. 3; a bolt lever stands
+  at 5 times its step. The small levers let a gear run back (only the
+  upper one sets its gear's frame to 10 first). The wheel turned left
+  draws every bolt at step 3 (frame 15 .. 25) in the same turn; both
+  out: flags 608, 384, 391, a 2 s wait (a busy loop there), out.
+  Puzzle_Morgue_reset sets the lever to 4 and both steps to 0.
+- The time machine (puzzle 13, scripts 62:14, 98; area 1781 "Aztec
+  Calender"): button rectangles at 0x45A1A0 (edges in), carriage stops
+  at 0x45AA60, pressed state bytes at 0x45AA58 (the export's state[8 *
+  i] there is stops[i - 1]), turns at 0x45AA90. A press sends the
+  carriage (5 frames a stop, sound 17 on arrival) and turns the dial a
+  notch of 4 frames, one each 6 frames. Dial frames start 0, 4, 20, 16,
+  20 (counts 32, 32, 64, 96, 96); 28, 0, 0, 0, 0 sets flag 925 (sound
+  18 the first time) and leaves 31 frames later.
+- Tested with the pad, from the line before each puzzle, the scene's
+  start script done (the cursor shows at 12.7 s): the morgue door in 6
+  winds (3 valve turns, lever down x 3, up x 3) and one wheel turn; script
+  13 goes on (area 2632, script 111). The time machine in 16 presses
+  (dial 0 back 1, 1 back 1, 2 back 5, 3 back 4, 4 back 5); script 62
+  goes on to scene 12. The writings with and without the glass, left
+  from 69:25 (the script goes on to flag 1021 and the ring). A scan of
+  SCN.011's 115 scripts (queued at 14 s) found nothing not written.
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28
