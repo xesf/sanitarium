@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "puzzle.h"
+#include "chapter2.h"
 #include "cursor.h"
 #include "game.h"
 #include "graphic.h"
@@ -524,8 +525,11 @@ void puzzle_input(int pointer_x, int pointer_y)
     }
 }
 
+/* sntrm.exe 0x4158F0 Game_reset: every puzzle's reset, from the table at
+ * 0x4463EC (chapter 2's state among them). */
 void puzzle_reset(void)
 {
+    chapter2_reset();
     memset(&s_vcr, 0, sizeof(s_vcr));
     s_current = -1;
 }

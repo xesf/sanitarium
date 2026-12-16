@@ -21,4 +21,7 @@ void chapter_actor(int index);
  * id) or an actor, quieter and panned with distance. */
 void chapter_play_sound(resource_id id, int attenuation, int who, int is_actor);
 
+/* sntrm.exe 0x414E30 Utils_getRandomBool: 30 in 10000. */
+int rarely(void);
+
 #endif /* SAN_CHAPTER_H */

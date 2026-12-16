@@ -33,7 +33,8 @@ void puzzle_draw(void);
  * actions. */
 void puzzle_input(int pointer_x, int pointer_y);
 
-/* A new game: every puzzle back to its first state. */
+/* A new game (Game_reset): every puzzle back to its first state, and
+ * the chapters' state kept with them. */
 void puzzle_reset(void);
 
 #endif /* SAN_PUZZLE_H */

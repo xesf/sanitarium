@@ -440,6 +440,7 @@ int viewer_run(const struct viewer_options *opt)
 
     /* Heard only in the window; a --shot keeps the sounds' timing. */
     sound_init(opt->shot == NULL && !opt->mute);
+    puzzle_reset();     /* Game_reset's table: a new game */
     if (!viewer_load(opt->scene)) {
         return 1;
     }

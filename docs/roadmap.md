@@ -105,12 +105,11 @@ See `controls.md`.
 - [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
 - [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
       VCR done).
-- [ ] Chapter 2 (SCN.006): Spec_chapter2 (0x4216F0) and
-      Spec_playSoundChapter2, Actor_enableActorsChapter2, the creatures'
-      statuses 12 .. 18 (Actor_updateStatus*_Chapter2 and helpers),
-      Reaction_chapter2, Scene_hitActorChapter2 / hitAreaChapter2, the
-      chapter 2 walking rule, the "can't get there" line, and puzzles 2
-      (tic tac toe, script 24) and 3 (the lock, script 148).
+- [x] Chapter 2's code (src/chapter2.c): the villagers' sounds, the
+      creatures' fight (statuses 12 .. 18), the big one, hit tests,
+      reactions, Scene_changePlayer 666 .. 668.
+- [ ] Chapter 2's puzzles 2 (tic tac toe, script 24) and 3 (the lock,
+      script 148).
 - [ ] `Menu_`, `Savegame_`, `Config_`, loading original saves.
 - [ ] Play through every chapter, and compare with the original.
 

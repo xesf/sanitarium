@@ -75,6 +75,10 @@ void actor_set_position(int index, int x, int y, int direction, int frame);
 /* sntrm.exe 0x405830 Actor_getDistanceForFrame: pixels per step. */
 int actor_step(int index, int direction, int frame);
 
+/* sntrm.exe 0x405670 Actor_getDistance as Actor_update uses it: this
+ * frame's step. */
+int actor_frame_step(int index);
+
 /* sntrm.exe 0x408B20 Actor_canMove */
 int actor_can_move(int index, int x, int y, int direction, int count, int from_here);
 

@@ -8,6 +8,7 @@
 
 #include "actor.h"
 #include "chapter.h"
+#include "chapter2.h"
 #include "cursor.h"
 #include "encounter.h"
 #include "puzzle.h"
@@ -887,12 +888,73 @@ void world_object_disable(int id)
     wr_u32(o + OBJ_FLAGS, rd_u32(o + OBJ_FLAGS) & ~1u);
 }
 
-/* sntrm.exe 0x405140 Scene_changePlayer. Only the plain change is
- * written; 666 .. 668 and chapter 9's player switch are logged. */
+/* sntrm.exe 0x405140 Scene_changePlayer: 666 puts in chapter 2's other
+ * cursors, fonts and shade tables, 667 brings the scene's back, 668
+ * starts chapter 2's fight. Chapter 9's player switch is not written. */
 void world_change_player(int index)
 {
-    if (index >= 666 || rd_u32(g_world.file.world + WS_CHAPTER) == 9) {
-        san_log("Scene_changePlayer(%d): not written yet\n", index);
+    /* g_cursorResources and the g_scene_font* globals: the scene's own
+     * set, kept while 666 puts in another (chapter 2's creature). */
+    static u32 saved[11 + 6];
+    static const u32 fields[6] = { WS_FONT1, WS_FONT2, WS_FONT3, WS_ENCOUNTER_ARROWS,
+                                   WS_ENCOUNTER_ARROWS + 4, WS_ENCOUNTER_FRAME };
+    u8 *ws = g_world.file.world;
+    int k;
+
+    if (index == 666) {
+        resource_id tables[3];
+
+        for (k = 0; k < 11; k++) {
+            saved[k] = rd_u32(ws + WS_CURSORS + 4 * (u32)k);
+        }
+        for (k = 0; k < 6; k++) {
+            saved[11 + k] = rd_u32(ws + fields[k]);
+        }
+        for (k = 0; k < 3; k++) {
+            tables[k] = rd_u32(ws + WS_RESOURCES + 4 * (u32)(50 - k));
+        }
+        screen_setup_trans_tables(3, tables);
+        /* Cursors from the scene's graphics 20 .. 30. */
+        for (k = 0; k < 11; k++) {
+            wr_u32(ws + WS_CURSORS + 4 * (u32)k, rd_u32(ws + WS_RESOURCES + 4 * (u32)(20 + k)));
+        }
+        wr_u32(ws + WS_FONT2, rd_u32(ws + WS_RESOURCES + 4 * 37));
+        wr_u32(ws + WS_FONT1, rd_u32(ws + WS_RESOURCES + 4 * 35));
+        wr_u32(ws + WS_FONT3, rd_u32(ws + WS_RESOURCES + 4 * 36));
+        wr_u32(ws + WS_ENCOUNTER_ARROWS + 4, rd_u32(ws + WS_RESOURCES + 4 * 34));
+        wr_u32(ws + WS_ENCOUNTER_ARROWS, rd_u32(ws + WS_RESOURCES + 4 * 33));
+        wr_u32(ws + WS_ENCOUNTER_FRAME, rd_u32(ws + WS_RESOURCES + 4 * 32));
+        return;
+    }
+    if (index == 667) {
+        resource_id tables[3];
+
+        for (k = 0; k < 3; k++) {
+            tables[k] = rd_u32(ws + WS_SHADE_TABLES + 4 * (u32)k);
+        }
+        screen_setup_trans_tables(3, tables);
+        for (k = 0; k < 11; k++) {
+            wr_u32(ws + WS_CURSORS + 4 * (u32)k, saved[k]);
+        }
+        for (k = 0; k < 6; k++) {
+            wr_u32(ws + fields[k], saved[11 + k]);
+        }
+        {
+            resource_id c = rd_u32(ws + WS_CURSORS + 4 * 9);
+
+            cursor_set(c, 0, graphic_frame_count(rd_u32(ws + WS_ENCOUNTER_FRAME)), 0, CURSOR_ANIM_NONE);
+        }
+        return;
+    }
+    if (index == 668) {
+        /* Chapter 2's fight starts: the big one at its place, no blows. */
+        actor_set_position(11, 2300, 100, 0, 0);
+        chapter2_fight_start();
+        cursor_show();
+        return;
+    }
+    if (rd_u32(ws + WS_CHAPTER) == 9) {
+        san_log("Scene_changePlayer(%d) in chapter 9: not written yet\n", index);
         return;
     }
     g_world.player = index;
@@ -1243,7 +1305,7 @@ static int compare_feet(int a, int b)
 }
 
 /* sntrm.exe 0x406970 Scene_rectIntersect */
-static int rects_meet(int x, int y, int x1, int y1, int x2, int y2, int x3, int y3)
+int world_rects_meet(int x, int y, int x1, int y1, int x2, int y2, int x3, int y3)
 {
     return y1 >= y2 && y <= y3 && x <= x3 && x1 >= x2;
 }
@@ -1325,7 +1387,7 @@ static void process_update_list(int count)
                 continue;
             }
             f = rd_u32(o + OBJ_FLAGS);
-            if (!rects_meet(ox, oy, ox + rd_s32(o + OBJ_RECT + 8), oy + rd_s32(o + OBJ_RECT + 12), x1, y1,
+            if (!world_rects_meet(ox, oy, ox + rd_s32(o + OBJ_RECT + 8), oy + rd_s32(o + OBJ_RECT + 12), x1, y1,
                             right, bottom)) {
                 if ((f & OBJECT_ONLY_IN_FRONT) && !(f & OBJECT_IN_FRONT)) {
                     wr_u32(o + OBJ_FLAGS, f | OBJECT_HIDDEN);
@@ -1382,7 +1444,7 @@ static void process_update_list(int count)
                     int rx = act(j, ACTOR_X1), ry = act(j, ACTOR_Y1);
 
                     if (bk != 1 && bk != 4
-                        && rects_meet(rx, ry, rx + act(j, ACTOR_RECT + 8), ry + act(j, ACTOR_RECT + 12), x1,
+                        && world_rects_meet(rx, ry, rx + act(j, ACTOR_RECT + 8), ry + act(j, ACTOR_RECT + 12), x1,
                                       y1, right, bottom)
                         && act(b, ACTOR_PRIORITY) == act(a, ACTOR_PRIORITY)) {
                         act_set(a, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) - 1);
@@ -1400,7 +1462,7 @@ static void process_update_list(int count)
             }
             bx = act(j, ACTOR_X1);
             by = act(j, ACTOR_Y1);
-            if (!rects_meet(bx, by, bx + act(j, ACTOR_RECT + 8), by + act(j, ACTOR_RECT + 12), x1, y1, right,
+            if (!world_rects_meet(bx, by, bx + act(j, ACTOR_RECT + 8), by + act(j, ACTOR_RECT + 12), x1, y1, right,
                             bottom)) {
                 continue;
             }
@@ -1446,7 +1508,7 @@ static void process_update_list(int count)
             if (bk == 1 || bk == 4 || act(b, ACTOR_PRIORITY) > act(a, ACTOR_PRIORITY)) {
                 continue;
             }
-            if (rects_meet(x1, y1, x1 + act(a, ACTOR_RECT + 8), y1 + act(a, ACTOR_RECT + 12),
+            if (world_rects_meet(x1, y1, x1 + act(a, ACTOR_RECT + 8), y1 + act(a, ACTOR_RECT + 12),
                            act(b, ACTOR_X1), act(b, ACTOR_Y1), act(b, ACTOR_X1) + act(b, ACTOR_RECT + 8),
                            act(b, ACTOR_Y1) + act(b, ACTOR_RECT + 12))) {
                 act_set(b, ACTOR_PRIORITY, act(a, ACTOR_PRIORITY) + 1);
@@ -1875,6 +1937,9 @@ static void item_reaction(int item)
     case 1:
         speech_reaction(item == 0 ? 61 : item == 1 ? 69 : 0);
         break;
+    case 2:
+        chapter2_reaction(item);
+        break;
     default:
         san_log("item %d: the chapter's Reaction_ not written yet\n", item + 1);
         break;
@@ -2073,19 +2138,18 @@ static int hit_actor_box(const u8 *a, resource_id id, int x, int y, int margin)
 
 /* sntrm.exe 0x40EB40 Scene_hitTestActor. Chapter 11 tries actor 1 and
  * actors 10 .. 14 by a box around their first frame, chapter 8 actors
- * 1 .. 6 by a fixed box, then every actor by its pixels, last first.
- * Not yet: chapter 2's actors 13 .. 20 and 11. */
+ * 1 .. 6 by a fixed box, chapter 2 the creatures and the big one (see
+ * chapter2_hit_actor), then every actor by its pixels, last first. */
 static int hit_actor(int x, int y)
 {
     int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
     int n = scene_actor_count(&g_world.file), i;
 
     if (chapter == 2) {
-        static int said;
+        int i2 = chapter2_hit_actor(x, y);
 
-        if (!said) {
-            said = 1;
-            san_log("chapter 2's actor hit tests not written yet\n");
+        if (i2 >= 0) {
+            return i2;
         }
     }
     if (chapter == 11 && n > 14) {
@@ -2212,30 +2276,45 @@ void world_handle_hit(int index, int type)
         if (!script_in_queue(script)) {
             script_queue(script, g_world.player);
         }
-        if (chapter == 2 || chapter == 7 || chapter == 11) {
+        if (chapter == 2) {
+            chapter2_hit_area(rd_s32(scene_action(&g_world.file, index) + ACTION_ID));
+        } else if (chapter == 7 || chapter == 11) {
             chapter_hook("area");
         }
     } else if (type == WORLD_HIT_OBJECT) {
-        const u8 *o = scene_object(&g_world.file, index);
+        u8 *o = scene_object(&g_world.file, index);
 
+        if (rd_u32(o + OBJ_SOUND) != 0 && sound_is_playing(rd_u32(o + OBJ_SOUND))) {
+            sound_stop(rd_u32(o + OBJ_SOUND));
+            wr_u32(o + OBJ_SOUND, 0);
+        }
         script = rd_s32(o + OBJ_SCRIPT);
         if (!script_in_queue(script)) {
             script_queue(script, g_world.player);
         }
         /* sceneHitObjectFuncs (0x445098) holds only empty functions. */
     } else if (type == WORLD_HIT_ACTOR) {
-        const u8 *a = scene_actor(&g_world.file, index);
+        u8 *a = scene_actor(&g_world.file, index);
         u32 flags = rd_u32(a + ACTOR_ACTION_FLAGS);
 
-        /* With flag 2 alone the actor's speech also stops (none plays
-         * yet). */
+        /* With flag 2 alone the actor's speech also stops. */
+        if (!(flags & 0x11) && (flags & 2) && rd_u32(a + ACTOR_SOUND) != 0
+            && sound_is_playing(rd_u32(a + ACTOR_SOUND))) {
+            if (rd_s32(a + ACTOR_STATUS) != ACTOR_STATUS_ENABLED) {
+                actor_update_status(index, ACTOR_STATUS_ENABLED);
+            }
+            sound_stop(rd_u32(a + ACTOR_SOUND));
+            wr_u32(a + ACTOR_SOUND, 0);
+        }
         if (flags & 0x11 || flags & 2) {
             script = rd_s32(a + ACTOR_SCRIPT);
             if (!script_in_queue(script)) {
                 script_queue(script, g_world.player);
             }
         }
-        if (chapter == 2 || chapter == 11) {
+        if (chapter == 2) {
+            chapter2_hit_actor_script(index);
+        } else if (chapter == 11) {
             chapter_hook("actor");
         }
     }

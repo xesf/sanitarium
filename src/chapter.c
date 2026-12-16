@@ -3,6 +3,7 @@
  */
 
 #include "chapter.h"
+#include "chapter2.h"
 #include "actor.h"
 #include "game.h"
 #include "graphic.h"
@@ -14,8 +15,8 @@
 /* Utils_getRandomBool's chance, and the "Performance" setting (4). */
 #define PERFORMANCE 4
 
-/* sntrm.exe 0x414E30 Utils_getRandomBool: 30 in 10000. */
-static int rarely(void)
+/* sntrm.exe 0x414E30 Utils_getRandomBool */
+int rarely(void)
 {
     return game_rand() % 10000 < 30;
 }
@@ -134,6 +135,7 @@ void chapter_object(int index)
     switch (chapter) {
     case 0: break;
     case 1: object_chapter1(index); break;
+    case 2: chapter2_spec(scene_object(&g_world.file, index), -1); break;
     default: not_yet(chapter); break;
     }
 }
@@ -149,6 +151,9 @@ void chapter_actor(int index)
     case 0:
     case 1:
     case 9:     /* Actor_update skips chapter 9 */
+        break;
+    case 2:
+        chapter2_spec(NULL, index);
         break;
     default:
         not_yet(chapter);

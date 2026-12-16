@@ -407,6 +407,26 @@ placed by the machine code (queue at 0x543428):
 - Actor_isResourcePresent: in status 9, the animation is one of the
   actor's graphics 15 .. 19 (found among 10 .. 19); then Max (player
   type 0, not chapter 9) says line 13 at its first frame.
+- Chapter 2's state is one block read through four names:
+  dword_543540, g_data (0x543564), g_actorData (0x543598) and
+  g_actorData2 (0x543660); g_data[13..20] is g_actorData[0..7] (the
+  creatures' height above their shadows, 160 at rest), and
+  actorUpdateEnabledCounter (0x54368C, actor 8's round) is
+  g_actorData2[11]. Actors start at 0x50188C, 0x9A4 bytes each (from
+  the code's addresses; IDA's Actor_t agrees).
+- Kept from the original: status 14 and 15 reset dword_543540[actor]
+  (the wrong array: g_data[actor - 9]); the creatures are hit-tested
+  against actor 12's first frame; the shadows take their graphic from
+  actor 13's direction; object 1486 at frame 15 resets object 0's frame;
+  g_globalDirection (0x45599C) is never written, so the big one takes
+  its graphic 0 in status 18.
+- The scene's sound ids are at WS 0x2C4 (soundResourceIds; SCN.006
+  holds pack 6 resources there).
+- Game_reset (0x4158F0) calls the 14 entries at 0x4463EC; 0x4234C0
+  (named Puzzle_Lock_reset) sets up chapter 2's block.
+- Scene_changePlayer 666 / 667 swap 11 cursors, 3 fonts, the encounter
+  arrows and box (WS 0x74 up, 0x78 down, 0x7C) and the shade tables
+  for the scene's graphics 20 .. 37 and 48 .. 50, and back.
 - g_puzzle_eventHandlers at 0x445030: 17 entries, entry 4 empty, entry
   0 the VCR (0x41D250).
 - The VCR's state is 0x45A820 .. 0x45A84F: power, rewind, play, stop,

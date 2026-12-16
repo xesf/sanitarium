@@ -7,6 +7,7 @@
 
 #include "actor.h"
 #include "chapter.h"
+#include "chapter2.h"
 #include "game.h"
 #include "graphic.h"
 #include "polygon.h"
@@ -124,7 +125,7 @@ void actor_update_status(int index, enum actor_status status)
         break;
     case ACTOR_STATUS_18:
         if (chapter() == 2) {
-            not_written("status 18 in chapter 2", index);
+            chapter2_status18(index);
         }
         break;
     case ACTOR_STATUS_IDLE:
@@ -159,8 +160,8 @@ void actor_update_status(int index, enum actor_status status)
         break;
     case ACTOR_STATUS_WALKING_PATH:
     case ACTOR_STATUS_13:
-        if (index == g_world.player && chapter() == 2) {
-            not_written("chapter 2 walking rule", index);
+        if (chapter() == 2 && chapter2_no_walk(index)) {
+            return;
         }
         /* The frame count is the one of slot 0, whatever the direction
          * (0x407660). */
@@ -175,8 +176,8 @@ void actor_update_status(int index, enum actor_status status)
         }
         break;
     case ACTOR_STATUS_7:
-        if (chapter() == 2 && index == 10 && game_flag_get(279)) {
-            not_written("chapter 2 player change", index);
+        if (chapter() == 2) {
+            chapter2_status7(index);
         }
         break;
     case ACTOR_STATUS_8:
@@ -279,6 +280,11 @@ static int walk_frame(int index)
 static int frame_step(int index)
 {
     return abs(actor_step(index, get(index, ACTOR_DIRECTION), walk_frame(index)));
+}
+
+int actor_frame_step(int index)
+{
+    return frame_step(index);
 }
 
 /* sntrm.exe 0x40EF50 Actor_isOnScreen: the actor's rect meets the 640 x
@@ -471,7 +477,7 @@ int actor_walk_to(int index, int x, int y, int say_no)
         return 1;
     }
     if (say_no) {
-        not_written("\"can't get there\" speech", index);
+        speech_play_indexed(1);
     }
     return 0;
 }
@@ -534,7 +540,7 @@ static void update_enabled(int index)
         return;
     }
     if (chapter() == 2 && index == 8) {
-        not_written("chapter 2 actor 8 round", index);
+        chapter2_round();
         return;
     }
     if (get(index, ACTOR_KIND) == 4) {
@@ -620,7 +626,9 @@ static void update_once(int index)
     int frame = get(index, ACTOR_FRAME), status = get(index, ACTOR_STATUS);
 
     if (chapter() == 2 && frame == 6 && status > 11) {
-        not_written("chapter 2 status 19", index);
+        if (index == g_world.player) {
+            chapter2_status19_player();
+        }
         set(index, ACTOR_FRAME, frame + 1);
         return;
     }
@@ -754,11 +762,6 @@ void actor_update(int index)
     case 2:
     case 13:
         walk_path(index);
-        /* Actor_update calls the chapter's code for the others after a
-         * step on a path (before Actor_updateDirection). */
-        if (index != g_world.player) {
-            chapter_actor(index);
-        }
         break;
     case 3:
     case 19:
@@ -796,8 +799,7 @@ void actor_update(int index)
         update_idle(index);
         break;
     case 12:
-        if (chapter() == 2 && (index > 12 || index == 11)) {
-            not_written("chapter 2 status 12", index);
+        if (chapter() == 2 && chapter2_update(index)) {
             return;
         }
         if (chapter() == 11 && index >= 1 && index <= 15 && index != 9) {
@@ -809,16 +811,20 @@ void actor_update(int index)
     case 14:
         next_frame(index);
         set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);
-        if (chapter() == 2 || chapter() == 11) {
-            not_written("status 14 in chapters 2 and 11", index);
+        if (chapter() == 2) {
+            chapter2_update(index);
+        } else if (chapter() == 11) {
+            not_written("status 14 in chapter 11", index);
         }
         break;
     case 15:
     case 16:
     case 17:
     case 18:
-        if (chapter() == 2 || chapter() == 11) {
-            not_written("statuses 15 to 18 in chapters 2 and 11", index);
+        if (chapter() == 2) {
+            chapter2_update(index);
+        } else if (chapter() == 11) {
+            not_written("statuses 15 to 18 in chapter 11", index);
         }
         break;
     case 21:
@@ -827,8 +833,9 @@ void actor_update(int index)
     default:
         break;
     }
-    if (index != g_world.player && chapter() != 9 && chapter() >= 1 && chapter() <= 13) {
-        not_written("chapter hook", index);
+    /* g_specFunctions for the others (before Actor_updateDirection). */
+    if (index != g_world.player && chapter() != 9) {
+        chapter_actor(index);
     }
     if (get(index, ACTOR_REFLECTION)) {
         not_written("reflection", index);

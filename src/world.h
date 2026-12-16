@@ -114,6 +114,10 @@ int world_in_scene_rect(int x, int y);
  * areas. -1 if none. */
 int world_find_action_area(int type, int x, int y);
 
+/* sntrm.exe 0x406970 Scene_rectIntersect: (x, y)-(x1, y1) meets
+ * (x2, y2)-(x3, y3). */
+int world_rects_meet(int x, int y, int x1, int y1, int x2, int y2, int x3, int y3);
+
 /* sntrm.exe 0x4079A0 Scene_world_getRandomActionAreaIndexById: one of
  * the (at most 5 last) areas with that id, at random, or -1. */
 int world_random_action_by_id(int id);

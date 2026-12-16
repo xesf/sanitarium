@@ -60,6 +60,8 @@ enum {
                                  * fonts, the extra cursors ... */
     WS_PLAYER_TYPE = 0x2C0,     /* s32: whose voice the player has (0 Max,
                                  * 1 .. 3), set on entry per chapter */
+    WS_SOUNDS = 0x2C4,          /* soundResourceIds: the scene's own sounds
+                                 * (pack 6 for chapter 2) */
     WS_AMBIENT = 0x38C,         /* AMBIENT_RECORD_SIZE each, up to 15 */
     WS_AMBIENT_COUNT = 0x6D4,   /* s32 */
     WS_MUSIC_STATUS = 0x6D8,    /* u8: 1 playing, 2 4 8 the fade (world.c) */
