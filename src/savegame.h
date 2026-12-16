@@ -66,6 +66,10 @@ int savegame_remove(int slot);
 int savegame_quick_save(void);
 int savegame_quick_load(void);
 
+/* sntrm.exe 0x415830 Game_restart's resets, before the first scene of
+ * a new game is entered. */
+void savegame_new_game(void);
+
 /* A load asked for while a frame runs (the debug menu): done by the
  * viewer between frames. -1: none. */
 extern int g_savegame_load_request;

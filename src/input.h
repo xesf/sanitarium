@@ -44,6 +44,9 @@ enum input_action {
     INPUT_SHOW_HOTSPOTS,        /* held: mark every hotspot on screen */
     INPUT_SKIP,                 /* skip a line of speech or a movie */
     INPUT_RUN,                  /* held: the player walks twice as fast */
+    INPUT_ERASE,                /* the last letter of a save's name */
+    INPUT_QUICK_SAVE,
+    INPUT_QUICK_LOAD,
 
     /* Directions, for menus, dialogue and puzzles (also repeat when held). */
     INPUT_UP,
@@ -64,6 +67,8 @@ enum input_action {
 
     INPUT_ACTION_COUNT
 };
+
+SAN_STATIC_ASSERT(INPUT_ACTION_COUNT <= 32, input_actions_fit_a_mask);
 
 struct input_state {
     u32 down;       /* bit (1 << enum input_action): held now */

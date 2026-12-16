@@ -181,6 +181,19 @@ static void stats_load(const u8 *b)
     /* Scene_enterLoaded sets g_sceneFlag1: the fade in. */
 }
 
+/* sntrm.exe 0x415830 Game_restart and 0x4158F0 Game_reset: the Game
+ * Stats cleared, the puzzles reset and SNTRM.DAT's encounters loaded,
+ * for a new game. */
+void savegame_new_game(void)
+{
+    static const u8 zero[SAVEGAME_STATS_SIZE];
+
+    stats_load(zero);
+    script_reset();
+    puzzle_reset();
+    encounter_load();
+}
+
 /* sntrm.exe 0x440000 Savegame_createDirectory, and 0x414FE0
  * Savegame_getFilename */
 void savegame_filename(int slot, char *out, size_t size)

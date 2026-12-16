@@ -40,6 +40,10 @@ void speech_play_proxy(int n);
 /* The sound of the line under way (g_speech_soundResourceId), or 0. */
 resource_id speech_sound(void);
 
+/* sntrm.exe 0x414470 Scene_stopSpeech. Returns 1 when a line was
+ * playing (Escape then does nothing else). */
+int speech_stop(void);
+
 /* Forgets the line, as Script_process 0x46 does. */
 void speech_reset(void);
 

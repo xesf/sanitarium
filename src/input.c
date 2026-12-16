@@ -43,7 +43,7 @@ static const struct {
     { KEY_SPACE, BIT(INPUT_CONFIRM) | BIT(INPUT_SKIP) },
     { 'e', BIT(INPUT_CONFIRM) },
     { KEY_ESCAPE, BIT(INPUT_CANCEL) | BIT(INPUT_MENU) | BIT(INPUT_SKIP) },
-    { KEY_BACKSPACE, BIT(INPUT_CANCEL) },
+    { KEY_BACKSPACE, BIT(INPUT_CANCEL) | BIT(INPUT_ERASE) },
     { 'i', BIT(INPUT_INVENTORY) },
     { 'h', BIT(INPUT_SHOW_HOTSPOTS) },
     { 'q', BIT(INPUT_PREV_TARGET) },
@@ -54,6 +54,8 @@ static const struct {
     { KEY_RIGHT, BIT(INPUT_RIGHT) },
     { KEY_F1, BIT(INPUT_DEBUG) },
     { KEY_F1 + 1, BIT(INPUT_TOGGLE_ASPECT) },      /* F2 */
+    { KEY_F1 + 4, BIT(INPUT_QUICK_SAVE) },         /* F5 */
+    { KEY_F1 + 8, BIT(INPUT_QUICK_LOAD) },         /* F9 */
     { KEY_F1 + 10, BIT(INPUT_TOGGLE_FULLSCREEN) }, /* F11 */
     { KEY_F1 + 11, BIT(INPUT_SCREENSHOT) },        /* F12 */
     { KEY_PAGE_DOWN, BIT(INPUT_PAGE_NEXT) },
@@ -63,7 +65,7 @@ static const struct {
 static const u32 s_pad_bindings[PAD_BUTTON_COUNT] = {
     [PAD_A] = BIT(INPUT_CONFIRM) | BIT(INPUT_SKIP),
     [PAD_B] = BIT(INPUT_CANCEL) | BIT(INPUT_SKIP),
-    [PAD_X] = BIT(INPUT_SHOW_HOTSPOTS),
+    [PAD_X] = BIT(INPUT_SHOW_HOTSPOTS) | BIT(INPUT_ERASE),
     [PAD_Y] = BIT(INPUT_INVENTORY),
     [PAD_L1] = BIT(INPUT_PREV_TARGET),
     [PAD_R1] = BIT(INPUT_NEXT_TARGET),

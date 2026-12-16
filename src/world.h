@@ -68,6 +68,10 @@ void world_leave(void);
 int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_count);
 void world_saved_player(void);
 
+/* The scene's music, as Game_playIntro (0x41B630) starts it after the
+ * opening movie; none when the scene has none. */
+void world_play_music(void);
+
 /* The game clock (Game_getTick) goes on from `tick` at the next
  * world_update (Sound_resetSoundTimerThread), the next scene frame due
  * at `next_frame` (g_nextScreenUpdate). */

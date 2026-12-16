@@ -245,6 +245,15 @@ int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_
     return 1;
 }
 
+void world_play_music(void)
+{
+    int music = rd_s32(g_world.file.world + WS_MUSIC_CURRENT);
+
+    if (music != MUSIC_NONE && resource_pack_exists(2)) {
+        sound_play_music(music_id(music), g_sound_music_volume);
+    }
+}
+
 /* The rest of Scene_enterLoaded, once the Game Stats have set
  * g_playerIndex and g_screenUpdateCount: the scroll rect from the
  * player's rect, and the player's last update. */
