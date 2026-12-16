@@ -63,7 +63,7 @@ struct arrow {
 };
 
 /* What a frame draws. */
-enum op_kind { OP_DRAW, OP_TRANS, OP_CROSSFADE, OP_FILL, OP_KEYWORD, OP_LINE };
+enum op_kind { OP_DRAW, OP_TRANS, OP_CROSSFADE, OP_FILL, OP_KEYWORD, OP_LINE, OP_PORTRAIT };
 
 struct op {
     enum op_kind kind;
@@ -1132,6 +1132,79 @@ static int arrow_at(void)
 /* ------------------------------------------------------------------ */
 /* The box and the portraits                                           */
 
+/* Not in the original: the portraits stand on black, which the box,
+ * see through over the scene, shows as a black rectangle. The black
+ * that reaches a frame's edge (colours of r + g + b below
+ * PORTRAIT_BLACK) is left out; black inside the face stays. Frames are
+ * kept once made, a few at a time. */
+#define PORTRAIT_BLACK 28
+#define PORTRAIT_CACHE 16
+
+static const u8 *portrait_pixels(resource_id id, int frame, struct graphic_frame *f)
+{
+    static struct {
+        resource_id id;
+        int frame;
+        u8 *pixels;
+    } cache[PORTRAIT_CACHE];
+    static int next;
+    int i, n, w, h, top = 0;
+    int *stack;
+    u8 *out;
+
+    if (!graphic_frame(id, frame, f)) {
+        return NULL;
+    }
+    for (i = 0; i < PORTRAIT_CACHE; i++) {
+        if (cache[i].pixels != NULL && cache[i].id == id && cache[i].frame == frame) {
+            return cache[i].pixels;
+        }
+    }
+    w = f->width;
+    h = f->height;
+    n = w * h;
+    out = (u8 *)malloc((size_t)n);
+    stack = (int *)malloc(sizeof(int) * (size_t)n);
+    if (out == NULL || stack == NULL) {
+        free(out);
+        free(stack);
+        return f->pixels;
+    }
+    memcpy(out, f->pixels, (size_t)n);
+#define DARK(k) (out[k] == 0 || g_screen.palette[3 * out[k]] + g_screen.palette[3 * out[k] + 1] \
+                                      + g_screen.palette[3 * out[k] + 2] < PORTRAIT_BLACK)
+    /* From every edge pixel, over the dark ones (4-connected). */
+    for (i = 0; i < n; i++) {
+        int x = i % w, y = i / w;
+
+        if ((x == 0 || y == 0 || x == w - 1 || y == h - 1) && DARK(i)) {
+            out[i] = 0;
+            stack[top++] = i;
+        }
+    }
+    while (top > 0) {
+        int k = stack[--top], x = k % w, y = k / w, d;
+        static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+
+        for (d = 0; d < 4; d++) {
+            int nx = x + dx[d], ny = y + dy[d], m = ny * w + nx;
+
+            if (nx >= 0 && ny >= 0 && nx < w && ny < h && out[m] != 0 && DARK(m)) {
+                out[m] = 0;
+                stack[top++] = m;
+            }
+        }
+    }
+#undef DARK
+    free(stack);
+    free(cache[next].pixels);
+    cache[next].id = id;
+    cache[next].frame = frame;
+    cache[next].pixels = out;
+    next = (next + 1) % PORTRAIT_CACHE;
+    return out;
+}
+
 /* sntrm.exe 0x412830 Encounter_drawBackground: the box opens frame by
  * frame, see through over the scene's background, and closes the same
  * way at the end. Returns 1 once it is open. */
@@ -1171,8 +1244,13 @@ static int draw_background(void)
 static int step_portrait(struct portrait *p, int x, int y)
 {
     int busy = 0;
+    struct op *o = op_add(OP_PORTRAIT);
 
-    op_draw(p->id, p->frame, x, y, p->table == 3 ? -1 : p->table);
+    o->id = p->id;
+    o->frame = p->frame;
+    o->x = x;
+    o->y = y;
+    o->table = p->table == 3 ? -1 : p->table;
     if (p->table != p->table_max) {
         p->table += p->table <= p->table_max ? 1 : -1;
         busy = 1;
@@ -1512,6 +1590,15 @@ void encounter_draw(void)
         case OP_TRANS:
             screen_draw_trans(o->id, o->frame, ox + o->x, o->y, 0, o->table);
             break;
+        case OP_PORTRAIT: {
+            struct graphic_frame f;
+            const u8 *px = portrait_pixels(o->id, o->frame, &f);
+
+            if (px != NULL) {
+                screen_draw_pixels(&f, px, ox + o->x, o->y, o->table);
+            }
+            break;
+        }
         case OP_CROSSFADE:
             /* The scene's background under the box: the camera's pixel
              * at the view's top left, less the view's own offset. */

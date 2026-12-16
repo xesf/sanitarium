@@ -104,6 +104,11 @@ int screen_draw_opaque(resource_id id, int index, int x, int y, u32 flags);
  * `table` (see screen_setup_trans_tables). */
 int screen_draw_trans(resource_id id, int index, int x, int y, u32 flags, int table);
 
+/* Not in the original: frame `f` placed as screen_draw places it, drawn
+ * from `pixels` (f->width * f->height, colour 0 left out), through
+ * table `table` unless it is -1. */
+int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, int y, int table);
+
 /* sntrm.exe 0x435010 Screen_drawDest: behind the 1 bit mask `mask` drawn
  * at (mask_x, mask_y). A set bit hides the frame. */
 int screen_draw_masked(resource_id id, int index, int x, int y,

@@ -340,6 +340,38 @@ static int draw_core(resource_id id, int index, int x, int y, u32 flags,
     return 1;
 }
 
+/* Not in the original: frame `f` drawn from other pixels of its size
+ * (colour 0 left out), through translucency table `table` if it is not
+ * -1. */
+int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, int y, int table)
+{
+    const u8 *saved = s_trans_table;
+    struct rect src, dst;
+    u32 flags = 0;
+
+    dst.left = x + f->x;
+    dst.top = y + f->y;
+    dst.right = dst.left + f->width;
+    dst.bottom = dst.top + f->height;
+    src.left = 0;
+    src.top = 0;
+    src.right = f->width;
+    src.bottom = f->height;
+    screen_clip(&src, &dst, 0, &g_screen.clip);
+    if (src.bottom <= src.top || src.right <= src.left) {
+        return 0;
+    }
+    if (table >= 0) {
+        screen_select_trans_table(table);
+        if (s_trans_table != NULL) {
+            flags = SCREEN_FLAG_TRANS;
+        }
+    }
+    blit(pixels, f->width, src, dst, flags, 1);
+    s_trans_table = saved;
+    return 1;
+}
+
 /* sntrm.exe 0x434F40 Screen_draw */
 int screen_draw(resource_id id, int index, int x, int y, u32 flags)
 {

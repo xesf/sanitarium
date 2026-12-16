@@ -118,6 +118,8 @@ See `controls.md`.
 - [x] Chapter 5: the lightning, the objects' chain, the rain, and its
       puzzles 5 (the wheel, script 45) and 6 to 8 (the boards, scripts
       22 to 24).
+- [x] Encounter portraits without their black (new): the black that
+      reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk
       twice as fast (a second walk step each frame).
 - [ ] The cursor's gate on the scene's clicks (no clicks while it is
