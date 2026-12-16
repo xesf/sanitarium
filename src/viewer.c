@@ -178,6 +178,51 @@ static void viewer_outline(const struct viewer *v, int action, int ox, int oy)
     }
 }
 
+/* sntrm.exe 0x40A140 Actor_getGraphicsFlags. The original never mirrors
+ * one actor of the last chapter, matched by name; that waits for the
+ * chapter code. */
+static u32 actor_graphic_flags(const u8 *a)
+{
+    return rd_s32(a + ACTOR_DIRECTION) < 5 ? 0 : SCREEN_FLAG_MIRROR;
+}
+
+/* sntrm.exe 0x40E050 Actor_draw, with the actors in their initial state.
+ * The masked path clears the masked flag after drawing in the original;
+ * the scene update sets it again each frame. */
+static void viewer_draw_actors(const struct viewer *v, int ox, int oy)
+{
+    int i, n = scene_actor_count(&v->file);
+
+    for (i = 0; i < n; i++) {
+        const u8 *a = scene_actor(&v->file, i);
+        u32 flags = rd_u32(a + ACTOR_FLAGS);
+        int frame = rd_s32(a + ACTOR_FRAME), count = rd_s32(a + ACTOR_FRAME_COUNT);
+        int x, y;
+
+        if (!(flags & ACTOR_VISIBLE)) {
+            continue;
+        }
+        /* Actor_adjustCoordinates (0x40A1B0) plus the drawing offset */
+        x = rd_s32(a + ACTOR_X1) - (int)v->camera_x + ox + rd_s32(a + ACTOR_X);
+        y = rd_s32(a + ACTOR_Y1) - (int)v->camera_y + oy + rd_s32(a + ACTOR_Y);
+        if (frame >= count) {
+            frame = 2 * count - frame - 1;
+        }
+        if (flags & ACTOR_MASKED) {
+            const u8 *o = scene_object(&v->file, rd_s32(a + ACTOR_MASK_OBJECT));
+
+            screen_queue_add_masked(rd_u32(a + ACTOR_RESOURCE), frame, x, y,
+                                    rd_u32(o + OBJ_RESOURCE),
+                                    rd_s32(o + OBJ_X) - (int)v->camera_x + ox,
+                                    rd_s32(o + OBJ_Y) - (int)v->camera_y + oy,
+                                    actor_graphic_flags(a), rd_s32(a + ACTOR_PRIORITY));
+        } else {
+            screen_queue_add(rd_u32(a + ACTOR_RESOURCE), frame, x, y, actor_graphic_flags(a),
+                             rd_s32(a + ACTOR_TRANSPARENCY), rd_s32(a + ACTOR_PRIORITY));
+        }
+    }
+}
+
 static void viewer_draw(const struct viewer *v)
 {
     /* A background smaller than the frame (the last chapter is exactly
@@ -192,6 +237,7 @@ static void viewer_draw(const struct viewer *v)
     if (v->objects) {
         screen_queue_clear();
         viewer_draw_objects(v, x, y);
+        viewer_draw_actors(v, x, y);
         screen_queue_draw();
     }
     if (v->hover >= 0) {

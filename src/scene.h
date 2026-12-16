@@ -51,10 +51,27 @@ enum {
  * 0x9A0 and drifted. With 0x9A4, every actor's resource id at +0x08 lies in
  * the scene's pack or a shared one, in all 13 files. */
 #define ACTOR_RECORD_SIZE 0x9A4
+/* Offsets from Actor_draw (0x40E050), which walks a pointer to the flags
+ * and reads the other fields relative to it. */
 enum {
-    ACTOR_X = 0x00,
+    ACTOR_X = 0x00,             /* drawing offset from the position */
     ACTOR_Y = 0x04,
-    ACTOR_RESOURCE = 0x08
+    ACTOR_RESOURCE = 0x08,
+    ACTOR_MASK_OBJECT = 0x0C,   /* object whose mask hides the actor */
+    ACTOR_FRAME = 0x10,
+    ACTOR_FRAME_COUNT = 0x14,   /* frames >= count play backwards */
+    ACTOR_X1 = 0x18,            /* position in the background */
+    ACTOR_Y1 = 0x1C,
+    ACTOR_RECT = 0x28,          /* 4 x s32, relative to x1, y1 */
+    ACTOR_DIRECTION = 0x38,     /* 0..7; 5 and up are drawn mirrored */
+    ACTOR_PRIORITY = 0x48,
+    ACTOR_FLAGS = 0x4C,
+    ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
+};
+
+enum {
+    ACTOR_VISIBLE = 0x1,
+    ACTOR_MASKED = 0x2          /* kActorFlagMasked */
 };
 
 /* An action area record, from WS_ACTIONS. 180 bytes: the stride of
@@ -142,6 +159,11 @@ static inline const u8 *scene_polygon(const struct scene_file *scene, int index)
         return NULL;
     }
     return scene->polygons + (u32)index * POLYGON_RECORD_SIZE;
+}
+
+static inline int scene_actor_count(const struct scene_file *scene)
+{
+    return (int)scene_world_u32(scene, WS_ACTOR_COUNT);
 }
 
 static inline int scene_action_count(const struct scene_file *scene)

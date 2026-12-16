@@ -125,6 +125,12 @@ Action areas: type at +0x54, ten condition flags at +0x58, polygon index at
 Polygons ("Game Polies"): 1620 byte records, a u32 count, 200 s32 x,y
 points, and the bounding rect at +0x644; in all 1756 polygons the rect is
 the points' bounding box (0 for the 13 empty ones), at most 108 points.
+Actor fields from Actor_draw (0x40E050), which reads them relative to the
+flags at +0x4C: drawing offset +0x00/+0x04, resource +0x08, mask object
++0x0C, frame +0x10, frame count +0x14, position +0x18/+0x1C, rect +0x28,
+direction +0x38, priority +0x48, translucency +0x96C. In all 13 files every
+actor's flags are 0: actors become visible only when Scene_enter and the
+scripts set them up.
 Condition flag numbers go up to 9999; the flags live in the 1512 byte
 "Game Stats" block that the saves write.
 
