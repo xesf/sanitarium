@@ -97,6 +97,13 @@ void scene_file_free(struct scene_file *scene)
  * WorldStats do not overlap (offsets checked against the data in
  * NOTES.md). */
 SAN_STATIC_ASSERT(WS_ACTIONS + 4 <= WORLD_STATS_SIZE, ws_actions_in_record);
+SAN_STATIC_ASSERT(WS_AMBIENT + AMBIENT_MAX * AMBIENT_RECORD_SIZE == WS_AMBIENT_COUNT,
+                  ambient_before_count);
+SAN_STATIC_ASSERT(AMBIENT_Y + 4 == AMBIENT_RECORD_SIZE, ambient_record_size);
+SAN_STATIC_ASSERT(WS_MUSIC_NEXT_STATUS + 4 == WS_OBJECTS, music_before_objects);
+SAN_STATIC_ASSERT(OBJ_SOUND_SLOTS + OBJ_SLOTS * OBJ_SLOT_SIZE == OBJ_FRAME_SOUNDS, slots_before_frames);
+SAN_STATIC_ASSERT(OBJ_FRAME_SOUNDS + OBJ_FRAME_SOUNDS_MAX * OBJ_FRAME_SOUND_SIZE == OBJ_TRANSPARENCY,
+                  frame_sounds_before_transparency);
 SAN_STATIC_ASSERT(WS_ACTION_COUNT + 4 <= WORLD_STATS_SIZE, ws_action_count_in_record);
 SAN_STATIC_ASSERT(WS_ACTORS + 4 <= WORLD_STATS_SIZE, ws_actors_in_record);
 SAN_STATIC_ASSERT(WS_ACTOR_COUNT + 4 <= WORLD_STATS_SIZE, ws_actor_count_in_record);

@@ -19,7 +19,8 @@ struct pack {
     FILE *file;
     u32 count;
     u32 file_size;
-    u32 *offsets;   /* count + 1: the last one is the file size */
+    u32 *offsets;   /* where each entry starts */
+    u32 *sizes;     /* and how long it is */
     u8 **data;      /* loaded entries, NULL until used */
 };
 
@@ -42,6 +43,7 @@ static void pack_close(struct pack *p)
     }
     free(p->data);
     free(p->offsets);
+    free(p->sizes);
     if (p->file != NULL) {
         fclose(p->file);
     }
@@ -67,12 +69,39 @@ void resource_set_cd(int cd)
     pack_close(&s_packs[4]);
 }
 
+static int compare_u32(const void *a, const void *b)
+{
+    u32 x, y;
+
+    memcpy(&x, a, 4);
+    memcpy(&y, b, 4);
+    return x < y ? -1 : x > y;
+}
+
+/* sntrm.exe 0x4110C0 Sound_copyMusicResourceCache: the original copies
+ * Music/MUS.<chapter + 4> to RES.002 in its own folder on each chapter;
+ * here pack 2 is read from the music file itself. */
+static int s_music = 0;
+
+void resource_set_music(int file)
+{
+    if (file == s_music) {
+        return;
+    }
+    s_music = file;
+    pack_close(&s_packs[2]);
+}
+
 /* sntrm.exe 0x4309C0 Resource_OpenFile: "RES.%01d%02d" with the current
  * CD, then with CD 0. */
 static int pack_find(int pack, char *path, size_t path_size)
 {
     char name[16];
 
+    if (pack == 2) {
+        snprintf(name, sizeof(name), "Music/MUS.%03d", s_music);
+        return s_music > 0 && platform_find_data_file(name, path, path_size);
+    }
     snprintf(name, sizeof(name), "RES.%01d%02d", s_cd, pack);
     if (platform_find_data_file(name, path, path_size)) {
         return 1;
@@ -127,20 +156,51 @@ static struct pack *pack_open(int pack)
 
     table = malloc(4 * (size_t)p->count);
     p->offsets = malloc(4 * ((size_t)p->count + 1));
+    p->sizes = malloc(4 * ((size_t)p->count + 1));
     p->data = calloc(p->count, sizeof(u8 *));
-    if (table == NULL || p->offsets == NULL || p->data == NULL) {
+    if (table == NULL || p->offsets == NULL || p->sizes == NULL || p->data == NULL) {
         san_fatal("Out of memory reading %s", path);
     }
     if (fread(table, 4, p->count, p->file) != p->count) {
         san_fatal("Unable to read the resource pack %s", path);
     }
+    /* An entry ends where the next one in the file starts. Two layouts
+     * need that rule, not "the next entry in the table":
+     * - An offset of 0 is an entry that is not there: the music files
+     *   hold one or a few of 28 entries (MUS.010 only entry 16). It is
+     *   empty.
+     * - The speech packs (RES.104 / 204 / 304) go back 13 times to data
+     *   stored earlier, from entry 1004 on.
+     * The original maps the file and reads sounds by their RIFF sizes. */
     for (i = 0; i < p->count; i++) {
         p->offsets[i] = rd_u32(table + 4 * i);
-        if (p->offsets[i] > p->file_size || (i > 0 && p->offsets[i] < p->offsets[i - 1])) {
+        if (p->offsets[i] > p->file_size) {
             san_fatal("The resource pack %s is damaged (entry %u)", path, (unsigned)i);
         }
+        memcpy(table + 4 * i, &p->offsets[i], 4);
     }
-    p->offsets[p->count] = p->file_size;
+    qsort(table, p->count, 4, compare_u32);
+    for (i = 0; i < p->count; i++) {
+        u32 at = p->offsets[i], lo = 0, hi = p->count, end;
+
+        /* The first offset in the sorted table above this one. */
+        while (lo < hi) {
+            u32 mid = (lo + hi) / 2, v;
+
+            memcpy(&v, table + 4 * mid, 4);
+            if (v <= at) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if (lo < p->count) {
+            memcpy(&end, table + 4 * lo, 4);
+        } else {
+            end = p->file_size;
+        }
+        p->sizes[i] = at == 0 ? 0 : end - at;
+    }
     free(table);
 
     san_log("resource: %s, %u entries\n", path, (unsigned)p->count);
@@ -168,7 +228,7 @@ const u8 *resource_try_get(resource_id id, u32 *size)
     if (p == NULL || index >= p->count) {
         return NULL;
     }
-    length = p->offsets[index + 1] - p->offsets[index];
+    length = p->sizes[index];
     if (p->data[index] == NULL) {
         /* One byte more, zeroed, so text entries are always terminated. */
         u8 *buffer = malloc((size_t)length + 1);

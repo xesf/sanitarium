@@ -20,6 +20,7 @@
  *   --place=<x>,<y>      the player starts there, in --shot
  *   --hits               list what can be clicked, in --shot
  *   --flags=<n>,...      set these game flags (up to 8), in --shot
+ *   --mute               no sound
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
  *   --script=<n>[,<v>]   queue script n for the player after the scene
  *                        script, with the player's field 0x638 set to v,
@@ -150,6 +151,8 @@ int main(int argc, char **argv)
         } else if ((value = option(argv[i], "--items")) != NULL) {
             sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.items[0], &opt.items[1], &opt.items[2],
                    &opt.items[3], &opt.items[4], &opt.items[5], &opt.items[6], &opt.items[7]);
+        } else if (strcmp(argv[i], "--mute") == 0) {
+            opt.mute = 1;
         } else if (strcmp(argv[i], "--hits") == 0) {
             opt.hits = 1;
         } else if (strcmp(argv[i], "--label") == 0) {
@@ -161,7 +164,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--script=n,v]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--script=n,v]\n", argv[0]);
             return 2;
         }
     }

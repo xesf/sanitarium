@@ -33,7 +33,7 @@ MACOS_MIN := -mmacosx-version-min=11.0
 CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc $(MACOS_MIN)
 OBJCFLAGS := $(DEFS) -fobjc-arc $(WARN) -g -O2 -Isrc $(MACOS_MIN)
 HOST_SRC  := src/platforms/macos.m $(POSIX_SRC)
-LDFLAGS   := $(MACOS_MIN) -framework AppKit -framework CoreGraphics -framework GameController
+LDFLAGS   := $(MACOS_MIN) -framework AppKit -framework CoreGraphics -framework GameController -framework AudioToolbox
 else
 $(error No backend for $(HOST) yet. See docs/platforms.md)
 endif

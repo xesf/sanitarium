@@ -9,14 +9,17 @@
  *
  * Pack n lives in RES.<cd><nn>: the file for the current CD is tried first,
  * then CD 0 (RES.0nn). Only pack 4 differs per CD (RES.104, .204, .304).
+ * Pack 2 is the chapter's music, Music/MUS.<chapter + 4>.
  *
  * File layout (all little endian):
  *   u32 count
  *   u32 offset[count]      from the start of the file
  *   ... entries
- * An entry ends where the next one starts; the last one ends at the end of
- * the file. (The original copies one offset more than `count` and refuses
- * the size of the last entry; here the file size closes it.)
+ * An entry ends where the next one in the file starts, the last at the end
+ * of the file; an offset of 0 is an empty entry (the music files), and
+ * the speech packs point back to earlier data from entry 1004 on, so the
+ * table is not in file order. (The original maps the file and takes
+ * sizes from the data; its Resource_getSize subtracts table neighbours.)
  */
 
 #ifndef SAN_RESOURCE_H
@@ -37,6 +40,10 @@ void resource_shutdown(void);
 
 /* The CD whose pack 4 is used, 1..3. Game_setCurrentCd (0x430C70). */
 void resource_set_cd(int cd);
+
+/* The music file pack 2 is read from: Music/MUS.<file> (chapter + 4).
+ * Pointers into pack 2 are no longer valid after a change. */
+void resource_set_music(int file);
 
 /* Whether the pack file is there. */
 int resource_pack_exists(int pack);

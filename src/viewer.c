@@ -27,6 +27,7 @@
 #include "polygon.h"
 #include "screen.h"
 #include "script.h"
+#include "sound.h"
 #include "text.h"
 #include "viewer.h"
 #include "walk.h"
@@ -336,6 +337,8 @@ int viewer_run(const struct viewer_options *opt)
     struct viewer v = { 0 };
     u32 started;
 
+    /* Heard only in the window; a --shot keeps the sounds' timing. */
+    sound_init(opt->shot == NULL && !opt->mute);
     if (!viewer_load(opt->scene)) {
         return 1;
     }
@@ -437,6 +440,7 @@ int viewer_run(const struct viewer_options *opt)
             return 1;
         }
         world_leave();
+        sound_shutdown();
         return 0;
     }
 
@@ -471,5 +475,6 @@ int viewer_run(const struct viewer_options *opt)
     }
     platform_video_shutdown();
     world_leave();
+    sound_shutdown();
     return 0;
 }

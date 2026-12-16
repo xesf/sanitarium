@@ -49,3 +49,22 @@
 00435290 cursor: redraw on the front buffer between frames
 00435300 cursor: restores what was under the cursor
 004354F0 cursor: draw on the back buffer; cursor_draw is called by the game loop
+
+# DirectSound: one buffer per sound and a streamed music buffer. The
+# engine's mixer (sound.c) plays the resources directly.
+00431820 DirectSound: frees the buffers of sounds that ended; the mixer frees its channels
+00431840 DirectSound: finds a free buffer slot; the mixer finds a free channel
+00431CE0 DirectSound: the music buffer; the music is a mixer channel that loops
+004311A0 DirectSound: the primary buffer
+00430DE0 DirectSound: the thread that streams the music; the host's audio thread mixes
+00431560 DirectSound: a loaded buffer to duplicate; the mixer reads the resource
+004313F0 DirectSound: a buffer's status; the mixer knows its channels
+00436530 MCI: CD audio commands, unused by the game's sound
+00431380 DirectSound: releases one buffer
+00430DC0 DirectSound: restarts the music thread's timer
+00431160 DirectSound: starts the primary buffer
+00431480 DirectSound: stops one buffer; sound_stop frees the channel
+00431970 DirectSound: copies a sound into its buffer; the mixer reads the resource
+00431A20 DirectSound: doubles 11025 Hz sounds to 22050 Hz; the mixer steps at any rate
+00431110 DirectSound: ends the music thread
+00430F90 DirectSound: refills the streamed music buffer

@@ -41,9 +41,8 @@ logged at the same point.
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
 - [x] Clicks: `Scene_hitTest`, `Scene_handleHit`, scene changes.
 - [x] The inventory (`Scene_event_playerReaction`, `Actor_updateAndDraw`).
-      Not yet: the item names spoken on hover.
 - [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none).
-- [x] `Object_` updates (not yet: their sounds).
+- [x] `Object_` updates and their sounds.
 
 At this point chapter 1 can be walked through with the mouse: Max wakes
 up, walks, is hidden behind what stands in front of him, and every click
@@ -53,9 +52,11 @@ which come with the rest of the game.
 
 ## 4. Sound and video
 
-- [ ] Audio backend (CoreAudio), the engine's own mixer, panning and
+- [x] Audio backend (CoreAudio), the engine's own mixer, panning and
       volume as in `Sound_calculatePanningAtPoint`.
-- [ ] Music (`Music/MUS.xxx`), speech (pack 4), subtitles.
+- [x] Music (`Music/MUS.xxx`), speech (packs 3 and 4), subtitles,
+      ambient and object sounds. Not yet: the other chapters' item names
+      (`Reaction_chapter2` ..), the actors' own sounds.
 - [ ] Smacker decoder and `Movie_`.
 
 ## 5. Direct control

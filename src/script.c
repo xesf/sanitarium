@@ -17,6 +17,8 @@
 #include "graphic.h"
 #include "screen.h"
 #include "script.h"
+#include "sound.h"
+#include "speech.h"
 #include "walk.h"
 #include "world.h"
 
@@ -213,11 +215,9 @@ static void flag_change(int kind, int id, u32 bit, int on)
     wr_u32(p, on ? rd_u32(p) | bit : rd_u32(p) & ~bit);
 }
 
-/* Sound, speech and music are not played yet: nothing is ever playing. */
 static int sound_playing(int id)
 {
-    (void)id;
-    return 0;
+    return sound_is_playing((resource_id)id);
 }
 
 static void fade_black(int steps, int ms)
@@ -324,7 +324,7 @@ static void add_item(int index, int item, int count)
     if (count) {
         set(a, ACTOR_COUNT_VALUE, get(a, ACTOR_COUNT_VALUE) + count);
     }
-    not_written("the item sound (0x80120000)");
+    sound_play(0x80120000u, 0, g_sound_sfx_volume, 0);
 }
 
 static void remove_item(int index, int item, int count)
@@ -641,7 +641,7 @@ static void fade_barriers(struct run *r, u8 *cmd)
     int step = param(cmd, 2), counter = get(r->rec, SCRIPT_COUNTER);
 
     if (counter == 0 && rd_u32(g_world.file.world + WS_CHAPTER) != 13) {
-        not_written("the barrier sound (0x80120001 / 0x80120006)");
+        sound_play(param(cmd, 3) ? 0x80120006u : 0x80120001u, 0, g_sound_sfx_volume, 0);
     }
     if (counter >= 3 * step - 1) {
         set(r->rec, SCRIPT_COUNTER, 0);
@@ -729,7 +729,7 @@ static void walk_to_actor(struct run *r, u8 *cmd)
             return;
         }
         if (param(cmd, 4)) {
-            not_written("speech (Speech_playIndexed)");
+            speech_play_indexed(1);
         }
         r->e->line = param(cmd, 3);
     }
@@ -827,8 +827,10 @@ static void play_movie(struct run *r, u8 *cmd)
                 break;
             }
         }
-        if (!change && !g_world.matte_var2) {
-            not_written("music");
+        if (!change && !g_world.matte_var2 && rd_s32(g_world.file.world + WS_MUSIC_CURRENT) != MUSIC_NONE
+            && resource_pack_exists(2)) {
+            sound_play_music(RESOURCE_ID(2, rd_s32(g_world.file.world + WS_MUSIC_CURRENT)) | 0x80000000u,
+                             g_sound_music_volume);
         }
     }
     cursor_show();
@@ -836,8 +838,7 @@ static void play_movie(struct run *r, u8 *cmd)
 }
 
 /* Opcodes 0x40, 0x41 and 0x42: speech, waiting with param2/param3
- * (0x42: param3/param4) and holding the player (param6/param7). With no
- * sound yet the speech ends at once. */
+ * (0x42: param3/param4) and holding the player (param6/param7). */
 static void speech(struct run *r, u8 *cmd, int base)
 {
     /* base: the index of the "wait" parameter (2 for 0x40/0x41, 3 for
@@ -865,8 +866,11 @@ static void speech(struct run *r, u8 *cmd, int base)
         g_world.busy = 0;
         return;
     }
-    not_written("speech");
-    set_param(cmd, sound, 0);
+    switch (rd_s32(cmd + 4)) {
+    case 0x40: set_param(cmd, sound, (int)speech_play_indexed(param(cmd, 1))); break;
+    case 0x41: set_param(cmd, sound, (int)speech_play_player(param(cmd, 1))); break;
+    default: set_param(cmd, sound, (int)speech_play_scene(param(cmd, 1), param(cmd, 2))); break;
+    }
     if (param(cmd, wait)) {
         game_flag_set(183);
         set_param(cmd, state, 2);
@@ -905,9 +909,14 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case 0x06: cursor_show(); g_world.busy = 0; break;
     case 0x07: play_anim(r, cmd); break;
     case 0x08: camera_to_point(r, cmd); break;
-    case 0x09: {    /* sntrm.exe 0x40A230 Actor_hide (not yet: its sound) */
+    case 0x09: {    /* sntrm.exe 0x40A230 Actor_hide */
         int i = player_if(param(cmd, 1));
 
+        /* 0x414C30 Scene_EXPLODED_stopSound: the actor's sound; the
+         * player's (index 0) is left. */
+        if (i != 0 && sound_playing(get(actor_at(i), ACTOR_SOUND))) {
+            sound_stop((resource_id)get(actor_at(i), ACTOR_SOUND));
+        }
         set(actor_at(i), ACTOR_FLAGS, get(actor_at(i), ACTOR_FLAGS) & ~ACTOR_VISIBLE);
         update_reflection(i);
         break;
@@ -950,7 +959,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
         if (!walk_find_path(player_if(param(cmd, 1)), param(cmd, 2), param(cmd, 3))) {
             r->e->line = param(cmd, 4);
             if (param(cmd, 5)) {
-                not_written("speech (Speech_playIndexed)");
+                speech_play_indexed(1);
             }
         }
         break;
@@ -978,7 +987,11 @@ static int command(struct run *r, u8 *cmd, int *guard)
                 set_param(cmd, 2, 1);
             }
         } else if (!sound_playing(param(cmd, 1))) {
-            not_written("sounds");
+            /* The volume: -(|p3| + v) * (|p3| + v), v the square root of
+             * -SFX volume; louder with p3 0. */
+            int v = sound_isqrt((u32)abs(g_sound_sfx_volume)) + abs(param(cmd, 3));
+
+            sound_play((resource_id)param(cmd, 1), param(cmd, 4), -(v * v), 0);
             if (param(cmd, 2) == 1) {
                 set_param(cmd, 2, 2);
                 r->yield = 1;
@@ -1040,14 +1053,26 @@ static int command(struct run *r, u8 *cmd, int *guard)
         script_reset();
         fade_black(75, 8);
         screen_clear(0);
-        not_written("stopping sounds and music");
+        sound_stop_all();
+        sound_play_music(0, 0);
         g_world.next_scene = scene;
         san_log("script: change to scene %d\n", scene);
         return 1;
     }
     case 0x2C: actor_anim(r, cmd); break;
     case 0x2D: play_movie(r, cmd); break;
-    case 0x2E: not_written("object sounds"); break;
+    case 0x2E: {    /* the object's sounds stop */
+        u8 *o = world_object_by_id(param(cmd, 1));
+        int k;
+
+        for (k = 0; k < OBJ_SLOTS; k++) {
+            if (get(o, OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * k) != 0) {
+                sound_stop((resource_id)get(o, OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * k));
+                set(o, OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * k, 0);
+            }
+        }
+        break;
+    }
     case 0x2F: g_scripts.skip = 1; break;
     case 0x30: g_scripts.skip = 0; break;
     case 0x31: {
@@ -1062,8 +1087,8 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x32:
-    case 0x33: not_written("music"); break;
+    case 0x32: world_change_music(param(cmd, 1), (param(cmd, 2) != 0) + 1); break;
+    case 0x33: world_change_music(MUSIC_NONE, 0); break;
     case 0x34:  /* waits 2 frames */
         if (param(cmd, 1) >= 2) {
             set_param(cmd, 1, 0);
@@ -1072,7 +1097,15 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case 0x35: not_written("ambient sound volume"); break;
+    case 0x35: {    /* an ambient sound's volume */
+        const u8 *a = w + WS_AMBIENT + AMBIENT_RECORD_SIZE * (param(cmd, 1) & 15);
+        int v = param(cmd, 2) + rd_s32(a + AMBIENT_DELTA);
+        /* The original multiplies by the SFX and the ambient volume. */
+        int volume = -((v + g_sound_sfx_volume) * (v + g_sound_ambient_volume));
+
+        sound_set_volume(rd_u32(a + AMBIENT_RESOURCE), SAN_MIN(SAN_MAX(volume, SOUND_SILENCE), 0));
+        break;
+    }
     case 0x36: r->e->line = param(cmd, 1) - 1; break;
     case 0x37:  /* a puzzle takes over */
         not_written("puzzles");
@@ -1220,7 +1253,11 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x4D: break;   /* stops a sound */
+    case 0x4D:
+        if (sound_playing(param(cmd, 1))) {
+            sound_stop((resource_id)param(cmd, 1));
+        }
+        break;
     case 0x4E:
         if (game_rand() % param(cmd, 1) >= param(cmd, 2)) {
             jump(r, param(cmd, 3));
@@ -1334,10 +1371,17 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case 0x61: not_written("chapter 9's player change"); break;
     case 0x62: not_written("the menu (Menu_show)"); break;
     case 0x63:  /* waits for the speech */
-        if (param(cmd, 1)) {
-            g_world.busy = 0;
+        if (!sound_playing((int)speech_sound())) {
+            if (param(cmd, 1)) {
+                g_world.busy = 0;
+            } else {
+                set_param(cmd, 1, 1);
+            }
         } else {
-            set_param(cmd, 1, 1);
+            if (param(cmd, 1)) {
+                g_world.busy = 1;
+            }
+            r->yield = 1;
         }
         break;
     default:

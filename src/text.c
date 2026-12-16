@@ -243,5 +243,5 @@ void text_draw_subtitles(const char *s, resource_id font, int y)
         return;
     }
     text_load_font(font);
-    text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, 20, y, 16, 600, s);
+    text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, g_screen.origin_x + 20, y, 16, 600, s);
 }

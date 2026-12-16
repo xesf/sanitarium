@@ -9,7 +9,11 @@
  *   Screen_blitScreen (flip)        0x436120  platform_video_present
  *   Screen_setupPalette             0x4320E0  platform_video_set_palette
  *   Game_getTick                    0x430DB0  platform_ticks
+ *   Sound_init (DirectSound)        0x4311F0  platform_audio_open
  *   Utils_fatalError (MessageBoxA)  0x430280  platform_error_box
+ *
+ * Audio goes through an AudioQueue of a few short buffers, filled by the
+ * engine's own mixer on the queue's thread.
  *
  * The frame is an 8 bit plane drawn through an indexed CoreGraphics colour
  * space, so a palette change costs one colour space and a frame one image.
@@ -18,9 +22,11 @@
  */
 
 #import <AppKit/AppKit.h>
+#import <AudioToolbox/AudioToolbox.h>
 #import <GameController/GameController.h>
 #include <mach-o/dyld.h>
 #include <mach/mach_time.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -563,6 +569,82 @@ void platform_pad_rumble(int index, float low, float high, int ms)
     (void)low;
     (void)high;
     (void)ms;
+}
+
+/* ---- audio ------------------------------------------------------------ */
+
+enum { AUDIO_BUFFERS = 3, AUDIO_FRAMES = 1024 };
+
+static AudioQueueRef s_audio_queue;
+static platform_audio_fn s_audio_fn;
+static void *s_audio_user;
+static pthread_mutex_t s_audio_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void audio_fill(void *user, AudioQueueRef queue, AudioQueueBufferRef buffer)
+{
+    (void)user;
+    pthread_mutex_lock(&s_audio_mutex);
+    s_audio_fn((s16 *)buffer->mAudioData, AUDIO_FRAMES, s_audio_user);
+    pthread_mutex_unlock(&s_audio_mutex);
+    buffer->mAudioDataByteSize = AUDIO_FRAMES * 4;
+    AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
+}
+
+int platform_audio_open(int rate, platform_audio_fn fn, void *user)
+{
+    AudioStreamBasicDescription format;
+    int i;
+
+    if (s_audio_queue != NULL) {
+        return 1;
+    }
+    memset(&format, 0, sizeof(format));
+    format.mSampleRate = rate;
+    format.mFormatID = kAudioFormatLinearPCM;
+    format.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
+    format.mBytesPerPacket = 4;
+    format.mFramesPerPacket = 1;
+    format.mBytesPerFrame = 4;
+    format.mChannelsPerFrame = 2;
+    format.mBitsPerChannel = 16;
+    s_audio_fn = fn;
+    s_audio_user = user;
+    if (AudioQueueNewOutput(&format, audio_fill, NULL, NULL, NULL, 0, &s_audio_queue) != noErr) {
+        s_audio_queue = NULL;
+        return 0;
+    }
+    for (i = 0; i < AUDIO_BUFFERS; i++) {
+        AudioQueueBufferRef buffer;
+
+        if (AudioQueueAllocateBuffer(s_audio_queue, AUDIO_FRAMES * 4, &buffer) == noErr) {
+            audio_fill(NULL, s_audio_queue, buffer);
+        }
+    }
+    if (AudioQueueStart(s_audio_queue, NULL) != noErr) {
+        AudioQueueDispose(s_audio_queue, true);
+        s_audio_queue = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+void platform_audio_close(void)
+{
+    if (s_audio_queue != NULL) {
+        AudioQueueStop(s_audio_queue, true);
+        AudioQueueDispose(s_audio_queue, true);
+        s_audio_queue = NULL;
+    }
+}
+
+void platform_audio_lock(void)
+{
+    pthread_mutex_lock(&s_audio_mutex);
+}
+
+void platform_audio_unlock(void)
+{
+    pthread_mutex_unlock(&s_audio_mutex);
 }
 
 /* ---- time ------------------------------------------------------------- */

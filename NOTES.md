@@ -32,14 +32,14 @@ From the IDA names. The count is the number of functions.
 | `Scene_` | 50 | scene load and enter, update, hit tests, camera, ambient sound, music | `scene.c` (file only) |
 | `Actor_` | 85 | the player and NPCs: walking, paths, directions, statuses, drawing | |
 | `Object_` | 12 | animated scene objects ("barriers") | |
-| `Script_` | 6 | the action list interpreter and its queue | `script.c` (done; sound, speech, movies, encounters, puzzles logged) |
+| `Script_` | 6 | the action list interpreter and its queue | `script.c` (done; movies, encounters, puzzles logged) |
 | `Encounter_` | 44 | dialogue: keywords, portraits, its own script | |
 | `Speech_`, `Reaction_` | 21 | speech playback, subtitles, player reactions | |
 | `Spec_` | 21 | the chapter specific code, one function per chapter | |
 | `Puzzle_*` | 151 | the puzzles: TicTacToe, Pipes, Wheel, Lock, Clock, VCR, HiveMachine, HiveControl, three Boards, TimeMachine, Fisherman, Morgue, MorgueDoor, Writings, and one called 11 | |
 | `Menu_` | 42 | main menu, load, save, options, keyboard settings, credits | |
 | `Savegame_`, `Config_` | 28 | saves, settings (in the registry) | |
-| `Sound_` | 33 | DirectSound, panning, volume, music | |
+| `Sound_` | 33 | DirectSound, panning, volume, music | `sound.c` (a mixer; the buffers discarded) |
 | `Movie_` | 8 | Smacker playback | |
 | `Text_` | 18 | fonts and text drawing | |
 | `Cursor_` | 16 | the animated cursor | |
@@ -285,10 +285,48 @@ placed by the machine code (queue at 0x543428):
   and the floor of area 49 is open (game flags 3 .. 6 clear). The chain
   was checked in SCN.009: `--flags=233,289 --place=1000,280 --script=46`
   walks, animates, runs the matte bars and enters SCN.010.
-- Not yet: sound, speech and music (nothing is ever playing, so waits end
-  at once), movies and the matte bars (the state runs, nothing is drawn),
+- Not yet: movies and the matte bars (the state runs, nothing is drawn),
   encounters, puzzles, the menu, reflections (0x5D), chapter 9's player
   change, the grey palette (0x3B).
+
+## Sound (checked)
+
+- Sounds are RIFF WAVE resources, 16 bit mono: 22050 Hz in the shared
+  pack 18 (interface: 0x80120000 item taken, 1 and 6 objects fading out
+  and in, 2 inventory closed, 3 item under the pointer, 4 item picked, 5
+  inventory opened or closed by a pick), 11025 Hz for speech (pack 3:
+  Max, pack 4: the others) and music; some music entries are 22050 Hz.
+  The mixer steps any rate to 44100 Hz. Checked with SAN_SOUND_DUMP on
+  SCN.007: its music (MUS.007 entry 5, at -1500) matches the source,
+  correlation 0.93 at lag 0, RMS 521 for 511 expected, the rest being
+  its ambient loop.
+- Volumes are DirectSound's hundredths of a decibel. Settings
+  (Config_load, 0x41A970): music -1500, ambient -2000, SFX -1000, voice
+  -750. A pan lowers the other side by as much.
+- Music: pack 2 is Music/MUS.<chapter + 4> (the original copies it to
+  RES.002). Most of its 28 offsets are 0, absent entries; MUS.010 holds
+  only entry 16. The state (WorldStats 0x6D8 .. 0x6E8, after the 15
+  ambient sounds) was matched against SCN.005 .. 017: entry in use at
+  0x6DC (-666 none), status byte 0x6D8. Scene_enter starts the entry in
+  use except in chapter 1. Opcode 0x32 changes it at once or with a
+  fade (150 a frame to -2500, then back), 0x33 stops it.
+- Ambient sounds: 15 records of 0x38 at WorldStats 0x38C, count at 0x6D4;
+  game flags at +0x18 as Object_isVisible reads them. Random ones play 10
+  times in 10000 a frame. All resources are in the scene's own pack.
+- Object sounds: 16 slots of 16 bytes at object +0xCC, then 50 frame
+  sounds of 24 bytes at +0x1CC (resource, frame, slot, attenuation,
+  loops, delta), ending at +0x67C; the position at +0x680 / +0x684, 0, 0
+  for the frame's centre. 417 objects have sounds. Objects with flag 4
+  read the resource's first bytes as a size; none has sounds and no
+  position.
+- Speech: a line is a sound and a text in pack 0. The player's voice per
+  chapter is the table 0x441298 (1, 2 and 3 in chapters 4, 6, 8, 10, 11,
+  12), written at WorldStats 0x2C0. Fonts: WorldStats 0x54 ("{" texts)
+  and 0x5C. Subtitles are drawn 600 wide at x 20 of the 640 view, at y
+  40 when the player is in the lower half, else 320.
+- The speech packs RES.104 / 204 / 304 are the same file on each CD; 13
+  of their offsets go back to earlier data from entry 1004 on, so an
+  entry's size is up to the next larger offset.
 
 ## Draw order (checked)
 

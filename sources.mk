@@ -14,6 +14,8 @@ ENGINE_SRC := \
 	src/actor.c \
 	src/walk.c \
 	src/script.c \
+	src/sound.c \
+	src/speech.c \
 	src/text.c \
 	src/cursor.c \
 	src/input.c \

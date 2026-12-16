@@ -13,6 +13,8 @@
 #include "polygon.h"
 #include "screen.h"
 #include "script.h"
+#include "sound.h"
+#include "speech.h"
 #include "world.h"
 
 struct world g_world;
@@ -36,9 +38,14 @@ void world_set_camera(int x, int y)
     wr_s32(g_world.file.world + WS_Y_TOP, y);
 }
 
+static void update_ambient(void);
+static void update_music(void);
+static resource_id music_id(int entry);
+
 void world_leave(void)
 {
     if (g_world.file.world != NULL) {
+        sound_forget_pack((int)RESOURCE_PACK(rd_u32(g_world.file.world + WS_BACKGROUND)));
         resource_release_pack((int)RESOURCE_PACK(rd_u32(g_world.file.world + WS_BACKGROUND)));
         scene_file_free(&g_world.file);
     }
@@ -133,6 +140,22 @@ int world_enter(int scene)
     if (rd_s32(g_world.file.world + WS_SCENE_SCRIPT) != 0) {
         script_queue(rd_s32(g_world.file.world + WS_SCENE_SCRIPT), 0);
     }
+    /* 0x40E5A0: the music the scene file names, but none at the start
+     * of chapter 1 (its script starts it). */
+    {
+        int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
+        int music = rd_s32(g_world.file.world + WS_MUSIC_CURRENT);
+
+        /* 0x40E6AD: whose voice the player has, per chapter (0x441298). */
+        static const s32 voices[16] = { 0, 0, 0, 0, 1, 0, 2, 0, 3, 0, 1, 1, 3, 0, 0, 0 };
+
+        wr_s32(g_world.file.world + WS_PLAYER_TYPE, voices[chapter & 15]);
+        sound_play_music(0, 0);
+        resource_set_music(chapter + 4);
+        if (music != MUSIC_NONE && chapter != 1 && resource_pack_exists(2)) {
+            sound_play_music(music_id(music), g_sound_music_volume);
+        }
+    }
     g_world.scene_flag1 = 1;
     wr_u32(player + ACTOR_LAST_UPDATE, g_world.frames);
     actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
@@ -163,9 +186,117 @@ static void untrack(const u8 *o)
     }
 }
 
-/* sntrm.exe 0x40CBD0 Object_update. Not yet: the object sounds
- * (Object_updateSoundItems, Object_playSounds), the chapter hooks
- * (a table at 0x445158), and Object_getRandomResourceId. */
+/* sntrm.exe 0x40D0E0 Object_updateSoundItems: an object out of sight
+ * stops its looping sounds, and 0x414C30 Scene_EXPLODED_stopSound its
+ * OBJ_SOUND (not for object 0, as in the original). */
+static void object_sounds_stop(int index)
+{
+    u8 *o = scene_object(&g_world.file, index);
+    int k;
+
+    for (k = 0; k < OBJ_SLOTS; k++) {
+        u8 *slot = o + OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * k;
+        resource_id id = rd_u32(slot);
+
+        if (id != 0 && sound_is_playing(id) && rd_s32(slot + 4) != 0) {
+            sound_stop(id);
+            wr_u32(slot, 0);
+            wr_u32(slot + 4, 0);
+        }
+    }
+    if (index != 0 && rd_u32(o + OBJ_SOUND) != 0 && sound_is_playing(rd_u32(o + OBJ_SOUND))) {
+        sound_stop(rd_u32(o + OBJ_SOUND));
+    }
+}
+
+/* sntrm.exe 0x409880 Object_playSounds, on each new frame: the looping
+ * slots keep playing, louder or softer with the player's distance and
+ * quiet below -5000; the frame's own sounds start. Then 0x414E50
+ * Scene_EXPLODED_setVolume (kind 4) for OBJ_SOUND. */
+static void object_play_sounds(int index)
+{
+    u8 *o = scene_object(&g_world.file, index);
+    int sx = rd_s32(o + OBJ_SOUND_X), sy = rd_s32(o + OBJ_SOUND_Y), k;
+    int frame = rd_s32(o + OBJ_FRAME);
+    struct graphic_frame f;
+
+    if (sx == 0 && sy == 0) {
+        if (rd_u32(o + OBJ_FLAGS) & 4) {
+            /* The original reads the start of the resource itself here;
+             * no object in the data takes this path. */
+            const u8 *d = resource_try_get(rd_u32(o + OBJ_RESOURCE), NULL);
+
+            if (d != NULL) {
+                sx = rd_s32(o + OBJ_X) + rd_s32(d + 4) / 2;
+                sy = rd_s32(o + OBJ_Y) + rd_s32(d) / 2;
+            }
+        } else if (graphic_frame(rd_u32(o + OBJ_RESOURCE), frame, &f)) {
+            sx = rd_s32(o + OBJ_X) + f.width / 2;
+            sy = rd_s32(o + OBJ_Y) + f.height / 2;
+        }
+    }
+    for (k = 0; k < OBJ_SLOTS; k++) {
+        u8 *slot = o + OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * k;
+        resource_id id = rd_u32(slot);
+        int volume;
+
+        if (id == 0) {
+            continue;
+        }
+        volume = g_sound_sfx_volume + world_sound_volume(sx, sy, rd_s32(slot + 8), rd_s32(slot + 12));
+        if (rd_s32(slot + 4) != 0 && !sound_is_playing(id) && volume > -5000) {
+            sound_play(id, 1, volume, world_sound_pan(sx, sy));
+        }
+        if (sound_is_playing(id)) {
+            if (volume > -5000) {
+                sound_set_pan(id, world_sound_pan(sx, sy));
+                sound_set_volume(id, SAN_MIN(volume, 0));
+            } else {
+                sound_stop(id);
+                wr_u32(slot, 0);
+            }
+        }
+    }
+    for (k = 0; k < OBJ_FRAME_SOUNDS_MAX; k++) {
+        const u8 *e = o + OBJ_FRAME_SOUNDS + OBJ_FRAME_SOUND_SIZE * k;
+        resource_id id = rd_u32(e);
+        int at = rd_s32(e + 4), n = rd_s32(e + 8);
+
+        if (at > frame || id == 0) {
+            break;
+        }
+        if (at == frame && n >= 0 && n < OBJ_SLOTS) {
+            u8 *slot = o + OBJ_SOUND_SLOTS + OBJ_SLOT_SIZE * n;
+            int volume;
+
+            if (rd_u32(slot) != 0 && rd_s32(slot + 4) == 0) {
+                sound_stop(rd_u32(slot));
+                wr_u32(slot, 0);
+            }
+            wr_u32(slot, id);
+            wr_s32(slot + 4, rd_s32(e + 16));
+            wr_s32(slot + 8, rd_s32(e + 12));
+            wr_s32(slot + 12, rd_s32(e + 20));
+            if (!sound_is_playing(id)) {
+                volume = g_sound_sfx_volume + world_sound_volume(sx, sy, rd_s32(e + 12), rd_s32(e + 20));
+                if (volume > -5000) {
+                    sound_play(id, rd_s32(e + 16), volume, world_sound_pan(sx, sy));
+                }
+            }
+        }
+    }
+    if (rd_u32(o + OBJ_SOUND) != 0 && sound_is_playing(rd_u32(o + OBJ_SOUND))
+        && graphic_frame(rd_u32(o + OBJ_RESOURCE), frame, &f)) {
+        int volume = g_sound_voice_volume
+                     + world_sound_volume(rd_s32(o + OBJ_X) + f.width / 2, rd_s32(o + OBJ_Y) + f.height / 2,
+                                          rd_s32(o + OBJ_SOUND + 4), 0);
+
+        sound_set_volume(rd_u32(o + OBJ_SOUND), SAN_MAX(volume, SOUND_SILENCE));
+    }
+}
+
+/* sntrm.exe 0x40CBD0 Object_update. Not yet: the chapter hooks (a table
+ * at 0x445158) and Object_getRandomResourceId. */
 static void update_objects(void)
 {
     int i, n = scene_object_count(&g_world.file);
@@ -189,6 +320,7 @@ static void update_objects(void)
             conds[k] = rd_s32(o + OBJ_GAME_FLAGS + 4 * k);
         }
         if (!(flags & OBJECT_VISIBLE) || !game_flags_match(conds, OBJECT_FLAG_COUNT)) {
+            object_sounds_stop(i);
             continue;
         }
         if (count <= 0) {
@@ -281,6 +413,9 @@ static void update_objects(void)
         }
         wr_s32(o + OBJ_FRAME, frame);
         wr_u32(o + OBJ_FLAGS, flags);
+        if (changed) {
+            object_play_sounds(i);
+        }
     }
 }
 
@@ -293,8 +428,8 @@ void world_walk_start(void)
 
     wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
     if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
-        /* Also plays sound 0x80120005. */
         actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
+        sound_play(0x80120005u, 0, g_sound_sfx_volume, 0);
     } else if (status != ACTOR_STATUS_DISABLED) {
         actor_update_status(g_world.player, ACTOR_STATUS_WALKING);
     }
@@ -385,6 +520,8 @@ static int update_frame(void)
             actor_update(i);
         }
         update_objects();
+        update_ambient();
+        update_music();
         world_update_camera();
     }
     return script_process();
@@ -538,7 +675,9 @@ void world_update(u32 tick)
     }
     while ((s32)(tick - g_world.next_frame) >= 0 && g_world.next_scene == 0) {
         g_world.tick = g_world.next_frame;
+        sound_clock(g_world.tick);
         update_frame();
+        speech_update();
         if (g_world.matte > 0) {
             world_matte_step();
         }
@@ -1251,6 +1390,11 @@ void world_draw(void)
         }
     }
     screen_queue_draw();
+    {
+        const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+        speech_draw(rd_s32(p + ACTOR_Y1) - world_camera_y());
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1277,6 +1421,232 @@ void world_outline_action(int index, u8 colour)
         screen_draw_line(view_x(rd_s32(poly + 4 + 8 * i)), view_y(rd_s32(poly + 8 + 8 * i)),
                          view_x(rd_s32(poly + 4 + 8 * j)), view_y(rd_s32(poly + 8 + 8 * j)),
                          colour);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sound in the scene                                                  */
+
+int world_sound_volume(int x, int y, int attenuation, int delta)
+{
+    int v;
+
+    if (attenuation == 0) {
+        return -(delta * delta);
+    }
+    {
+        int dx, dy;
+
+        if (g_world.object_x == -1) {
+            const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+            dx = x - rd_s32(p + ACTOR_X1) - rd_s32(p + ACTOR_X2);
+            dy = y - rd_s32(p + ACTOR_Y1) - rd_s32(p + ACTOR_Y2);
+        } else {
+            dx = x - g_world.object_x;
+            dy = y - g_world.object_y;
+        }
+        v = sound_isqrt((u32)(dx * dx + dy * dy));
+    }
+    v = 100 / attenuation != 0 ? v / (100 / attenuation) : delta;
+    v = (v - delta) * (v - delta);
+    return v <= 10000 ? -v : SOUND_SILENCE;
+}
+
+int world_sound_pan(int x, int y)
+{
+    int reversed = rd_s32(g_world.file.world + WS_STEREO_REVERSED) != 0;
+    int v = x - world_view43_x(), side;
+
+    (void)y;
+    if (v < 0) {
+        return reversed ? 10000 : -10000;
+    }
+    if (v >= SCREEN_BASE_WIDTH) {
+        return reversed ? -10000 : 10000;
+    }
+    if (v > 320) {
+        v -= 320;
+        side = reversed ? -1 : 1;
+    } else {
+        v = 320 - v;
+        side = reversed ? 1 : -1;
+    }
+    v /= 6;
+    return SAN_MIN(v * v, 10000) * side;
+}
+
+/* sntrm.exe 0x409BA0 Scene_updateAmbientSounds (the "Performance"
+ * setting above 3, its default) */
+static void update_ambient(void)
+{
+    u8 *w = g_world.file.world;
+    int n = SAN_MIN(rd_s32(w + WS_AMBIENT_COUNT), AMBIENT_MAX), i, k;
+
+    for (i = 0; i < n; i++) {
+        const u8 *a = w + WS_AMBIENT + AMBIENT_RECORD_SIZE * i;
+        resource_id id = rd_u32(a + AMBIENT_RESOURCE);
+        int positional = rd_s32(a + AMBIENT_POSITIONAL) != 0;
+        int x = rd_s32(a + AMBIENT_X), y = rd_s32(a + AMBIENT_Y);
+        int delta = rd_s32(a + AMBIENT_DELTA), attenuation = rd_s32(a + AMBIENT_ATTENUATION);
+        s32 flags[6];
+        int flag = a[AMBIENT_FLAGS], volume, pan;
+
+        for (k = 0; k < 6; k++) {
+            flags[k] = rd_s32(a + AMBIENT_GAME_FLAGS + 4 * k);
+        }
+        if (!game_flags_match(flags, 6)) {
+            if (sound_is_playing(id)) {
+                sound_stop(id);
+            }
+            continue;
+        }
+        if (sound_is_playing(id)) {
+            if (positional) {
+                volume = g_sound_ambient_volume + world_sound_volume(x, y, attenuation, delta);
+                sound_set_volume(id, SAN_MIN(SAN_MAX(volume, SOUND_SILENCE), 0));
+            }
+            continue;
+        }
+        pan = positional ? world_sound_pan(x, y) : 0;
+        volume = g_sound_ambient_volume
+                 + (positional ? world_sound_volume(x, y, attenuation, delta) : -(delta * delta));
+        if (flag & AMBIENT_LOOP) {
+            sound_play(id, 1, volume, pan);
+        } else if (flag & AMBIENT_RANDOM) {
+            if (game_rand() % 10000 < 10) {
+                if (positional) {
+                    sound_play(id, 0, volume, pan);
+                } else {
+                    int step = game_rand() % 500;
+                    int v = step * (game_rand() % 100 >= 50 ? -1 : 1) + volume;
+
+                    v = SAN_MIN(SAN_MAX(v, SOUND_SILENCE), 0);
+                    sound_play(id, 0, v, game_rand() % 20001 - 10000);
+                }
+            }
+        } else if (flag & AMBIENT_TIMED) {
+            if (g_world.ambient_next[i] < g_world.tick) {
+                int delay = rd_s32(a + AMBIENT_DELAY);
+
+                g_world.ambient_next[i] = delay >= 0 ? g_world.tick + 60000u * (u32)delay
+                                                     : g_world.tick + 1000u * (u32)-delay;
+                sound_play(id, 0, volume, pan);
+            }
+        } else if ((flag & AMBIENT_ONCE) && !g_world.ambient_done[i]) {
+            sound_play(id, 0, volume, pan);
+            g_world.ambient_done[i] = 1;
+        }
+    }
+}
+
+static resource_id music_id(int entry)
+{
+    return RESOURCE_ID(2, entry) | 0x80000000u;
+}
+
+void world_change_music(int music, int how)
+{
+    u8 *w = g_world.file.world;
+
+    if (music != rd_s32(w + WS_MUSIC_CURRENT)) {
+        wr_s32(w + WS_MUSIC_NEXT, music);
+        wr_s32(w + WS_MUSIC_NEXT_STATUS, how);
+        wr_s32(w + WS_MUSIC_CHANGE, 1);
+    }
+}
+
+static void music_done(u8 *w)
+{
+    wr_s32(w + WS_MUSIC_NEXT, MUSIC_NONE);
+    wr_s32(w + WS_MUSIC_NEXT_STATUS, 0);
+    wr_s32(w + WS_MUSIC_CHANGE, 0);
+}
+
+/* sntrm.exe 0x409EF0 Scene_updateMusic: a change, at once or as a fade
+ * out to -2500 and in again, 150 a frame. */
+static void update_music(void)
+{
+    u8 *w = g_world.file.world;
+    int next = rd_s32(w + WS_MUSIC_NEXT), have = resource_pack_exists(2);
+
+    if (rd_s32(w + WS_MUSIC_CHANGE) == 0) {
+        return;
+    }
+    if (rd_s32(w + WS_MUSIC_CURRENT) == MUSIC_NONE) {
+        if (next == MUSIC_NONE) {
+            wr_s32(w + WS_MUSIC_CHANGE, 0);
+        } else if (rd_s32(w + WS_MUSIC_NEXT_STATUS) == 1) {
+            wr_s32(w + WS_MUSIC_CURRENT, next);
+            w[WS_MUSIC_STATUS] = 1;
+            if (have) {
+                sound_play_music(music_id(next), g_sound_music_volume);
+            }
+            music_done(w);
+        } else if (rd_s32(w + WS_MUSIC_NEXT_STATUS) == 2) {
+            g_world.music_volume = SOUND_SILENCE;
+            sound_set_music_volume(SOUND_SILENCE);
+            wr_s32(w + WS_MUSIC_CURRENT, next);
+            w[WS_MUSIC_STATUS] = 8;
+            if (have) {
+                sound_play_music(music_id(next), SOUND_SILENCE);
+            }
+        }
+        return;
+    }
+    switch (w[WS_MUSIC_STATUS]) {
+    case 1:
+        if (next == MUSIC_NONE) {
+            wr_s32(w + WS_MUSIC_CURRENT, MUSIC_NONE);
+            w[WS_MUSIC_STATUS] = 0;
+            sound_play_music(0, 0);
+        } else {
+            wr_s32(w + WS_MUSIC_CURRENT, next);
+            w[WS_MUSIC_STATUS] = (u8)rd_s32(w + WS_MUSIC_NEXT_STATUS);
+            if (have) {
+                sound_play_music(music_id(next), g_sound_music_volume);
+            }
+        }
+        music_done(w);
+        break;
+    case 2:
+        g_world.music_volume = sound_music_volume();
+        w[WS_MUSIC_STATUS] = 4;
+        break;
+    case 4:
+        g_world.music_volume -= 150;
+        if (g_world.music_volume > -2500) {
+            sound_set_music_volume(g_world.music_volume);
+            break;
+        }
+        g_world.music_volume = SOUND_SILENCE;
+        if (next == MUSIC_NONE) {
+            wr_s32(w + WS_MUSIC_CURRENT, MUSIC_NONE);
+            w[WS_MUSIC_STATUS] = 0;
+            sound_play_music(0, 0);
+            music_done(w);
+            break;
+        }
+        w[WS_MUSIC_STATUS] = 8;
+        sound_play_music(0, 0);
+        wr_s32(w + WS_MUSIC_CURRENT, next);
+        g_world.music_volume = -2500;
+        if (have) {
+            sound_play_music(music_id(next), -2500);
+        }
+        break;
+    case 8:
+        g_world.music_volume += 150;
+        if (g_world.music_volume >= g_sound_music_volume) {
+            sound_set_music_volume(g_sound_music_volume);
+            w[WS_MUSIC_STATUS] = (u8)rd_s32(w + WS_MUSIC_NEXT_STATUS);
+            music_done(w);
+        } else {
+            sound_set_music_volume(g_world.music_volume);
+        }
+        break;
+    default:
+        break;
     }
 }
 
@@ -1344,6 +1714,20 @@ static int item_at(int i, int n, int x, int y)
     return x >= ix && x <= ix + 40 && y >= iy && y <= iy + 40;
 }
 
+/* g_reaction_functions (0x445198): the player names the item under the
+ * pointer. Only chapter 1's (0x41C090) so far. */
+static void item_reaction(int item)
+{
+    switch (rd_u32(g_world.file.world + WS_CHAPTER)) {
+    case 1:
+        speech_reaction(item == 0 ? 61 : item == 1 ? 69 : 0);
+        break;
+    default:
+        san_log("item %d: the chapter's Reaction_ not written yet\n", item + 1);
+        break;
+    }
+}
+
 /* sntrm.exe 0x40DE20 Actor_updateAndDraw: the item icons, the one under
  * the pointer lit. Not yet: the item's name spoken when the pointer
  * comes onto it (g_reaction_functions, 0x445198), and chapter 4's
@@ -1364,7 +1748,8 @@ static void draw_items(void)
         world_item_place(i, n, &x, &y);
         if (g_world.pointer_x >= 0 && item_at(i, n, g_world.pointer_x, g_world.pointer_y)) {
             if (rd_s32(w + WS_ITEM_HOVER) != i + 1) {
-                san_log("item %d under the pointer (its name is not spoken yet)\n", item);
+                sound_play(0x80120003u, 0, g_sound_sfx_volume, 0);
+                item_reaction(item - 1);
             }
             wr_s32(w + WS_ITEM_HOVER, i + 1);
             lit = 1;
@@ -1397,6 +1782,7 @@ static void pick_item(int x, int y)
     if (i < n) {
         static const int chapter9[3] = { 2206, 2207, 2208 };
 
+        sound_play(0x80120004u, 0, g_sound_sfx_volume, 0);
         if (rd_u32(g_world.file.world + WS_CHAPTER) == 9 && i < 3) {
             int k = world_action_index(chapter9[i]);
 
@@ -1408,6 +1794,7 @@ static void pick_item(int x, int y)
         }
     }
     actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
+    sound_play(0x80120005u, 0, g_sound_sfx_volume, 0);
 }
 
 /* sntrm.exe 0x4341E0 Scene_hitTestPixel: whether (x, y), relative to
@@ -1732,7 +2119,9 @@ int world_click(int x, int y, int walking, int *type)
         }
         return i;
     }
-    /* The inventory opens or closes (sound 0x80120003 or 0x80120002). */
+    /* The inventory opens or closes. */
+    sound_play(status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10 ? 0x80120002u : 0x80120005u, 0,
+               g_sound_sfx_volume, 0);
     actor_update_status(g_world.player, status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10
                                             ? ACTOR_STATUS_ENABLED
                                             : ACTOR_STATUS_6);

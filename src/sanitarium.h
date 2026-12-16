@@ -21,6 +21,7 @@ typedef uint32_t u32;
 typedef int8_t s8;
 typedef int16_t s16;
 typedef int32_t s32;
+typedef uint64_t u64;
 
 #ifndef SAN_VERSION
 #define SAN_VERSION "dev"
@@ -56,6 +57,12 @@ static inline u32 rd_u32(const u8 *p)
 static inline s32 rd_s32(const u8 *p)
 {
     return (s32)rd_u32(p);
+}
+
+static inline void wr_u16(u8 *p, u16 v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
 }
 
 static inline void wr_u32(u8 *p, u32 v)

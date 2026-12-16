@@ -61,7 +61,8 @@ enum text_align {
 int text_draw_wrapped(int first, int count, enum text_align align, int x, int y,
                       int spacing, int width, const char *s);
 
-/* sntrm.exe 0x414690 Text_drawSubtitles */
+/* sntrm.exe 0x414690 Text_drawSubtitles: 600 wide at x 20 of the 640 x
+ * 480 view (g_screen.origin_x). */
 void text_draw_subtitles(const char *s, resource_id font, int y);
 
 /* The string resource `id`, from the text pack. */

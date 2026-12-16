@@ -37,6 +37,8 @@ enum {
     WS_BACKGROUND = 0x1C,       /* resource id of the background graphic */
     WS_CURSORS = 0x20,          /* resource ids of the cursors (scroll, hand,
                                  * look, talk, grab ...) up to WS_PALETTE */
+    WS_FONT1 = 0x54,            /* fonts, among the cursors: speech in */
+    WS_FONT3 = 0x5C,            /* "{" texts, and the others */
     WS_PALETTE = 0x60,          /* resource id of the palette graphic */
     WS_SHADE_TABLES = 0x64,     /* 3 resource ids of 64 KB colour tables */
     WS_COORDS = 0x98,           /* 3 x s32: a pan's target x, y, step */
@@ -46,12 +48,22 @@ enum {
     WS_ACTION_COUNT = 0x90,     /* u32, action areas */
     WS_OBJECT_COUNT = 0x94,     /* u32, objects ("barriers" in 2010) */
     WS_ACTOR_COUNT = 0xB4,      /* u32 */
+    WS_STEREO_REVERSED = 0xB8,  /* s32, the "Reverse Stereo" setting */
     WS_SCENE_RECTS = 0xBC,      /* RECTs (4 x s32) the actors stay in */
     WS_SCENE_RECT = 0x11C,      /* s32, the one in use */
     WS_SCENE_SCRIPT = 0x124,    /* s32, queued on entry (1 in every scene) */
     WS_ITEM_HOVER = 0x120,      /* field_120: item under the pointer + 1 */
     WS_RESOURCES = 0x128,       /* the scene's own graphics: palettes,
                                  * fonts, the extra cursors ... */
+    WS_PLAYER_TYPE = 0x2C0,     /* s32: whose voice the player has (0 Max,
+                                 * 1 .. 3), set on entry per chapter */
+    WS_AMBIENT = 0x38C,         /* AMBIENT_RECORD_SIZE each, up to 15 */
+    WS_AMBIENT_COUNT = 0x6D4,   /* s32 */
+    WS_MUSIC_STATUS = 0x6D8,    /* u8: 1 playing, 2 4 8 the fade (world.c) */
+    WS_MUSIC_CURRENT = 0x6DC,   /* s32, entry in pack 2; MUSIC_NONE */
+    WS_MUSIC_CHANGE = 0x6E0,    /* s32, 1: a change is under way */
+    WS_MUSIC_NEXT = 0x6E4,      /* s32, the entry to change to */
+    WS_MUSIC_NEXT_STATUS = 0x6E8, /* s32, how: 1 at once, 2 a fade in */
     WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
     WS_ITEM_ICONS_LIT = 0xD6A48, /* resource id per item 1 .. 16 (+4 * item;
                                  * +0 holds the polygon count) */
@@ -60,6 +72,38 @@ enum {
     WS_PATHS = 0xC4F74,         /* PATH_RECORD_SIZE each, one per actor */
     WS_ACTIONS = 0xD6B4C        /* ACTION_RECORD_SIZE each */
 };
+
+/* An ambient sound, from WS_AMBIENT (Scene_updateAmbientSounds,
+ * 0x409BA0, steps 0x38; 15 of them end at WS_AMBIENT_COUNT). Checked in
+ * all 13 files: resources in the scene's pack, flags game flags. */
+#define AMBIENT_RECORD_SIZE 0x38
+#define AMBIENT_MAX 15
+enum {
+    AMBIENT_POSITIONAL = 0x00,  /* s32: volume and pan from x, y */
+    AMBIENT_FLAGS = 0x04,       /* u8: AMBIENT_LOOP .. */
+    AMBIENT_RESOURCE = 0x08,
+    AMBIENT_DELTA = 0x0C,       /* s32: the volume less delta * delta */
+    AMBIENT_ATTENUATION = 0x10, /* s32: how far it carries */
+    AMBIENT_DELAY = 0x14,       /* s32: minutes, or seconds when < 0 */
+    AMBIENT_GAME_FLAGS = 0x18,  /* 6 x s32, game_flags_match */
+    AMBIENT_X = 0x30,
+    AMBIENT_Y = 0x34
+};
+enum {
+    AMBIENT_LOOP = 1,
+    AMBIENT_RANDOM = 2,         /* 10 chances in 10000 a frame */
+    AMBIENT_TIMED = 4,          /* every AMBIENT_DELAY */
+    AMBIENT_ONCE = 8
+};
+#define MUSIC_NONE (-666)
+
+/* An object's sound slot (Object_playSounds, 0x409880): resource, loops,
+ * attenuation, delta. Its frame sounds: resource, frame, slot,
+ * attenuation, loops, delta; in frame order, ended by resource 0. */
+#define OBJ_SLOT_SIZE 16
+#define OBJ_SLOTS 16
+#define OBJ_FRAME_SOUND_SIZE 24
+#define OBJ_FRAME_SOUNDS_MAX 50
 
 /* An actor record, from WS_ACTORS. 0x9A4 bytes: the stride of
  * g_scene.actors in the export (2468 * index); the 2010 script read
@@ -172,6 +216,10 @@ enum {
     OBJ_PRIORITY = 0xC4,
     OBJ_SCRIPT = 0xC8,          /* run when clicked (Scene_handleHit) */
     OBJ_SOUND = 0x6A0,          /* a sound playing, stopped by a click */
+    OBJ_SOUND_SLOTS = 0xCC,     /* 16 x OBJ_SLOT_SIZE: the sounds playing */
+    OBJ_FRAME_SOUNDS = 0x1CC,   /* 50 x OBJ_FRAME_SOUND_SIZE, by frame */
+    OBJ_SOUND_X = 0x680,        /* where they come from; 0, 0: the frame's */
+    OBJ_SOUND_Y = 0x684,        /* centre */
     OBJ_TRANSPARENCY = 0x67C,   /* 1..3 crossfade, 4.. translucent */
     OBJ_TRACK = 0x688,          /* 1: the frame centre is followed */
     OBJ_RANDOM_COUNT = 0x68C    /* random resources to pick from */

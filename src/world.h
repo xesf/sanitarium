@@ -37,6 +37,9 @@ struct world {
      * g_scene_offsetAdd, and the 4:3 view's start, g_scene_xLeft and
      * g_scene_yTop, all floats in the original. */
     float pan_index, pan_add, pan_x, pan_y;
+    u32 ambient_next[AMBIENT_MAX];  /* 0x5433E4: when a timed one plays */
+    int ambient_done[AMBIENT_MAX];  /* 0x5433A8: a once one has played */
+    int music_volume;               /* g_scene_music_volume (0x44E1D8) */
     int pointer_x, pointer_y;   /* the pointer on the background, for the
                                  * inventory's highlight; -1: none */
     int object_x, object_y;     /* g_object_x / g_object_y: centre of the
@@ -144,6 +147,19 @@ void world_item_place(int i, int n, int *x, int *y);
 
 /* A background point where a click hits the object, or 0. */
 int world_object_point(int index, int *x, int *y);
+
+/* sntrm.exe 0x4094C0 Sound_calculateVolumeAdjustement: a sound at a
+ * background point, quieter the further it is from the player (or from
+ * object_x, y when set), by `attenuation`; less delta * delta. */
+int world_sound_volume(int x, int y, int attenuation, int delta);
+
+/* sntrm.exe 0x409420 Sound_calculatePanningAtPoint: from the point's
+ * place in the 640 wide view. */
+int world_sound_pan(int x, int y);
+
+/* sntrm.exe 0x409EC0 Sound_changeMusic: to entry `music` of pack 2, at
+ * once (how 1) or with a fade (how 2); the change runs in the frames. */
+void world_change_music(int music, int how);
 
 /* sntrm.exe 0x40EA50 Scene_hitTest, at a background point. */
 int world_hit_test(int x, int y, int *type);

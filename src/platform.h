@@ -167,6 +167,21 @@ int platform_video_is_fullscreen(void);
  * draws its own cursor. */
 void platform_show_system_cursor(int show);
 
+/* ---- audio ------------------------------------------------------------ */
+
+/* Fills `frames` frames of 16 bit stereo, interleaved, from the host's
+ * audio thread. */
+typedef void (*platform_audio_fn)(s16 *out, int frames, void *user);
+
+/* Starts the output at `rate` Hz. Returns 0 when there is none; the game
+ * then runs silent. Replaces DirectSound (Sound_init, sntrm.exe 0x4311F0). */
+int platform_audio_open(int rate, platform_audio_fn fn, void *user);
+void platform_audio_close(void);
+
+/* Keeps the audio thread out while the engine changes what it mixes. */
+void platform_audio_lock(void);
+void platform_audio_unlock(void);
+
 /* ---- time ------------------------------------------------------------- */
 
 /* Milliseconds since platform_video_init. Replaces Game_getTick
