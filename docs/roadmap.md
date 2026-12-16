@@ -81,7 +81,8 @@ which come with the rest of the game.
       while walking.
 - [x] Dialogue with the d-pad (the keyword list, an underline for the
       focus).
-- [ ] Menus with the d-pad (with `Menu_`).
+- [x] Menus with the d-pad (with `Menu_`): the directions move between
+      the lines, Confirm chooses, Cancel goes back.
 - [ ] A pad layout for each puzzle (the VCR: done; the directions move
       between its parts, the best lined up first).
 - [x] A debug menu (`--debug` or SAN_DEBUG; F1, or Select held with
@@ -103,7 +104,7 @@ See `controls.md`.
       `--encounter` and the debug menu start one (the original's debug
       command 5).
 - [x] Encounter variables and keywords in the save files.
-- [ ] The subtitles setting in the menu.
+- [x] The subtitles setting in the menu.
 - [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
 - [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
       VCR done).
@@ -147,7 +148,13 @@ See `controls.md`.
       menu's save and load lines, `--save` and `--load`.
 - [x] `Config_`: config.ini in the save folder, the original's values by
       name, our own in [Port].
-- [ ] `Menu_` (with the pad), the scene titles, the CD prompt.
+- [x] `Menu_` (with the pad) and the game's start: the logo, the menu or
+      a new game, the opening movie; Escape and Start open the menu in
+      the game; the end of the game rolls the credits. The scene titles.
+      The CD prompt is discarded (one data folder).
+- [ ] The menu: a movie view setting; the gamma level in the scenes (the
+      menu applies it); reverse stereo heard; save names typed with a
+      pad (an on-screen keyboard; the pad saves the default name now).
 - [ ] Load a save made by the original game (none at hand to check).
 - [ ] Play through every chapter, and compare with the original.
 

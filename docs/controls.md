@@ -38,6 +38,7 @@ he can act on.
 | Back, put away the held item, skip a line | B | Backspace, Escape |
 | Show every hotspot | X or L2, hold | H, hold |
 | Menu | Start | Escape |
+| Quick save / quick load (slot 25) | | F5 / F9 |
 | Wide / 4:3 with bars | Select (when let go) | F2 |
 | Full screen | | F11, Alt+Return |
 | Debug menu (only with `--debug`) | Select held, then Start | F1 |
@@ -104,6 +105,21 @@ button. On the boards they move between the letters left on the board
 and, under it, the slots filled; when a letter is used the focus goes
 to the nearest one left (any puzzle whose parts go away does the same).
 
+### The menu
+
+Escape or Start opens the menu (`Menu_show`), unless a cut scene runs;
+Escape first cuts a line of speech short, as in the original. A click
+chooses an icon or a line, as in the original. Without a pointer, the
+directions move a highlight between the icons, and on a screen between
+its lines (the "-" and "+" of a volume are left and right of each
+other), A chooses, and B goes back: to the icons, from a Yes / No
+question to its No, and from the icons to the game. The eye looks at
+the line in focus.
+
+A save's name is typed on the keyboard; Return saves it, Escape keeps
+the old one, Backspace erases a letter. With a pad, A saves the name
+the game proposes ("Chapter 1" ...), X erases a letter, B gives up.
+
 ### Rumble
 
 Planned for hits and other strong moments in the story. Hosts
@@ -112,5 +128,8 @@ that cannot do it ignore it.
 ## Changing the bindings
 
 The original had a keyboard settings screen (`Menu_update_keyboardconfig`,
-`Config_isKeyAssigned`). It will be reimplemented and extended to the
-gamepad. Until then, the bindings are in `src/input.c`.
+`Config_isKeyAssigned`) for six keys. The menu's Keyboard Config shows
+the two of them that this game has (quick save F5, quick load F9) and
+cannot change them; the player switch of chapter 9 is in the inventory
+ring. The bindings are in `src/input.c`; a screen that changes them, for
+keys and pads, is still to come.

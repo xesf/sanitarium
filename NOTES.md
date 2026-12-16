@@ -471,6 +471,40 @@ placed by the machine code (queue at 0x543428):
 - Volume: Utils_convertVolume makes "Cinematic Volume" (-500) linear,
   32768 at 0.
 
+## Menu and the game's start (checked)
+
+- Start (Menu_eventHandler's first WM_ASYLUM_INIT, 0x41A500): MOV000
+  (the logo), then a new game when no slot 0 .. 24 has a save, else the
+  menu. A new game (Game_restart 0x415830, Game_startGame mode 0,
+  Game_playIntro 0x41B630): scene 5, MOV001, the scene's music, game
+  flags 4 and 12, then sound 0x80120007 over black, waited for.
+- Pack 1: 0x00 the background (frame 1 with the icons, 0 behind a
+  screen), 0x01 the eye (10 frames; drawn through table 3 behind a
+  screen), 0x02 / 0x03 the cursors, 0x04 + i the icons, 0x10 the font,
+  0x16 the lit font, 0x11 the palette, 0x12 .. 0x15 the tables; the
+  credits 0x17 .. 0x1E, the end's 0x1F .. 0x25; music 0x26 (credits),
+  0x27 (menu), 0x28 (end); test sounds 0x29 .. 0x2B; the icons' names
+  spoken 0x2C + i; the end's line 0x38. All drawn at (0, 0).
+- Tables in the exe, read from the file and matching the values IDA
+  named them after: the icons' rectangles 0x4418C0 (12 x RECT), the eye
+  0x4418B0 (260, 229, 379, 245), the eye's frame per direction 0x441560
+  (3 5 1 7 4 8 2 6), the line positions from 0x441650 (Yes 247,273;
+  No 369,273; Prev 30,340; Next 550,340; Main Menu 300,340; audio's
+  Main Menu 220,360 and Test 360,360; Return To Game's 285,273), the
+  default save name's number per chapter 0x441520 (0 1 .. 9 4 4 8 9).
+- Text (pack 0): the icons' names 0x51D + i, the screens 0x529 .. 0x5A6,
+  the movies' names 0x54F + n, the credits 0x5A7 + line (362 lines of
+  24 pixels, from x 320), "No game has been loaded" 0x712, the chapter
+  names 0x713 + chapter.
+- The menu runs at 55 ms ticks: the icons' frames, the blink of the
+  name's cursor, the credits' 2 pixels, the messages (30 ticks saved,
+  60 for a failed load).
+- Scene titles (SceneTitle_*): World Stats 0x2B8 is the title graphic and
+  0x2BC its palette, the two entries before the scene pack's last
+  (checked in SCN.005 .. SCN.017, e.g. 0x800500CC / 0x800500CD); the
+  spinner 0x80120011 at x -290 + 580 x progress, the font 0x80120012,
+  the chapter's name centred on x 332, y 30.
+
 ## Chapter code and puzzles (checked)
 
 - g_specFunctions at 0x445158: 14 entries by chapter, 0 for chapter 0;
