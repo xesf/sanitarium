@@ -254,6 +254,27 @@ static int big_decode(struct tree *t, struct bits *b)
 
 enum { TREE_MAP, TREE_COLOUR, TREE_FULL, TREE_KIND };
 
+/* The header's fields (see the layout above). */
+enum {
+    SMK_WIDTH = 0x04,
+    SMK_HEIGHT = 0x08,
+    SMK_FRAMES = 0x0C,
+    SMK_RATE = 0x10,
+    SMK_FLAGS = 0x14,
+    SMK_TREE_SIZE = 0x34,
+    SMK_AUDIO = 0x48,
+    SMK_HEADER_SIZE = 0x68
+};
+
+enum { SMK_RING_FRAME = 1, SMK_INTERLACED = 2, SMK_DOUBLED = 4 };
+
+/* A track's sound flags. */
+#define SMK_AUDIO_COMPRESSED 0x80000000u
+#define SMK_AUDIO_PRESENT 0x40000000u
+#define SMK_AUDIO_16BIT 0x20000000u
+#define SMK_AUDIO_STEREO 0x10000000u
+#define SMK_AUDIO_RATE 0xFFFFFFu
+
 struct smk {
     FILE *file;
     int width, height, frames;
@@ -282,7 +303,7 @@ static u32 rd32(const u8 *p)
 struct smk *smk_open(const char *path)
 {
     struct smk *s;
-    u8 h[0x68];
+    u8 h[SMK_HEADER_SIZE];
     u8 *table, *trees;
     u32 tree_size, count, i;
     long at;
@@ -298,20 +319,20 @@ struct smk *smk_open(const char *path)
         smk_close(s);
         return NULL;
     }
-    s->width = (int)rd32(h + 4);
-    s->height = (int)rd32(h + 8);
-    s->frames = (int)rd32(h + 0x0C);
-    rate = (s32)rd32(h + 0x10);
+    s->width = (int)rd32(h + SMK_WIDTH);
+    s->height = (int)rd32(h + SMK_HEIGHT);
+    s->frames = (int)rd32(h + SMK_FRAMES);
+    rate = (s32)rd32(h + SMK_RATE);
     s->frame_us = rate > 0 ? (u32)rate * 1000u : rate < 0 ? (u32)-rate * 10u : 100000u;
-    s->flags = rd32(h + 0x14);
-    tree_size = rd32(h + 0x34);
-    s->audio_flags = rd32(h + 0x48);
+    s->flags = rd32(h + SMK_FLAGS);
+    tree_size = rd32(h + SMK_TREE_SIZE);
+    s->audio_flags = rd32(h + SMK_AUDIO);
     if (s->width <= 0 || s->width > 4096 || s->height <= 0 || s->height > 4096 || s->frames <= 0
         || s->frames > 100000 || (s->width & 3) || (s->height & 3) || tree_size > (1u << 24)) {
         smk_close(s);
         return NULL;
     }
-    count = (u32)s->frames + (s->flags & 1);
+    count = (u32)s->frames + (s->flags & SMK_RING_FRAME);
     table = malloc(5 * (size_t)count);
     trees = malloc((size_t)tree_size + 4);
     s->sizes = malloc(4 * (size_t)count);
@@ -376,8 +397,8 @@ int smk_width(const struct smk *s) { return s->width; }
 int smk_height(const struct smk *s) { return s->height; }
 int smk_frame_count(const struct smk *s) { return s->frames; }
 u32 smk_frame_us(const struct smk *s) { return s->frame_us; }
-int smk_interlaced(const struct smk *s) { return (s->flags & 2) != 0; }
-int smk_doubled(const struct smk *s) { return (s->flags & 4) != 0; }
+int smk_interlaced(const struct smk *s) { return (s->flags & SMK_INTERLACED) != 0; }
+int smk_doubled(const struct smk *s) { return (s->flags & SMK_DOUBLED) != 0; }
 int smk_frame(const struct smk *s) { return s->frame; }
 const u8 *smk_pixels(const struct smk *s) { return s->pixels; }
 const u8 *smk_palette(const struct smk *s) { return s->palette; }
@@ -385,11 +406,11 @@ int smk_palette_changed(const struct smk *s) { return s->palette_changed; }
 
 void smk_audio_format(const struct smk *s, int *rate, int *channels, int *bits)
 {
-    int on = (s->audio_flags & 0x40000000u) != 0;
+    int on = (s->audio_flags & SMK_AUDIO_PRESENT) != 0;
 
-    *rate = on ? (int)(s->audio_flags & 0xFFFFFF) : 0;
-    *channels = s->audio_flags & 0x10000000u ? 2 : 1;
-    *bits = s->audio_flags & 0x20000000u ? 16 : 8;
+    *rate = on ? (int)(s->audio_flags & SMK_AUDIO_RATE) : 0;
+    *channels = s->audio_flags & SMK_AUDIO_STEREO ? 2 : 1;
+    *bits = s->audio_flags & SMK_AUDIO_16BIT ? 16 : 8;
 }
 
 int smk_audio(const struct smk *s, const s16 **samples)
@@ -466,15 +487,15 @@ static int audio_room(struct smk *s, int n)
  * the differences. */
 static int read_audio(struct smk *s, const u8 *p, u32 size)
 {
-    int stereo = (s->audio_flags & 0x10000000u) != 0;
-    int wide = (s->audio_flags & 0x20000000u) != 0;
+    int stereo = (s->audio_flags & SMK_AUDIO_STEREO) != 0;
+    int wide = (s->audio_flags & SMK_AUDIO_16BIT) != 0;
     struct tree t[4];
     struct bits b;
     u32 bytes, n, i;
     int pred[2] = { 0, 0 }, k, ok = 1;
 
     s->audio_count = 0;
-    if (!(s->audio_flags & 0x80000000u)) {
+    if (!(s->audio_flags & SMK_AUDIO_COMPRESSED)) {
         /* Not compressed: the samples as they are. */
         n = wide ? size / 2 : size;
         if (!audio_room(s, (int)n)) {
