@@ -48,7 +48,7 @@ int movie_view_from_name(const char *name)
 enum { CAPTIONS_MAX = 64 };
 #define CAPTION_TOP 400     /* the caption rows, 400 .. 480 */
 #define CAPTION_LINE 20     /* a caption line's height */
-#define CAPTION_BAR 64      /* the fit view's bars with subtitles: 3 lines */
+#define CAPTION_PAD 6       /* the black box round a caption over the picture */
 #define CAPTION_FONT 0x80010039u
 
 struct caption {
@@ -158,15 +158,14 @@ static int open_player(struct player *pl, int number)
 }
 
 /* Where the picture goes on the view, as g_movie_view asks: centred,
- * with even bars. Not the original's placement in the fit view: with
- * subtitles on, each bar keeps CAPTION_BAR rows, and the captions go in
- * the bottom one. */
+ * with even bars. Not the original's placement in the fit view, which
+ * kept the caption rows free (a thin bar above, a thick one below): the
+ * captions go in the bottom bar, or on a black box over the picture. */
 static void place(int sw, int sh, int *x, int *y, int *w, int *h)
 {
     if (g_movie_view == MOVIE_VIEW_FIT) {
         /* The larger scale that keeps both sides in, in 1/1000. */
-        int room = g_screen.height - (g_movie_subtitles ? 2 * CAPTION_BAR : 0);
-        int by_w = g_screen.width * 1000 / sw, by_h = room * 1000 / sh;
+        int by_w = g_screen.width * 1000 / sw, by_h = g_screen.height * 1000 / sh;
         int k = SAN_MIN(by_w, by_h);
 
         *w = sw * k / 1000;
@@ -250,9 +249,10 @@ static void draw_picture(const struct smk *s)
 }
 
 /* A caption's text, centred in the bar from row `top` to the screen's
- * bottom (the caption font loaded). Returns 0 when it does not fit and
- * goes up over the picture. In the original's caption rows (top 400)
- * it is placed as the original does. */
+ * bottom (the caption font loaded). Too long for the bar, it goes up
+ * from the bottom edge on a black box over the picture, and 0 is
+ * returned. In the original's caption rows (top 400) it is placed as
+ * the original does. */
 static int draw_caption_text(const char *t, int top)
 {
     int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, top, 20, 620, t);
@@ -266,8 +266,12 @@ static int draw_caption_text(const char *t, int top)
     } else {
         y = top + (g_screen.height - top - CAPTION_LINE * lines) / 2;
         if (y < top) {
-            /* Too long for the bar: up from the bottom edge. */
-            y = g_screen.height - 4 - CAPTION_LINE * lines;
+            /* One line is as wide as its text; more fill the width. */
+            int bw = (lines == 1 ? text_width(t) : 620) + 2 * CAPTION_PAD;
+            int bh = CAPTION_LINE * lines + 2 * CAPTION_PAD;
+
+            y = g_screen.height - CAPTION_PAD - CAPTION_LINE * lines;
+            screen_fill_rect((g_screen.width - bw) / 2, g_screen.height - bh, bw, bh, 0);
             fits = 0;
         }
     }
