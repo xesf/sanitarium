@@ -132,14 +132,16 @@ void actor_update_status(int index, enum actor_status status)
         break;
     case ACTOR_STATUS_WALKING:
     case ACTOR_STATUS_12:
-        if (chapter() == 2 && index == g_world.player && (old == 18 || old == 16 || old == 17)) {
+        if (chapter() == 2 && index == g_world.player
+            && (old == ACTOR_STATUS_18 || old == ACTOR_STATUS_16 || old == ACTOR_STATUS_17)) {
             return;
         }
-        if (old != 15 && old != 18 && old != 14 && old != 4 && old != 9) {
+        if (old != ACTOR_STATUS_15 && old != ACTOR_STATUS_18 && old != ACTOR_STATUS_14
+            && old != ACTOR_STATUS_ENABLED && old != ACTOR_STATUS_IDLE) {
             return;
         }
         set_animation(index, 0);
-        if (old == 18 || old == 14 || old == 15) {
+        if (old == ACTOR_STATUS_18 || old == ACTOR_STATUS_14 || old == ACTOR_STATUS_15) {
             status = ACTOR_STATUS_12;
         }
         break;
@@ -184,23 +186,23 @@ void actor_update_from_direction(int index, int direction)
         return;
     }
     switch (get(index, ACTOR_STATUS)) {
-    case 4:
-    case 5:
-    case 14:
+    case ACTOR_STATUS_ENABLED:
+    case ACTOR_STATUS_DISABLED:
+    case ACTOR_STATUS_14:
         set(index, ACTOR_RESOURCE, (int)actor_graphic(index, 5));
         set(index, ACTOR_FRAME_COUNT, frame_count((u32)get(index, ACTOR_RESOURCE)));
         break;
-    case 18:
+    case ACTOR_STATUS_18:
         if (chapter() == 2 && index == 11) {
             set(index, ACTOR_RESOURCE, (int)actor_graphic(index, 0));
         }
         break;
-    case 1:
-    case 2:
-    case 12:
+    case ACTOR_STATUS_WALKING:
+    case ACTOR_STATUS_WALKING_PATH:
+    case ACTOR_STATUS_12:
         set(index, ACTOR_RESOURCE, (int)actor_graphic(index, 0));
         break;
-    case 8:
+    case ACTOR_STATUS_8:
         set(index, ACTOR_RESOURCE, (int)actor_graphic(index, 20));
         break;
     default:
@@ -427,15 +429,15 @@ void actor_move(int index, int direction, int delta)
 {
     set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);
     switch (get(index, ACTOR_STATUS)) {
-    case 18:
+    case ACTOR_STATUS_18:
         if (chapter() == 2) {
             move_point(index, direction, delta);
         }
         break;
-    case 1:
-    case 2:
-    case 12:
-    case 13:
+    case ACTOR_STATUS_WALKING:
+    case ACTOR_STATUS_WALKING_PATH:
+    case ACTOR_STATUS_12:
+    case ACTOR_STATUS_13:
         move_point(index, direction, delta);
         set(index, ACTOR_FRAME, (get(index, ACTOR_FRAME) + 1) % SAN_MAX(get(index, ACTOR_FRAME_COUNT), 1));
         break;
@@ -661,7 +663,7 @@ static void update_once(int index)
 {
     int frame = get(index, ACTOR_FRAME), status = get(index, ACTOR_STATUS);
 
-    if (chapter() == 2 && frame == 6 && status > 11) {
+    if (chapter() == 2 && frame == 6 && status >= ACTOR_STATUS_12) {
         if (index == g_world.player) {
             chapter2_status19_player();
         }
@@ -819,37 +821,37 @@ void actor_update(int index)
     }
     status = get(index, ACTOR_STATUS);
     switch (status) {
-    case 1:
+    case ACTOR_STATUS_WALKING:
         walk_straight(index);
         break;
-    case 2:
-    case 13:
+    case ACTOR_STATUS_WALKING_PATH:
+    case ACTOR_STATUS_13:
         walk_path(index);
         break;
-    case 3:
-    case 19:
+    case ACTOR_STATUS_3:
+    case ACTOR_STATUS_19:
         update_once(index);
         break;
-    case 4:
+    case ACTOR_STATUS_ENABLED:
         if (get(index, ACTOR_KIND) != 5) {
             update_enabled(index);
         }
         break;
-    case 5:
+    case ACTOR_STATUS_DISABLED:
         next_frame(index);
         maybe_idle(index);
         break;
-    case 6:
-    case 10:
+    case ACTOR_STATUS_6:
+    case ACTOR_STATUS_10:
         next_frame(index);
         break;
-    case 7:
+    case ACTOR_STATUS_7:
         if (g_actor_enable_status7) {
             g_actor_enable_status7 = 0;
             actor_update_status(index, ACTOR_STATUS_ENABLED);
         }
         break;
-    case 8:
+    case ACTOR_STATUS_8:
         /* Talking until its speech ends; with no sound yet, it ends now. */
         if (g_world.encounter || get(index, ACTOR_SOUND) == 0) {
             next_frame(index);
@@ -858,10 +860,10 @@ void actor_update(int index)
             set(index, ACTOR_SOUND, 0);
         }
         break;
-    case 9:
+    case ACTOR_STATUS_IDLE:
         update_idle(index);
         break;
-    case 12:
+    case ACTOR_STATUS_12:
         if (chapter() == 2 && chapter2_update(index)) {
             return;
         }
@@ -870,7 +872,7 @@ void actor_update(int index)
         }
         walk_straight(index);
         break;
-    case 14:    /* sntrm.exe 0x40CA40 Actor_updateStatus14 */
+    case ACTOR_STATUS_14:    /* sntrm.exe 0x40CA40 Actor_updateStatus14 */
         next_frame(index);
         set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);
         if (chapter() == 2) {
@@ -879,17 +881,17 @@ void actor_update(int index)
             chapter11_update(index);
         }
         break;
-    case 15:
-    case 16:
-    case 17:
-    case 18:
+    case ACTOR_STATUS_15:
+    case ACTOR_STATUS_16:
+    case ACTOR_STATUS_17:
+    case ACTOR_STATUS_18:
         if (chapter() == 2) {
             chapter2_update(index);
         } else if (chapter() == 11) {
             chapter11_update(index);
         }
         break;
-    case 21:
+    case ACTOR_STATUS_21:
         chapter9_status21(index);
         break;
     default:
