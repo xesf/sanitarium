@@ -18,6 +18,13 @@
  *   --walk=<x>,<y>       the player walks there first, in --shot
  *   --steer=<0..7>       the player walks by hand that way, in --shot
  *   --place=<x>,<y>      the player starts there, in --shot
+ *   --hits               list what can be clicked, in --shot
+ *   --flags=<n>,...      set these game flags (up to 8), in --shot
+ *   --script=<n>[,<v>]   queue script n for the player after the scene
+ *                        script, with the player's field 0x638 set to v,
+ *                        in --shot
+ *   --click=<x>,<y>[,<ms>]  a left click on that background point after
+ *                        ms, in --shot
  */
 
 #include <stdarg.h>
@@ -90,6 +97,10 @@ int main(int argc, char **argv)
     opt.steer = -1;
     opt.place_x = -1;
     opt.place_y = -1;
+    opt.click_x = -1;
+    opt.script = -1;
+    opt.field_638 = -1;
+    opt.click_y = -1;
 
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
@@ -119,12 +130,21 @@ int main(int argc, char **argv)
             sscanf(value, "%d,%d", &opt.cursor_x, &opt.cursor_y);
         } else if ((value = option(argv[i], "--place")) != NULL) {
             sscanf(value, "%d,%d", &opt.place_x, &opt.place_y);
+        } else if ((value = option(argv[i], "--click")) != NULL) {
+            sscanf(value, "%d,%d,%d", &opt.click_x, &opt.click_y, &opt.click_ms);
         } else if ((value = option(argv[i], "--steer")) != NULL) {
             opt.steer = atoi(value);
         } else if ((value = option(argv[i], "--walk")) != NULL) {
             sscanf(value, "%d,%d", &opt.walk_x, &opt.walk_y);
         } else if ((value = option(argv[i], "--time")) != NULL) {
             opt.time_ms = atoi(value);
+        } else if ((value = option(argv[i], "--script")) != NULL) {
+            sscanf(value, "%d,%d", &opt.script, &opt.field_638);
+        } else if ((value = option(argv[i], "--flags")) != NULL) {
+            sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.flags[0], &opt.flags[1], &opt.flags[2],
+                   &opt.flags[3], &opt.flags[4], &opt.flags[5], &opt.flags[6], &opt.flags[7]);
+        } else if (strcmp(argv[i], "--hits") == 0) {
+            opt.hits = 1;
         } else if (strcmp(argv[i], "--label") == 0) {
             opt.label = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
@@ -134,7 +154,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--script=n,v]\n", argv[0]);
             return 2;
         }
     }

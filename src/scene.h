@@ -91,6 +91,7 @@ enum {
     ACTOR_STEPS_EW = 0x8D0,     /* east and west */
     ACTOR_WANDER_AREA = 0x920,  /* action area id to wander in, or -1 */
     ACTOR_LAST_UPDATE = 0x928,  /* frame count of its last idle check */
+    ACTOR_SCRIPT = 0x92C,       /* run when clicked (Scene_handleHit) */
     ACTOR_ACTION_FLAGS = 0x930, /* bits the scripts test */
     ACTOR_SOUND = 0x93C,        /* speech resource playing, or 0 */
     ACTOR_COUNT_VALUE = 0x940,  /* numberValue01: a count kept with items */
@@ -158,6 +159,8 @@ enum {
     OBJ_CHANCE = 0xC0,          /* 1 in n per frame to restart */
     OBJ_ACTION_FLAGS = 0x88,    /* bits the scripts test (0x1A .. 0x3A) */
     OBJ_PRIORITY = 0xC4,
+    OBJ_SCRIPT = 0xC8,          /* run when clicked (Scene_handleHit) */
+    OBJ_SOUND = 0x6A0,          /* a sound playing, stopped by a click */
     OBJ_TRANSPARENCY = 0x67C,   /* 1..3 crossfade, 4.. translucent */
     OBJ_TRACK = 0x688,          /* 1: the frame centre is followed */
     OBJ_RANDOM_COUNT = 0x68C    /* random resources to pick from */

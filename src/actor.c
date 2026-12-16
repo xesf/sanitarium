@@ -278,11 +278,13 @@ static int frame_step(int index)
     return abs(actor_step(index, get(index, ACTOR_DIRECTION), walk_frame(index)));
 }
 
-/* sntrm.exe 0x40EF50 Actor_isOnScreen. The original's 640 x 480 view,
- * also in the wide view, so that who blocks whom does not change. */
-static int on_screen(int index)
+/* sntrm.exe 0x40EF50 Actor_isOnScreen: the actor's rect meets the 640 x
+ * 480 view, which in the wide view is its 4:3 middle; `wide` takes the
+ * whole wide view instead (what the player sees, for clicks). */
+int actor_on_screen(int index, int wide)
 {
-    int cx = world_camera_x(), cy = world_camera_y();
+    int cx = wide ? world_camera_x() : world_view43_x(), cy = world_camera_y();
+    int vw = wide ? g_screen.width : 640;
     int x1 = get(index, ACTOR_X1), y1 = get(index, ACTOR_Y1);
     int l = get(index, ACTOR_RECT) + x1, t = get(index, ACTOR_RECT + 4) + y1;
     int r = get(index, ACTOR_RECT + 8) + x1, b = get(index, ACTOR_RECT + 12) + y1;
@@ -290,7 +292,7 @@ static int on_screen(int index)
     if (!(get(index, ACTOR_FLAGS) & ACTOR_VISIBLE)) {
         return 0;
     }
-    return SAN_MAX(l, cx) < SAN_MIN(r, cx + 640) && SAN_MAX(t, cy) < SAN_MIN(b, cy + 480);
+    return SAN_MAX(l, cx) < SAN_MIN(r, cx + vw) && SAN_MAX(t, cy) < SAN_MIN(b, cy + 480);
 }
 
 /* sntrm.exe 0x406970 Scene_rectIntersect */
@@ -315,7 +317,7 @@ int actor_clear_of_others(int index, int x, int y, int direction)
     for (i = 0; i < n; i++) {
         int fx, fy, ohw, ohh, l, t, r, b;
 
-        if (i == index || on_screen(i) != 1 || get(i, ACTOR_KIND) != 0) {
+        if (i == index || actor_on_screen(i, 0) != 1 || get(i, ACTOR_KIND) != 0) {
             continue;
         }
         fx = get(i, ACTOR_X1) + get(i, ACTOR_X2);

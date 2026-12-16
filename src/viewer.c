@@ -22,12 +22,14 @@
 
 #include "actor.h"
 #include "cursor.h"
+#include "game.h"
 #include "input.h"
+#include "polygon.h"
 #include "screen.h"
+#include "script.h"
 #include "text.h"
 #include "viewer.h"
 #include "walk.h"
-#include "script.h"
 #include "world.h"
 
 #define FRAME_MS 16
@@ -164,17 +166,73 @@ static int viewer_follow_world(struct viewer *v, int headless)
     return 1;
 }
 
+/* The action area a click would use, for its outline. */
 static int viewer_hover(int px, int py)
 {
-    return world_action_at(px - g_world.view_x + world_camera_x(),
-                           py - g_world.view_y + world_camera_y());
+    int type, hit = world_hit_test(px - g_world.view_x + world_camera_x(),
+                                   py - g_world.view_y + world_camera_y(), &type);
+
+    return type == WORLD_HIT_AREA ? hit : -1;
 }
 
-static void viewer_walk_to(int x, int y)
+/* --hits: the action areas, objects and actors a click can use, with a
+ * point inside each (an area's polygon centre may lie outside it). */
+static void viewer_list_hits(void)
 {
-    wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
-    if (!actor_walk_to(g_world.player, x, y, 1)) {
-        printf("no way to (%d, %d)\n", x, y);
+    int i, n = scene_action_count(&g_world.file);
+
+    for (i = 0; i < n; i++) {
+        const u8 *a = scene_action(&g_world.file, i);
+        const u8 *poly = scene_polygon(&g_world.file, rd_s32(a + ACTION_POLYGON));
+        u32 type = rd_u32(a + ACTION_TYPE);
+
+        if ((type & 0x17) && poly != NULL) {
+            int k;
+
+            printf("area %d: game flags", i);
+            for (k = 0; k < 10; k++) {
+                if (rd_s32(a + ACTION_GAME_FLAGS + 4 * k) != 0) {
+                    printf(" %d", rd_s32(a + ACTION_GAME_FLAGS + 4 * k));
+                }
+            }
+            printf(", id %d, flags %X, script %d, rect (%d, %d) - (%d, %d)\n",
+                   rd_s32(a + ACTION_ID), (unsigned)type, rd_s32(a + ACTION_SCRIPT),
+                   rd_s32(poly + POLYGON_RECT), rd_s32(poly + POLYGON_RECT + 4),
+                   rd_s32(poly + POLYGON_RECT + 8), rd_s32(poly + POLYGON_RECT + 12));
+        }
+    }
+    n = scene_object_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        const u8 *o = scene_object(&g_world.file, i);
+
+        if (rd_u32(o + OBJ_ACTION_FLAGS) != 0) {
+            printf("object %d: id %d, flags %X, script %d, at (%d, %d)%s\n", i, rd_s32(o + OBJ_ID),
+                   (unsigned)rd_u32(o + OBJ_ACTION_FLAGS), rd_s32(o + OBJ_SCRIPT),
+                   rd_s32(o + OBJ_X), rd_s32(o + OBJ_Y),
+                   rd_u32(o + OBJ_FLAGS) & OBJECT_VISIBLE ? "" : ", hidden");
+        }
+    }
+    n = scene_actor_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+
+        if (rd_u32(a + ACTOR_ACTION_FLAGS) != 0) {
+            printf("actor %d: flags %X, script %d, feet (%d, %d)\n", i,
+                   (unsigned)rd_u32(a + ACTOR_ACTION_FLAGS), rd_s32(a + ACTOR_SCRIPT),
+                   rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2),
+                   rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2));
+        }
+    }
+}
+
+/* A left click on a background point, as the original's left button. */
+static void viewer_click(int x, int y, int walking)
+{
+    static const char *const kind[] = { "", "", "area", "object", "actor" };
+    int type, hit = world_click(x, y, walking, &type);
+
+    if (hit >= 0) {
+        printf("click (%d, %d): %s %d\n", x, y, kind[type], hit);
     }
 }
 
@@ -233,8 +291,8 @@ static void viewer_update(struct viewer *v)
     }
     viewer_steer(v);
     if (input_pointer_mode() && g_input.pointer_inside && input_pressed(INPUT_POINTER_PRIMARY)) {
-        viewer_walk_to(g_input.pointer_x - g_world.view_x + world_camera_x(),
-                       g_input.pointer_y - g_world.view_y + world_camera_y());
+        viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
+                     g_input.pointer_y - g_world.view_y + world_camera_y(), v->steer != 0);
     }
 
     if (input_pressed(INPUT_PAGE_NEXT)) viewer_step_scene(v, 1);
@@ -289,6 +347,15 @@ int viewer_run(const struct viewer_options *opt)
         u32 t;
 
         g_script_headless = 1;
+        {
+            int k;
+
+            for (k = 0; k < 8; k++) {
+                if (opt->flags[k] > 0) {
+                    game_flag_set(opt->flags[k]);
+                }
+            }
+        }
         if (opt->place_x >= 0) {
             actor_set_position(g_world.player, opt->place_x, opt->place_y, 8, 0);
         }
@@ -310,6 +377,17 @@ int viewer_run(const struct viewer_options *opt)
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             world_update(t);
+            if (opt->script >= 0 && script_in_queue(1) == 0 && g_world.scene == opt->scene) {
+                if (opt->field_638 >= 0) {
+                    wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_FIELD_638,
+                           opt->field_638);
+                }
+                script_queue(opt->script, g_world.player);
+                ((struct viewer_options *)opt)->script = -1;
+            }
+            if (opt->click_x >= 0 && t - FRAME_MS < (u32)opt->click_ms && t >= (u32)opt->click_ms) {
+                viewer_click(opt->click_x, opt->click_y, 0);
+            }
             if (g_world.next_scene != 0) {
                 printf("frame %u: the script asks for scene %d\n", (unsigned)g_world.frames,
                        g_world.next_scene);
@@ -317,6 +395,9 @@ int viewer_run(const struct viewer_options *opt)
                     break;
                 }
             }
+        }
+        if (opt->hits) {
+            viewer_list_hits();
         }
         world_draw();   /* sets the view offsets the hit test needs */
         if (opt->walk_x >= 0 || opt->steer >= 0) {

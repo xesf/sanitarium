@@ -964,3 +964,305 @@ void world_outline_action(int index, u8 colour)
                          colour);
     }
 }
+
+/* sntrm.exe 0x4341E0 Scene_hitTestPixel: whether (x, y), relative to
+ * the graphic's origin, lands on a non zero pixel of the frame. A
+ * mirrored frame is mirrored in the graphic's widest frame, as
+ * actors are drawn (the mirror axis -1). */
+static int hit_pixel(resource_id id, int frame, int x, int y, int mirrored)
+{
+    struct graphic_frame f;
+    int left, right, column;
+
+    if (x < 0 || y < 0 || !graphic_frame(id, frame, &f)) {
+        return 0;
+    }
+    if (mirrored) {
+        left = graphic_max_width(id) - f.x - f.width;
+        right = graphic_max_width(id) - f.x;
+    } else {
+        left = f.x;
+        right = f.x + f.width;
+    }
+    if (x < left || y < f.y || x >= right || y >= f.y + f.height) {
+        return 0;
+    }
+    column = mirrored ? left + f.width - 1 - x : x - left;
+    return f.pixels[(size_t)(y - f.y) * (size_t)f.width + (size_t)column] != 0;
+}
+
+static int actor_frame_shown(const u8 *a)
+{
+    int frame = rd_s32(a + ACTOR_FRAME), count = rd_s32(a + ACTOR_FRAME_COUNT);
+
+    return frame >= count ? 2 * count - frame - 1 : frame;
+}
+
+static int hit_actor_pixels(const u8 *a, int x, int y)
+{
+    return hit_pixel(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a),
+                     x - rd_s32(a + ACTOR_X1) - rd_s32(a + ACTOR_X),
+                     y - rd_s32(a + ACTOR_Y1) - rd_s32(a + ACTOR_Y),
+                     rd_s32(a + ACTOR_DIRECTION) >= 5);
+}
+
+static int hit_object_pixels(const u8 *o, int x, int y)
+{
+    return hit_pixel(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x - rd_s32(o + OBJ_X),
+                     y - rd_s32(o + OBJ_Y), rd_u32(o + OBJ_FLAGS) & OBJECT_MIRROR);
+}
+
+/* sntrm.exe 0x40EAA0 Scene_hitTestObject: the last object drawn first. */
+static int hit_object(int x, int y)
+{
+    int i;
+
+    for (i = scene_object_count(&g_world.file) - 1; i >= 0; i--) {
+        const u8 *o = scene_object(&g_world.file, i);
+
+        if (object_on_screen(o) && rd_u32(o + OBJ_ACTION_FLAGS) != 0 && hit_object_pixels(o, x, y)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* sntrm.exe 0x40F010 Scene_hitTestActionArea */
+static int hit_action_area(int x, int y)
+{
+    int i = world_find_action_area(2, x, y);
+
+    if (i == -1 || !(rd_u32(scene_action(&g_world.file, i) + ACTION_TYPE) & 0x17)) {
+        return -1;
+    }
+    return i;
+}
+
+/* A box around an actor's first frame, grown by `margin`. */
+static int hit_actor_box(const u8 *a, resource_id id, int x, int y, int margin)
+{
+    struct graphic_frame f;
+
+    x -= rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X);
+    y -= rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y);
+    if (!graphic_frame(id, 0, &f)) {
+        return 0;
+    }
+    return f.x - margin < x && x < f.x + f.width + margin && f.y - margin < y
+           && y < f.y + f.height + margin;
+}
+
+/* sntrm.exe 0x40EB40 Scene_hitTestActor. Chapter 11 tries actor 1 and
+ * actors 10 .. 14 by a box around their first frame, chapter 8 actors
+ * 1 .. 6 by a fixed box, then every actor by its pixels, last first.
+ * Not yet: chapter 2's actors 13 .. 20 and 11. */
+static int hit_actor(int x, int y)
+{
+    int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
+    int n = scene_actor_count(&g_world.file), i;
+
+    if (chapter == 2) {
+        static int said;
+
+        if (!said) {
+            said = 1;
+            san_log("chapter 2's actor hit tests not written yet\n");
+        }
+    }
+    if (chapter == 11 && n > 14) {
+        const u8 *a = scene_actor(&g_world.file, 1);
+
+        if (actor_on_screen(1, 1) && rd_u32(a + ACTOR_ACTION_FLAGS) != 0
+            && hit_actor_box(a, rd_u32(a + ACTOR_RESOURCE), x, y, 10)) {
+            return 1;
+        }
+        for (i = 10; i < 15; i++) {
+            a = scene_actor(&g_world.file, i);
+            if (actor_on_screen(i, 1) && rd_u32(a + ACTOR_ACTION_FLAGS) != 0
+                && hit_actor_box(a, rd_u32(a + ACTOR_RESOURCE), x, y, 10)) {
+                return i;
+            }
+        }
+    } else if (chapter == 8 && n > 6) {
+        for (i = 1; i < 7; i++) {
+            const u8 *a = scene_actor(&g_world.file, i);
+            int dx = x - rd_s32(a + ACTOR_X1) - rd_s32(a + ACTOR_X);
+            int dy = y - rd_s32(a + ACTOR_Y1) - rd_s32(a + ACTOR_Y);
+
+            if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && rd_u32(a + ACTOR_ACTION_FLAGS) != 0
+                && dx > 300 && dx < 340 && dy > 220 && dy < 260) {
+                return i;
+            }
+        }
+    }
+    for (i = n - 1; i >= 0; i--) {
+        const u8 *a = scene_actor(&g_world.file, i);
+
+        if (actor_on_screen(i, 1) && rd_u32(a + ACTOR_ACTION_FLAGS) != 0 && hit_actor_pixels(a, x, y)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* sntrm.exe 0x40EA50 Scene_hitTest: an object, else an action area, else
+ * an actor. */
+int world_hit_test(int x, int y, int *type)
+{
+    int i = hit_object(x, y);
+
+    *type = WORLD_HIT_OBJECT;
+    if (i == -1) {
+        i = hit_action_area(x, y);
+        *type = WORLD_HIT_AREA;
+        if (i == -1) {
+            i = hit_actor(x, y);
+            *type = WORLD_HIT_ACTOR;
+        }
+    }
+    return i;
+}
+
+/* sntrm.exe 0x40E8A0 Scene_hitTestScene: what a click may use while the
+ * player holds something (ACTOR_FIELD_638): only things with action flag
+ * 8. Objects and actors are tried first to last; actors whether on
+ * screen or not. */
+static int hit_scene(int x, int y, int *type)
+{
+    int i = world_find_action_area(2, x, y), n;
+
+    if (i != -1 && (rd_u32(scene_action(&g_world.file, i) + ACTION_TYPE) & 8)) {
+        *type = WORLD_HIT_AREA;
+        return i;
+    }
+    n = scene_object_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        const u8 *o = scene_object(&g_world.file, i);
+
+        if (object_on_screen(o) && (rd_u32(o + OBJ_ACTION_FLAGS) & 8) && hit_object_pixels(o, x, y)) {
+            *type = WORLD_HIT_OBJECT;
+            return i;
+        }
+    }
+    n = scene_actor_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+
+        if ((rd_u32(a + ACTOR_ACTION_FLAGS) & 8) && hit_actor_pixels(a, x, y)) {
+            *type = WORLD_HIT_ACTOR;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* sntrm.exe 0x40E7F0 Scene_hitTestPlayer */
+int world_hit_player(int x, int y)
+{
+    return hit_actor_pixels(scene_actor(&g_world.file, g_world.player), x, y);
+}
+
+static void chapter_hook(const char *what)
+{
+    static char said[4][16];
+    int i;
+
+    for (i = 0; i < 4 && said[i][0] != '\0'; i++) {
+        if (strcmp(said[i], what) == 0) {
+            return;
+        }
+    }
+    if (i < 4) {
+        strncpy(said[i], what, sizeof said[0] - 1);
+    }
+    san_log("the chapter's %s hit hook not written yet\n", what);
+}
+
+/* sntrm.exe 0x40F050 Scene_handleHit: queues what was clicked's script
+ * for the player, unless it runs already. Not yet: the chapter hooks
+ * (sceneHitActionAreaFuncs ...) and stopping the sound of what was
+ * clicked. */
+void world_handle_hit(int index, int type)
+{
+    int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
+    int script;
+
+    if (type == WORLD_HIT_AREA) {
+        script = rd_s32(scene_action(&g_world.file, index) + ACTION_SCRIPT);
+        if (!script_in_queue(script)) {
+            script_queue(script, g_world.player);
+        }
+        if (chapter == 2 || chapter == 7 || chapter == 11) {
+            chapter_hook("area");
+        }
+    } else if (type == WORLD_HIT_OBJECT) {
+        const u8 *o = scene_object(&g_world.file, index);
+
+        script = rd_s32(o + OBJ_SCRIPT);
+        if (!script_in_queue(script)) {
+            script_queue(script, g_world.player);
+        }
+        chapter_hook("object");
+    } else if (type == WORLD_HIT_ACTOR) {
+        const u8 *a = scene_actor(&g_world.file, index);
+        u32 flags = rd_u32(a + ACTOR_ACTION_FLAGS);
+
+        /* With flag 2 alone the actor's speech also stops (none plays
+         * yet). */
+        if (flags & 0x11 || flags & 2) {
+            script = rd_s32(a + ACTOR_SCRIPT);
+            if (!script_in_queue(script)) {
+                script_queue(script, g_world.player);
+            }
+        }
+        if (chapter == 2 || chapter == 11) {
+            chapter_hook("actor");
+        }
+    }
+}
+
+/* sntrm.exe 0x40F8A0 Scene_event_clickDown, the left button: a click on
+ * something runs its script; a click on the player (who carries items)
+ * opens the inventory, and a click while it is open (status 6 or 10)
+ * picks from it. `walking` is the right button held (Cursor_getState()
+ * & 2), which makes left clicks do nothing. Returns what was hit, or -1. */
+int world_click(int x, int y, int walking, int *type)
+{
+    u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS), i;
+
+    wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
+    *type = 0;
+    if (walking || status == ACTOR_STATUS_DISABLED) {
+        return -1;
+    }
+    if (rd_s32(p + ACTOR_FIELD_638) != 0) {
+        i = hit_scene(x, y, type);
+        if (world_hit_player(x, y)) {
+            wr_s32(p + ACTOR_FIELD_638, 0);
+            return -1;
+        }
+        if (i == -1) {
+            san_log("click: nothing to use it on (Speech_playIndexed(2))\n");
+            return -1;
+        }
+        world_handle_hit(i, *type);
+        return i;
+    }
+    if (!world_hit_player(x, y) || status >= 11 || rd_s32(p + ACTOR_REACTIONS) == 0) {
+        if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
+            san_log("click: the inventory (Scene_event_playerReaction) not written yet\n");
+            return -1;
+        }
+        i = world_hit_test(x, y, type);
+        if (i != -1) {
+            world_handle_hit(i, *type);
+        }
+        return i;
+    }
+    /* The inventory opens or closes (sound 0x80120003 or 0x80120002). */
+    actor_update_status(g_world.player, status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10
+                                            ? ACTOR_STATUS_ENABLED
+                                            : ACTOR_STATUS_6);
+    return -1;
+}

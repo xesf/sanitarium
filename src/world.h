@@ -131,6 +131,19 @@ void world_draw(void);
  * match, as Scene_findActionArea type 2 searches; -1 when none. */
 int world_action_at(int x, int y);
 
+/* What a click hits (HitType in the original). */
+enum { WORLD_HIT_AREA = 2, WORLD_HIT_OBJECT = 3, WORLD_HIT_ACTOR = 4 };
+
+/* sntrm.exe 0x40EA50 Scene_hitTest, at a background point. */
+int world_hit_test(int x, int y, int *type);
+/* sntrm.exe 0x40E7F0 Scene_hitTestPlayer */
+int world_hit_player(int x, int y);
+/* sntrm.exe 0x40F050 Scene_handleHit */
+void world_handle_hit(int index, int type);
+/* sntrm.exe 0x40F8A0 Scene_event_clickDown, the left button, at a
+ * background point. Returns what was hit and its type, or -1. */
+int world_click(int x, int y, int walking, int *type);
+
 /* Outlines action area `index` in colour `colour`, for debugging. */
 void world_outline_action(int index, u8 colour);
 

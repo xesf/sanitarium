@@ -38,7 +38,9 @@ logged at the same point.
 - [ ] `Polygon_` and the hit tests.
 - [x] `Script_`: the action list interpreter (`Script_process`; the
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
-- [ ] Clicks: `Scene_hitTest`, `Scene_handleHit`, the inventory.
+- [x] Clicks: `Scene_hitTest`, `Scene_handleHit`, scene changes.
+- [ ] The inventory (`Scene_event_playerReaction`), the chapter hit
+      hooks.
 - [x] `Object_` updates (not yet: their sounds).
 
 At this point chapter 1 can be walked through with the mouse.

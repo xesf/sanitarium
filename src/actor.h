@@ -47,6 +47,8 @@ enum actor_status {
 
 extern int g_actor_enable_status7;
 
+int actor_on_screen(int index, int wide);
+
 /* sntrm.exe 0x4072A0 Actor_updateStatus */
 void actor_update_status(int index, enum actor_status status);
 

@@ -262,6 +262,18 @@ placed by the machine code (queue at 0x543428):
 - Every scene's entry script runs to its end or a wait (`SAN_SCRIPT_TRACE=1`
   prints each command). In SCN.005 it plays the wake up animation (object
   1258), places Max at (150, 337) facing NE and gives control back.
+- Clicks (Scene_event_clickDown, 0x40F8A0): an object, else an action
+  area (find type 2 with action flags & 0x17), else an actor, by pixel;
+  HitType 2 area, 3 object, 4 actor (Scene_hitTest stores 3, 2, 4 at
+  0x40EA6C .. 0x40EA93). Scripts: object +0xC8 (0x45B2D4), area +0x4C,
+  actor +0x92C (0x5021B8); object sound +0x6A0. A left click while the
+  right button is held does nothing (cursor_state bit 2, set by
+  Cursor_setState on WM_RBUTTONDOWN).
+- Scene exits are scripts: in SCN.005 area 41 runs script 37, which
+  leaves (movie 3, then scene 6) only once the player's field 0x638 is 2
+  and the floor of area 49 is open (game flags 3 .. 6 clear). The chain
+  was checked in SCN.009: `--flags=233,289 --place=1000,280 --script=46`
+  walks, animates, runs the matte bars and enters SCN.010.
 - Not yet: sound, speech and music (nothing is ever playing, so waits end
   at once), movies and the matte bars (the state runs, nothing is drawn),
   encounters, puzzles, the menu, reflections (0x5D), chapter 9's player
