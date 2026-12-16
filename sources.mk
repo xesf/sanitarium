@@ -22,11 +22,14 @@ ENGINE_SRC := \
 	src/chapters/chapter2.c \
 	src/chapters/chapter3.c \
 	src/chapters/chapter4.c \
+	src/chapters/chapter5.c \
+	src/puzzles/boards.c \
 	src/puzzles/lock.c \
 	src/puzzles/pipes.c \
 	src/puzzles/puzzle.c \
 	src/puzzles/tictactoe.c \
 	src/puzzles/vcr.c \
+	src/puzzles/wheel.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

@@ -142,6 +142,9 @@ void world_set_camera(int x, int y);
  * (sntrm.exe 0x40DD30 Scene_drawScene, partly). */
 void world_draw(void);
 
+/* sntrm.exe 0x40AD80 Scene_drawRain, over the view at (x, y), w x h. */
+void world_draw_rain(int x, int y, int w, int h);
+
 /* The last action area under (x, y) in background pixels whose flags
  * match, as Scene_findActionArea type 2 searches; -1 when none. */
 int world_action_at(int x, int y);

@@ -107,6 +107,10 @@ static void fill_table(void)
     s_puzzles[1] = g_puzzle_pipes;
     s_puzzles[2] = g_puzzle_tictactoe;
     s_puzzles[3] = g_puzzle_lock;
+    s_puzzles[5] = g_puzzle_wheel;
+    s_puzzles[6] = g_puzzle_board_salvation;
+    s_puzzles[7] = g_puzzle_board_youth;
+    s_puzzles[8] = g_puzzle_board_key;
 }
 
 static const struct puzzle *current(void)
@@ -189,6 +193,34 @@ static int step_focus(const struct puzzle *p, int dx, int dy)
     return best;
 }
 
+/* When the part in focus went away (a letter used, a spider gone), the
+ * part nearest to where the focus was. */
+static void keep_focus(const struct puzzle *p)
+{
+    int i, x, y, best = -1, best_d = 0x7FFFFFFF;
+
+    p->target(s_focus, &x, &y);
+    if (x != PUZZLE_NO_TARGET) {
+        return;
+    }
+    for (i = 0; i < p->targets; i++) {
+        int d;
+
+        p->target(i, &x, &y);
+        if (x == PUZZLE_NO_TARGET) {
+            continue;
+        }
+        d = (x - g_puzzle_x) * (x - g_puzzle_x) + (y - g_puzzle_y) * (y - g_puzzle_y);
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    if (best >= 0) {
+        s_focus = best;
+    }
+}
+
 void puzzle_input(int pointer_x, int pointer_y)
 {
     const struct puzzle *p = current();
@@ -215,6 +247,7 @@ void puzzle_input(int pointer_x, int pointer_y)
         return;
     }
     s_pad = 1;
+    keep_focus(p);
     if (input_pressed(INPUT_LEFT)) s_focus = step_focus(p, -1, 0);
     if (input_pressed(INPUT_RIGHT)) s_focus = step_focus(p, 1, 0);
     if (input_pressed(INPUT_UP)) s_focus = step_focus(p, 0, -1);
@@ -239,5 +272,6 @@ void puzzle_reset(void)
     puzzle_lock_reset();      /* chapter 2's state with it */
     puzzle_vcr_reset();
     puzzle_pipes_reset();
+    puzzle_wheel_reset();     /* the boards and chapter 5's lightning */
     s_current = -1;
 }

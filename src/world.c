@@ -1583,6 +1583,30 @@ static void draw_actors(void)
 
 static void draw_items(void);
 
+/* sntrm.exe 0x40AD80 Scene_drawRain: tile 0x8001003A, 64 x 64, over
+ * the view at (x, y), w x h, moving with an eighth of the camera; a
+ * frame further each call. The original covers 704 x 512 from the
+ * screen's corner; here the whole view, clipped to it. */
+void world_draw_rain(int x, int y, int w, int h)
+{
+    static int frame;
+    resource_id id = 0x8001003Au;
+    int dx = x - world_camera_x() % 64 / 8, dy = y - world_camera_y() % 64 / 8, i, j, n;
+
+    if (g_world.skip_draw) {
+        return;
+    }
+    screen_set_clip(x, y, x + w - 1, y + h - 1);
+    for (j = 0; j < h + 64; j += 64) {
+        for (i = 0; i < w + 64; i += 64) {
+            screen_draw(id, frame, dx + i, dy + j, 0);
+        }
+    }
+    screen_reset_clip();
+    n = graphic_frame_count(id);
+    frame = n > 0 ? (frame + 1) % n : 0;
+}
+
 void world_draw(void)
 {
     struct graphic_frame bg;
@@ -1629,6 +1653,10 @@ void world_draw(void)
     if (s_count.on) {
         text_load_font(rd_u32(g_world.file.world + WS_FONT1));
         text_draw_centered(view_x(s_count.x), view_y(s_count.y), s_count.width, s_count.text);
+    }
+    /* Scene_update's end: rain in chapter 5 while flag 249 is set. */
+    if (rd_u32(g_world.file.world + WS_CHAPTER) == 5 && game_flag_get(249)) {
+        world_draw_rain(g_world.view_x, g_world.view_y, w, h);
     }
     {
         const u8 *p = scene_actor(&g_world.file, g_world.player);

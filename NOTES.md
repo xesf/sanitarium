@@ -469,6 +469,48 @@ placed by the machine code (queue at 0x543428):
   65. Actor_updateNumbers (0x426D40) puts that count, in font 1,
   centred 40 wide at the item's y + 8; Scene_update draws it after the
   scene, and it goes when the items do.
+- Chapter 5 (0x428DC0 Spec_chapter5): its sound routine is a null one.
+  Spec_setPaletteGamma (0x4290F0) runs on each call, object or actor:
+  every 5 s one chance in 5 to flash to palette 0x8001003B; the count
+  then goes on each call and switches the palette at 500 (back), 1000
+  (flash) and 1500 (back), and 1 to 2 s later an ambient sound, 2 to 6,
+  thunders. Its globals 0x456960 .. 0x45696C are 0 in the exe. Objects
+  1185 to 1189 start the next one (Object_setNextFrame) at their last
+  frame while flags 244 to 248 pass along; 1190 starts 1191 at frame 7;
+  1191's last frame sets 243. 1186 (flag 245 clear) and 1190 at frame 1
+  zero their first frame sound's three first fields (0x1CC .. 0x1D4).
+  Reaction_chapter5: item 1 says line 197.
+- Scene_drawRain (0x40AD80): tile 0x8001003A every 64 pixels over 704 x
+  512, moved by (camera % 64) / 8, a frame further each call; Scene_
+  update draws it in chapter 5 while flag 249 is set, and the wheel over
+  its screen. Here it covers the whole view.
+- The wheel (puzzle 5, script 45:14), tables checked in the exe:
+  contacts 0x4424E0 (24), flags 0x442540 (32, then 8 spark graphics at
+  0x4425C0: 57, 63, 62, 61, 58, 60, 64, 59, read as flags[lock + 31] by
+  Puzzle_Wheel_toggleLocks, which writes 0x446A2C + 4 g: the spark
+  frames at 0x446B10 by graphic), turns 0x4425E0 (16), points 0x442620
+  (56; a turn's place is read as resourceIndexes[2 g + 2], that is
+  points[g - 7], all 342,87), rects 0x4427E0 (4). The lever at position
+  p toggles flags[3p .. 3p + 2]; pulling it once at each of the 8
+  positions opens all eight locks (253 .. 260), which sets 261. The
+  sounds are the scene's graphics 65 to 69 used as sound ids.
+- The boards (puzzles 6 to 8, scripts 22 to 24 at line 11): letter maps
+  are { c, x, y } (12 bytes) at 0x442850 (9), 0x4428C0 (9) and 0x442930
+  (12), found with Puzzle_*_findRect, which reads x at y - 4 from
+  &map[0].y. The youth's map ends with an empty entry at (0, 0), "key
+  hides to"'s with two; a click there put a 0 into the slots. They are
+  left out. Riddle lines { index, played } at 0x446B30 (0, 1, 2),
+  0x446B50 (3, 4) and 0x446B68 (5, 6, 7): text 0x8000042C + index,
+  voice 0x80040961 + index. Solved: sound 0x80030001, then flag 281,
+  282 or 283 once it ends. "A N A L " on salvation's board plays one of
+  0x80030000 + {5, 6, 7, 10, 11, 28, 29, 30, 31, 32, 36} (0x442820) on
+  leaving. Puzzle_Wheel_reset (0x428D50) clears the three boards'
+  state (60, 68 and 80 bytes from 0x45A8D8, 0x45A914, 0x45A958).
+- Tested with the pad: the wheel solved by lever, left, at each of the
+  8 positions (the last pull opens three locks, then the scene goes on);
+  each board spelled in order, and salvation's also as SALVATOIN then
+  two slots swapped; each sets its flag and returns to the scene. A scan
+  of SCN.009's 53 scripts found nothing not written.
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28

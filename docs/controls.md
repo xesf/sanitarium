@@ -93,7 +93,11 @@ cursor, or the jack in hand, shows which), A presses or plugs, and B
 leaves. In tic tac toe they move between the nine fields; at the lock,
 between the three wheels' upper halves (A turns a wheel down a notch)
 and lower halves (up a notch). In the pipes they move between the
-pieces, the lever and the spiders that walk.
+pieces, the lever and the spiders that walk. At the wheel they move
+between its two halves (A turns it right or left), the lever and the
+button. On the boards they move between the letters left on the board
+and, under it, the slots filled; when a letter is used the focus goes
+to the nearest one left (any puzzle whose parts go away does the same).
 
 ### Rumble
 

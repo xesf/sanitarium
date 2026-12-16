@@ -33,11 +33,17 @@ extern const struct puzzle g_puzzle_vcr;
 extern const struct puzzle g_puzzle_pipes;
 extern const struct puzzle g_puzzle_tictactoe;
 extern const struct puzzle g_puzzle_lock;
+extern const struct puzzle g_puzzle_wheel;
+extern const struct puzzle g_puzzle_board_salvation;
+extern const struct puzzle g_puzzle_board_youth;
+extern const struct puzzle g_puzzle_board_key;
 
 /* Each puzzle's part of Game_reset. */
 void puzzle_vcr_reset(void);
 void puzzle_lock_reset(void);
 void puzzle_pipes_reset(void);
+void puzzle_wheel_reset(void);     /* the boards' with it */
+void puzzle_boards_reset(void);
 
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */
