@@ -13,6 +13,24 @@
 #define D3GR_HEADER_SIZE 0x1C
 #define D3GR_FRAME_HEADER_SIZE 16
 
+/* The header's fields and a frame's (see graphic.h). */
+enum {
+    D3GR_FLAGS = 0x04,
+    D3GR_FRAME_BASE = 0x08,
+    D3GR_PALETTE = 0x0C,
+    D3GR_HOTSPOTS = 0x10,
+    D3GR_FRAME_COUNT = 0x18,
+    D3GR_MAX_WIDTH = 0x1A
+};
+
+enum {
+    FRAME_FLAGS = 0x04,
+    FRAME_X = 0x08,
+    FRAME_Y = 0x0A,
+    FRAME_HEIGHT = 0x0C,
+    FRAME_WIDTH = 0x0E
+};
+
 static const u8 *graphic_data(resource_id id, u32 *size)
 {
     const u8 *data = resource_get(id, size);
@@ -35,7 +53,7 @@ u32 graphic_flags(resource_id id)
 {
     u32 size;
 
-    return rd_u32(graphic_data(id, &size) + 0x04);
+    return rd_u32(graphic_data(id, &size) + D3GR_FLAGS);
 }
 
 /* sntrm.exe 0x4327D0 GraphicResource_getFrameCount */
@@ -43,14 +61,14 @@ int graphic_frame_count(resource_id id)
 {
     u32 size;
 
-    return rd_u16(graphic_data(id, &size) + 0x18);
+    return rd_u16(graphic_data(id, &size) + D3GR_FRAME_COUNT);
 }
 
 int graphic_max_width(resource_id id)
 {
     u32 size;
 
-    return rd_u16(graphic_data(id, &size) + 0x1A);
+    return rd_u16(graphic_data(id, &size) + D3GR_MAX_WIDTH);
 }
 
 /* sntrm.exe 0x4327F0 GraphicResource_getFrameData */
@@ -58,7 +76,7 @@ int graphic_frame(resource_id id, int index, struct graphic_frame *out)
 {
     u32 size;
     const u8 *data = graphic_data(id, &size);
-    int count = rd_u16(data + 0x18);
+    int count = rd_u16(data + D3GR_FRAME_COUNT);
     u32 offset;
     const u8 *frame;
 
@@ -69,16 +87,16 @@ int graphic_frame(resource_id id, int index, struct graphic_frame *out)
     if (D3GR_HEADER_SIZE + 4 * (u32)(index + 1) > size) {
         san_fatal("Graphic %08X: frame table out of range", (unsigned)id);
     }
-    offset = rd_u32(data + 0x08) + rd_u32(data + D3GR_HEADER_SIZE + 4 * index);
+    offset = rd_u32(data + D3GR_FRAME_BASE) + rd_u32(data + D3GR_HEADER_SIZE + 4 * index);
     if (offset > size || size - offset < D3GR_FRAME_HEADER_SIZE) {
         san_fatal("Graphic %08X: frame %d out of range", (unsigned)id, index);
     }
     frame = data + offset;
-    out->flags = rd_u32(frame + 0x04);
-    out->x = rd_s16(frame + 0x08);
-    out->y = rd_s16(frame + 0x0A);
-    out->height = rd_u16(frame + 0x0C);
-    out->width = rd_u16(frame + 0x0E);
+    out->flags = rd_u32(frame + FRAME_FLAGS);
+    out->x = rd_s16(frame + FRAME_X);
+    out->y = rd_s16(frame + FRAME_Y);
+    out->height = rd_u16(frame + FRAME_HEIGHT);
+    out->width = rd_u16(frame + FRAME_WIDTH);
     out->pixels = frame + D3GR_FRAME_HEADER_SIZE;
     if ((u32)out->width * (u32)out->height > size - offset - D3GR_FRAME_HEADER_SIZE) {
         san_fatal("Graphic %08X: frame %d pixels out of range", (unsigned)id, index);
@@ -99,11 +117,11 @@ void graphic_hotspot(resource_id id, int index, int *x, int *y)
         return;
     }
     data = graphic_data(id, &size);
-    if (!(rd_u32(data + 0x04) & GRAPHIC_FLAG_HOTSPOTS) || index < 0
-        || index >= rd_u16(data + 0x18)) {
+    if (!(rd_u32(data + D3GR_FLAGS) & GRAPHIC_FLAG_HOTSPOTS) || index < 0
+        || index >= rd_u16(data + D3GR_FRAME_COUNT)) {
         return;
     }
-    offset = rd_u32(data + 0x10) + 2 * (u32)index;
+    offset = rd_u32(data + D3GR_HOTSPOTS) + 2 * (u32)index;
     if (offset + 2 > size) {
         return;
     }
@@ -118,10 +136,10 @@ const u8 *graphic_palette_data(resource_id id, int *count, int *first)
     const u8 *data = graphic_data(id, &size);
     u32 offset;
 
-    if ((rd_u32(data + 0x04) & GRAPHIC_FLAG_PALETTE) == 0) {
+    if ((rd_u32(data + D3GR_FLAGS) & GRAPHIC_FLAG_PALETTE) == 0) {
         return NULL;
     }
-    offset = rd_u32(data + 0x0C);
+    offset = rd_u32(data + D3GR_PALETTE);
     if (offset > size || size - offset < 4) {
         return NULL;
     }

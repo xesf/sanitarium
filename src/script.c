@@ -246,7 +246,7 @@ static void fade_objects(const u8 *cmd, int step, int counter, int type)
     static const s32 ch6a[] = { 2478, 2480, 2555, 2587, 3061, 3065, 0 };
     static const s32 ch6b[] = { 2504, 2507, 2508, 2526, 2527, 2554, 2566, 2572, 0 };
     const s32 *more = NULL;
-    int level, i, p1 = rd_s32(cmd + 8);
+    int level, i, p1 = rd_s32(cmd + CMD_PARAM(1));
     int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
     const u8 *end = g_world.file.scripts + g_world.file.script_count * SCRIPT_RECORD_SIZE;
 
@@ -258,7 +258,7 @@ static void fade_objects(const u8 *cmd, int step, int counter, int type)
         return;
     }
     for (i = 0; i < 7; i++) {
-        const u8 *p = cmd + 0x14 + 4 * i;
+        const u8 *p = cmd + CMD_PARAM(4 + i);
         int k;
 
         if (p + 4 > end) {
@@ -486,12 +486,12 @@ static int pan_start(int tx, int ty, int speed)
 
 static s32 param(const u8 *cmd, int n)
 {
-    return rd_s32(cmd + 4 + 4 * n);
+    return rd_s32(cmd + CMD_PARAM(n));
 }
 
 static void set_param(u8 *cmd, int n, s32 value)
 {
-    wr_s32(cmd + 4 + 4 * n, value);
+    wr_s32(cmd + CMD_PARAM(n), value);
 }
 
 static int opcode_at(const u8 *rec, int line)
@@ -499,7 +499,7 @@ static int opcode_at(const u8 *rec, int line)
     if (line < 0 || line >= SCRIPT_LINES) {
         return -1;
     }
-    return rd_s32(rec + (u32)line * SCRIPT_COMMAND_SIZE + 4);
+    return rd_s32(rec + (u32)line * SCRIPT_COMMAND_SIZE + CMD_OPCODE);
 }
 
 struct run {
@@ -872,7 +872,7 @@ static void speech(struct run *r, u8 *cmd, int base)
         g_world.busy = 0;
         return;
     }
-    switch (rd_s32(cmd + 4)) {
+    switch (rd_s32(cmd + CMD_OPCODE)) {
     case SCRIPT_SPEECH_INDEXED: set_param(cmd, sound, (int)speech_play_indexed(param(cmd, 1))); break;
     case SCRIPT_SPEECH_PLAYER: set_param(cmd, sound, (int)speech_play_player(param(cmd, 1))); break;
     default: set_param(cmd, sound, (int)speech_play_scene(param(cmd, 1), param(cmd, 2))); break;
@@ -894,7 +894,7 @@ static void speech(struct run *r, u8 *cmd, int base)
 static int command(struct run *r, u8 *cmd, int *guard)
 {
     u8 *w = g_world.file.world;
-    int op = rd_s32(cmd + 4);
+    int op = rd_s32(cmd + CMD_OPCODE);
 
     switch (op) {
     case SCRIPT_RETURN0:
@@ -1456,7 +1456,7 @@ int script_process(void)
             cmd = r.rec + (u32)r.e->line * SCRIPT_COMMAND_SIZE;
             if (g_script_trace) {
                 fprintf(stderr, "frame %u script %d line %d: %02X %d %d %d %d %d %d\n",
-                        (unsigned)g_world.frames, r.e->script, r.e->line, (unsigned)rd_s32(cmd + 4),
+                        (unsigned)g_world.frames, r.e->script, r.e->line, (unsigned)rd_s32(cmd + CMD_OPCODE),
                         param(cmd, 1), param(cmd, 2), param(cmd, 3), param(cmd, 4),
                         param(cmd, 5), param(cmd, 6));
             }

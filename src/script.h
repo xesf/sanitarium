@@ -21,6 +21,8 @@
 
 #define SCRIPT_QUEUE_SIZE 10    /* entry 0 is never used */
 #define SCRIPT_COMMAND_SIZE 0x2C
+#define CMD_OPCODE 4                    /* a command's opcode */
+#define CMD_PARAM(n) (4 + 4 * (n))      /* and its parameter n (1 .. 9) */
 #define SCRIPT_LINES 161
 #define SCRIPT_VARIABLE 0x1BB0  /* field_1BB0 */
 
