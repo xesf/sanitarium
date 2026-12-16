@@ -61,6 +61,17 @@ extern struct world g_world;
 int world_enter(int scene);
 void world_leave(void);
 
+/* sntrm.exe 0x40E2C0 Scene_enterLoaded: scene `scene` with the world
+ * record (WORLD_STATS_SIZE bytes) and scripts of a save file. The
+ * player and the rest of the Game Stats are set after it; then
+ * world_saved_player. Returns 0 when the scene file is missing. */
+int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_count);
+void world_saved_player(void);
+
+/* The game clock (Game_getTick) goes on from `tick` at the next
+ * world_update (Sound_resetSoundTimerThread). */
+void world_set_clock(u32 tick);
+
 /* The scene runs in frames of WORLD_FRAME_MS (Scene_event_update,
  * 0x40F810, waits 55 ms after each). Runs the frames due at `tick` (ms):
  * sntrm.exe 0x40B5B0 Scene_updateScene, for now the actors and objects. */

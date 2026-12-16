@@ -70,6 +70,8 @@ enum {
     WS_MUSIC_NEXT = 0x6E4,      /* s32, the entry to change to */
     WS_MUSIC_NEXT_STATUS = 0x6E8, /* s32, how: 1 at once, 2 a fade in */
     WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
+    WS_SCRIPT_COUNT = 0xD6A44,  /* u32 numScripts: the Action Lists block's count
+                                 * (checked in SCN.005, 006, 017) */
     WS_ITEM_ICONS_LIT = 0xD6A48, /* resource id per item 1 .. 16 (+4 * item;
                                  * +0 holds the polygon count) */
     WS_ITEM_ICONS = 0xD6A88,    /* resource id per item 1 .. 16 */

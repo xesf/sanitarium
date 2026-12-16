@@ -15,6 +15,8 @@
 #ifndef SAN_PUZZLE_H
 #define SAN_PUZZLE_H
 
+#include "sanitarium.h"
+
 /* Script opcode 0x37: Screen_clear, then Game_switchEventHandler to
  * puzzle `n` (its WM_ASYLUM_INIT). A puzzle not written yet ends at
  * once. */
@@ -36,5 +38,14 @@ void puzzle_input(int pointer_x, int pointer_y);
 /* A new game (Game_reset): every puzzle back to its first state, and
  * the chapters' state kept with them. */
 void puzzle_reset(void);
+
+/* The save files' "Blowup Puzzle Data" block (0x2F0 bytes from
+ * 0x45A820). The bytes no puzzle here maps are kept as the last load
+ * left them, so that a file of the original keeps them when saved
+ * again. */
+#define PUZZLE_BLOCK_SIZE 0x2F0
+
+void puzzle_block_save(u8 *block);
+void puzzle_block_load(const u8 *block);
 
 #endif /* SAN_PUZZLE_H */

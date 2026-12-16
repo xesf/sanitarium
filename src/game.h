@@ -44,4 +44,13 @@ int game_takes_clicks(void);
 int game_rand(void);
 void game_srand(u32 seed);
 
+/* The flags in the save files' "Game Stats" block (0x5431A0): its
+ * first GAME_FLAG_SAVED bytes, up to 0x5433A8, where the ambient
+ * sounds' state follows. A flag past them is not saved (none is used:
+ * the scripts' highest is 2000) and is logged when set. */
+#define GAME_FLAG_SAVED 0x208
+
+void game_flags_save(u8 *block);
+void game_flags_load(const u8 *block);
+
 #endif /* SAN_GAME_H */

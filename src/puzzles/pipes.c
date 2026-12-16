@@ -529,3 +529,23 @@ void puzzle_pipes_reset(void)
         s.mask[4 + i] = first[i];
     }
 }
+
+/* The pieces in the save files' puzzle block: the 29 masks from
+ * 0x45A860 (up to 0x45A8D0, the wheel's position follows). */
+void puzzle_pipes_save(u8 *b)
+{
+    int i;
+
+    for (i = 0; i < NODES; i++) {
+        wr_s32(b + PUZZLE_AT(0x45A860) + 4 * i, s.mask[i]);
+    }
+}
+
+void puzzle_pipes_load(const u8 *b)
+{
+    int i;
+
+    for (i = 0; i < NODES; i++) {
+        s.mask[i] = rd_s32(b + PUZZLE_AT(0x45A860) + 4 * i);
+    }
+}

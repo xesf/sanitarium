@@ -4,6 +4,7 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "puzzle.h"
 #include "chapters/chapter11.h"
@@ -318,6 +319,9 @@ void puzzle_input(int pointer_x, int pointer_y)
 
 /* sntrm.exe 0x4158F0 Game_reset: every puzzle's reset, from the table at
  * 0x4463EC (chapter 2's state among them). */
+/* The puzzle block as the last load left it: what no hook maps. */
+static u8 s_block[PUZZLE_BLOCK_SIZE];
+
 void puzzle_reset(void)
 {
     puzzle_lock_reset();      /* chapter 2's state with it */
@@ -330,5 +334,37 @@ void puzzle_reset(void)
     puzzle_fisherman_reset();
     puzzle_clock_reset();
     chapter11_reset();        /* not a puzzle: the table's chapter 11 entry */
+    s_current = -1;
+    memset(s_block, 0, sizeof(s_block));
+}
+
+/* Savegame_saveData's "Blowup Puzzle Data" (0x4114E0): the block as
+ * the exe keeps it. */
+void puzzle_block_save(u8 *block)
+{
+    memcpy(block, s_block, PUZZLE_BLOCK_SIZE);
+    puzzle_vcr_save(block);
+    puzzle_lock_save(block);
+    puzzle_pipes_save(block);
+    puzzle_wheel_save(block);
+    puzzle_boards_save(block);
+    puzzle_morguedoor_save(block);
+    puzzle_timemachine_save(block);
+    puzzle_fisherman_save(block);
+    puzzle_clock_save(block);
+}
+
+void puzzle_block_load(const u8 *block)
+{
+    memcpy(s_block, block, PUZZLE_BLOCK_SIZE);
+    puzzle_vcr_load(block);
+    puzzle_lock_load(block);
+    puzzle_pipes_load(block);
+    puzzle_wheel_load(block);
+    puzzle_boards_load(block);
+    puzzle_morguedoor_load(block);
+    puzzle_timemachine_load(block);
+    puzzle_fisherman_load(block);
+    puzzle_clock_load(block);
     s_current = -1;
 }

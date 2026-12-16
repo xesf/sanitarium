@@ -342,3 +342,42 @@ const struct puzzle g_puzzle_timemachine = {
     "the time machine", timemachine_init, timemachine_frame, timemachine_draw, timemachine_down,
     timemachine_up, timemachine_leave, timemachine_target, BUTTONS
 };
+
+/* The machine in the save files' puzzle block: the dials (frameIndex_0
+ * .. 4, 0x45AA40 .. 0x45AA50, from Puzzle_Morgue_reset's stores), the
+ * pressed bytes (0x45AA58), the carriage's point (0x45AA88), the
+ * increments (0x45AA90), the dial it is at and its step and target
+ * (0x45AAA4 .. 0x45AAAC). The points 0x45AA60 .. 0x45AA84 are constants. */
+void puzzle_timemachine_save(u8 *b)
+{
+    int i;
+
+    for (i = 0; i < DIALS; i++) {
+        wr_s32(b + PUZZLE_AT(0x45AA40) + 4 * i, s.dial[i]);
+        wr_s32(b + PUZZLE_AT(0x45AA90) + 4 * i, s.turn[i]);
+        b[PUZZLE_AT(0x45AA58) + i] = (u8)s.pressed[i];
+        wr_s32(b + PUZZLE_AT(0x45AA60) + 8 * i, stops[i][0]);
+        wr_s32(b + PUZZLE_AT(0x45AA64) + 8 * i, stops[i][1]);
+    }
+    wr_s32(b + PUZZLE_AT(0x45AA88), s.x);
+    wr_s32(b + PUZZLE_AT(0x45AA8C), s.y);
+    wr_s32(b + PUZZLE_AT(0x45AAA4), s.at);
+    wr_s32(b + PUZZLE_AT(0x45AAA8), s.step);
+    wr_s32(b + PUZZLE_AT(0x45AAAC), s.target);
+}
+
+void puzzle_timemachine_load(const u8 *b)
+{
+    int i;
+
+    for (i = 0; i < DIALS; i++) {
+        s.dial[i] = rd_s32(b + PUZZLE_AT(0x45AA40) + 4 * i);
+        s.turn[i] = rd_s32(b + PUZZLE_AT(0x45AA90) + 4 * i);
+        s.pressed[i] = (signed char)b[PUZZLE_AT(0x45AA58) + i];
+    }
+    s.x = rd_s32(b + PUZZLE_AT(0x45AA88));
+    s.y = rd_s32(b + PUZZLE_AT(0x45AA8C));
+    s.at = rd_s32(b + PUZZLE_AT(0x45AAA4));
+    s.step = rd_s32(b + PUZZLE_AT(0x45AAA8));
+    s.target = rd_s32(b + PUZZLE_AT(0x45AAAC));
+}

@@ -27,7 +27,7 @@
 #include "text.h"
 #include "world.h"
 
-#define ITEM_SIZE 109
+#define ITEM_SIZE ENCOUNTER_ITEM_SIZE
 #define KEYWORDS 50
 #define KEYWORD_TEXT 0x80000E61u    /* keyword n is text n + this */
 #define SPEECH_SOUNDS 0x80040000u   /* line n of the texts: sound pack 4 */
@@ -212,6 +212,21 @@ static void set_item(const u8 *item, int index)
 }
 
 /* sntrm.exe 0x411C70 Encounter_getVariable, 0x411C50 setVariable */
+int encounter_variable_count(void)
+{
+    return s.vars != NULL ? s.var_count : 0;
+}
+
+int encounter_item_count(void)
+{
+    return s.items != NULL ? s.item_count : 0;
+}
+
+u8 *encounter_items(void)
+{
+    return s.items;
+}
+
 int encounter_variable(int index)
 {
     return index >= 0 && index < s.var_count ? s.vars[index] : 0;

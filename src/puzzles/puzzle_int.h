@@ -57,6 +57,32 @@ void puzzle_timemachine_reset(void);
 void puzzle_fisherman_reset(void);
 void puzzle_clock_reset(void);
 
+/* The save files' "Blowup Puzzle Data" block: the 752 bytes from
+ * 0x45A820 of the exe's data, where some of the puzzles keep their
+ * state. PUZZLE_AT gives an address's offset in it. Each hook below
+ * writes or reads its puzzle's fields at the original's offsets. */
+#define PUZZLE_BLOCK_BASE 0x45A820
+#define PUZZLE_AT(addr) ((addr) - PUZZLE_BLOCK_BASE)
+
+void puzzle_vcr_save(u8 *b);
+void puzzle_vcr_load(const u8 *b);
+void puzzle_lock_save(u8 *b);
+void puzzle_lock_load(const u8 *b);
+void puzzle_pipes_save(u8 *b);
+void puzzle_pipes_load(const u8 *b);
+void puzzle_wheel_save(u8 *b);
+void puzzle_wheel_load(const u8 *b);
+void puzzle_boards_save(u8 *b);
+void puzzle_boards_load(const u8 *b);
+void puzzle_morguedoor_save(u8 *b);
+void puzzle_morguedoor_load(const u8 *b);
+void puzzle_timemachine_save(u8 *b);
+void puzzle_timemachine_load(const u8 *b);
+void puzzle_clock_save(u8 *b);
+void puzzle_clock_load(const u8 *b);
+void puzzle_fisherman_save(u8 *b);
+void puzzle_fisherman_load(const u8 *b);
+
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */
 extern int g_puzzle_x, g_puzzle_y;

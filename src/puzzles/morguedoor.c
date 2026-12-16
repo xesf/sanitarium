@@ -538,3 +538,27 @@ const struct puzzle g_puzzle_morguedoor = {
     "the morgue door", morguedoor_init, morguedoor_frame, morguedoor_draw, morguedoor_down,
     morguedoor_up, morguedoor_leave, morguedoor_target, 7
 };
+
+/* The bolts in the save files' puzzle block (0x45A9D8 .. 0x45A9EC):
+ * the steps, whether each is out (flag6, flag7) and drawn open. */
+void puzzle_morguedoor_save(u8 *b)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        wr_s32(b + PUZZLE_AT(0x45A9D8) + 4 * i, s.b[i].step);
+        wr_s32(b + PUZZLE_AT(0x45A9E0) + 4 * i, s.b[i].drawn);
+        wr_s32(b + PUZZLE_AT(0x45A9E8) + 4 * i, s.b[i].is_open);
+    }
+}
+
+void puzzle_morguedoor_load(const u8 *b)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        s.b[i].step = rd_s32(b + PUZZLE_AT(0x45A9D8) + 4 * i);
+        s.b[i].drawn = rd_s32(b + PUZZLE_AT(0x45A9E0) + 4 * i);
+        s.b[i].is_open = rd_s32(b + PUZZLE_AT(0x45A9E8) + 4 * i);
+    }
+}

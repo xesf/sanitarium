@@ -63,6 +63,31 @@ void game_flags_reset(void)
     memset(s_flags, 0, sizeof(s_flags));
 }
 
+void game_flags_save(u8 *block)
+{
+    u32 i;
+
+    for (i = 0; i < GAME_FLAG_SAVED / 4; i++) {
+        wr_u32(block + 4 * i, s_flags[i]);
+    }
+    for (; i < GAME_FLAG_COUNT / 32; i++) {
+        if (s_flags[i] != 0) {
+            san_log("game flags %u .. %u: not in the save\n", (unsigned)(32 * i),
+                    (unsigned)(32 * i + 31));
+        }
+    }
+}
+
+void game_flags_load(const u8 *block)
+{
+    u32 i;
+
+    game_flags_reset();
+    for (i = 0; i < GAME_FLAG_SAVED / 4; i++) {
+        s_flags[i] = rd_u32(block + 4 * i);
+    }
+}
+
 /* The loop of sntrm.exe 0x40AD10 Object_isVisible. The negative case calls
  * code at 0x407D90, inside Game_isGameFlagSet's range in the export, that
  * tests the flag is clear. */

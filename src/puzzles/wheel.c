@@ -366,3 +366,14 @@ void puzzle_wheel_reset(void)
     puzzle_boards_reset();
     chapter5_lightning_reset();
 }
+
+/* g_puzzleWheel_resourceIndex in the save files' puzzle block. */
+void puzzle_wheel_save(u8 *b)
+{
+    wr_s32(b + PUZZLE_AT(0x45A8D4), s.position);
+}
+
+void puzzle_wheel_load(const u8 *b)
+{
+    s.position = rd_s32(b + PUZZLE_AT(0x45A8D4));
+}

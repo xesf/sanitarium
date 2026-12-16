@@ -334,3 +334,37 @@ void puzzle_vcr_reset(void)
 {
     memset(&s_vcr, 0, sizeof(s_vcr));
 }
+
+/* Its part of the save files' puzzle block (0x45A820 .. 0x45A84C): the
+ * buttons, the holes, the jacks, the TV's frame (0x45A848) and done. */
+void puzzle_vcr_save(u8 *b)
+{
+    int i;
+
+    wr_s32(b + PUZZLE_AT(0x45A820), s_vcr.power);
+    wr_s32(b + PUZZLE_AT(0x45A824), s_vcr.rewind);
+    wr_s32(b + PUZZLE_AT(0x45A828), s_vcr.play);
+    wr_s32(b + PUZZLE_AT(0x45A82C), s_vcr.stop);
+    for (i = 0; i < 3; i++) {
+        wr_s32(b + PUZZLE_AT(0x45A830) + 4 * i, s_vcr.holes[i]);
+        wr_s32(b + PUZZLE_AT(0x45A83C) + 4 * i, s_vcr.jacks[i]);
+    }
+    wr_s32(b + PUZZLE_AT(0x45A848), s_vcr.tv_frame);
+    wr_s32(b + PUZZLE_AT(0x45A84C), s_vcr.done);
+}
+
+void puzzle_vcr_load(const u8 *b)
+{
+    int i;
+
+    s_vcr.power = rd_s32(b + PUZZLE_AT(0x45A820));
+    s_vcr.rewind = rd_s32(b + PUZZLE_AT(0x45A824));
+    s_vcr.play = rd_s32(b + PUZZLE_AT(0x45A828));
+    s_vcr.stop = rd_s32(b + PUZZLE_AT(0x45A82C));
+    for (i = 0; i < 3; i++) {
+        s_vcr.holes[i] = rd_s32(b + PUZZLE_AT(0x45A830) + 4 * i);
+        s_vcr.jacks[i] = rd_s32(b + PUZZLE_AT(0x45A83C) + 4 * i);
+    }
+    s_vcr.tv_frame = rd_s32(b + PUZZLE_AT(0x45A848));
+    s_vcr.done = rd_s32(b + PUZZLE_AT(0x45A84C));
+}

@@ -186,3 +186,17 @@ const struct puzzle g_puzzle_clock = {
     "the clock", clock_init, clock_frame, clock_draw, clock_down, clock_up, clock_leave,
     clock_target, HOURS
 };
+
+/* The hand (g_puzzleClock_frameIndex_2, 0x45AAB4) and the weight
+ * (_frameIndex_1, 0x45AAB8) in the save files' puzzle block. */
+void puzzle_clock_save(u8 *b)
+{
+    wr_s32(b + PUZZLE_AT(0x45AAB4), s.hand);
+    wr_s32(b + PUZZLE_AT(0x45AAB8), s.weight);
+}
+
+void puzzle_clock_load(const u8 *b)
+{
+    s.hand = s.shown_hand = rd_s32(b + PUZZLE_AT(0x45AAB4));
+    s.weight = rd_s32(b + PUZZLE_AT(0x45AAB8));
+}

@@ -400,3 +400,48 @@ void puzzle_boards_reset(void)
 {
     memset(s_state, 0, sizeof(s_state));
 }
+
+/* The boards in the save files' puzzle block: for each, charsUsed (one
+ * int per entry of its charMap: 9, 9 and 12), solvedText (20, 20 and
+ * 28 bytes) and textPos. Salvation from 0x45A8D8, youth from 0x45A914,
+ * "key hides to" from 0x45A958; the textPos symbols are at 0x45A910,
+ * 0x45A94C and 0x45A9A4. */
+static const struct {
+    int used, used_count, text, text_size, pos;
+} s_block[3] = {
+    { PUZZLE_AT(0x45A8D8), 9, PUZZLE_AT(0x45A8FC), 20, PUZZLE_AT(0x45A910) },
+    { PUZZLE_AT(0x45A914), 9, PUZZLE_AT(0x45A938), 20, PUZZLE_AT(0x45A94C) },
+    { PUZZLE_AT(0x45A958), 12, PUZZLE_AT(0x45A988), 28, PUZZLE_AT(0x45A9A4) }
+};
+SAN_STATIC_ASSERT(sizeof(s_state[0].text) >= 28, boards_text_fits);
+
+void puzzle_boards_save(u8 *b)
+{
+    int i, j;
+
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < s_block[i].used_count; j++) {
+            wr_s32(b + s_block[i].used + 4 * j, s_state[i].used[j]);
+        }
+        memcpy(b + s_block[i].text, s_state[i].text, (size_t)s_block[i].text_size);
+        wr_s32(b + s_block[i].pos, s_state[i].pos);
+    }
+}
+
+void puzzle_boards_load(const u8 *b)
+{
+    int i, j;
+
+    memset(s_state, 0, sizeof(s_state));
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < s_block[i].used_count; j++) {
+            s_state[i].used[j] = rd_s32(b + s_block[i].used + 4 * j);
+        }
+        memcpy(s_state[i].text, b + s_block[i].text, (size_t)s_block[i].text_size);
+        s_state[i].text[s_block[i].text_size - 1] = 0;
+        s_state[i].pos = rd_s32(b + s_block[i].pos);
+        if (s_state[i].pos < 0 || s_state[i].pos >= s_block[i].text_size) {
+            s_state[i].pos = 0;
+        }
+    }
+}

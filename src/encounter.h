@@ -49,6 +49,14 @@ void encounter_input(int pointer_x, int pointer_y);
 int encounter_variable(int index);
 void encounter_set_variable(int index, int value);
 
+/* The save files' "Encounter Data" (encounter_item_count records of
+ * ENCOUNTER_ITEM_SIZE bytes, as in SNTRM.DAT) and "Encounter
+ * Variables" (encounter_variable_count of 2 bytes). */
+#define ENCOUNTER_ITEM_SIZE 109
+int encounter_item_count(void);
+u8 *encounter_items(void);
+int encounter_variable_count(void);
+
 /* Show the lines' text (cfgShowEncounterSubtitles). */
 extern int g_encounter_subtitles;
 

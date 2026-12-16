@@ -266,3 +266,23 @@ void puzzle_lock_reset(void)
     s.wheel[0] = s.wheel[1] = s.wheel[2] = 4;
     chapter2_reset();
 }
+
+/* The wheels in the save files' puzzle block (0x45A854 .. 0x45A85C,
+ * Puzzle_Lock_reset's stores). */
+void puzzle_lock_save(u8 *b)
+{
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        wr_s32(b + PUZZLE_AT(0x45A854) + 4 * i, s.wheel[i]);
+    }
+}
+
+void puzzle_lock_load(const u8 *b)
+{
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        s.wheel[i] = rd_s32(b + PUZZLE_AT(0x45A854) + 4 * i);
+    }
+}

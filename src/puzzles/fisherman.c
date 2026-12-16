@@ -249,3 +249,27 @@ const struct puzzle g_puzzle_fisherman = {
     "the fisherman", fisherman_init, fisherman_frame, fisherman_draw, fisherman_down, fisherman_up,
     fisherman_leave, fisherman_target, PANELS + 1
 };
+
+/* The panels, the clear button and the count in the save files' puzzle
+ * block (0x45AABC .. 0x45AAD8). */
+void puzzle_fisherman_save(u8 *b)
+{
+    int i;
+
+    for (i = 0; i < PANELS; i++) {
+        wr_s32(b + PUZZLE_AT(0x45AABC) + 4 * i, s.lit[i]);
+    }
+    wr_s32(b + PUZZLE_AT(0x45AAD4), s.clearing);
+    wr_s32(b + PUZZLE_AT(0x45AAD8), s.count);
+}
+
+void puzzle_fisherman_load(const u8 *b)
+{
+    int i;
+
+    for (i = 0; i < PANELS; i++) {
+        s.lit[i] = rd_s32(b + PUZZLE_AT(0x45AABC) + 4 * i);
+    }
+    s.clearing = rd_s32(b + PUZZLE_AT(0x45AAD4));
+    s.count = rd_s32(b + PUZZLE_AT(0x45AAD8));
+}

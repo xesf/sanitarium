@@ -178,6 +178,87 @@ int world_enter(int scene)
     return 1;
 }
 
+/* sntrm.exe 0x40E2C0 Scene_enterLoaded, with the part of
+ * Savegame_load (0x41B750) that loads the scene first: the scene's file
+ * for its resources and polygons, its world record and scripts replaced
+ * by the saved ones. */
+int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_count)
+{
+    struct scene_file file;
+    resource_id tables[3];
+    int i, n;
+
+    if (!scene_file_load(scene, &file)) {
+        return 0;
+    }
+    memcpy(file.world, world, WORLD_STATS_SIZE);
+    free(file.scripts);
+    file.scripts = NULL;
+    file.script_count = 0;
+    if (script_count != 0) {
+        file.scripts = malloc((size_t)script_count * SCRIPT_RECORD_SIZE);
+        if (file.scripts == NULL) {
+            san_fatal("Unable to allocate %u bytes for action lists",
+                      (unsigned)(script_count * SCRIPT_RECORD_SIZE));
+        }
+        memcpy(file.scripts, scripts, (size_t)script_count * SCRIPT_RECORD_SIZE);
+        file.script_count = script_count;
+    }
+    world_leave();
+    g_world.file = file;
+    g_world.scene = scene;
+    g_world.object_x = g_world.object_y = -1;
+    g_world.pointer_x = g_world.pointer_y = -1;
+    g_world.item_focus = -1;
+    g_world.next_player = -1;
+    script_reset();
+
+    game_flag_set(183);
+    screen_queue_clear();
+    for (i = 0; i < 3; i++) {
+        tables[i] = rd_u32(g_world.file.world + WS_SHADE_TABLES + 4 * i);
+    }
+    screen_setup_trans_tables(3, tables);
+    screen_select_trans_table(1);
+
+    n = scene_object_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        u8 *o = scene_object(&g_world.file, i);
+
+        wr_s32(o + OBJ_PRIORITY, 4091 - 4 * i);
+        wr_u32(o + OBJ_FLAGS, rd_u32(o + OBJ_FLAGS) & ~0xC000u);
+    }
+    {
+        resource_id cursor = rd_u32(g_world.file.world + WS_CURSOR_ENTER);
+        int music = rd_s32(g_world.file.world + WS_MUSIC_CURRENT);
+
+        cursor_set(cursor, 0, graphic_frame_count(cursor), 0, CURSOR_ANIM_BOUNCE);
+        cursor_show();
+        sound_play_music(0, 0);
+        resource_set_music((int)rd_u32(g_world.file.world + WS_CHAPTER) + 4);
+        if (music != MUSIC_NONE && resource_pack_exists(2)) {
+            sound_play_music(music_id(music), g_sound_music_volume);
+        }
+    }
+    g_world.scene_flag1 = 1;
+    g_world.last_idle_line = 1;
+    return 1;
+}
+
+/* The rest of Scene_enterLoaded, once the Game Stats have set
+ * g_playerIndex and g_screenUpdateCount: the scroll rect from the
+ * player's rect, and the player's last update. */
+void world_saved_player(void)
+{
+    u8 *player = scene_actor(&g_world.file, g_world.player);
+
+    wr_s32(g_world.file.world + WS_BOUNDING_RECT, 195);
+    wr_s32(g_world.file.world + WS_BOUNDING_RECT + 4, 115);
+    wr_s32(g_world.file.world + WS_BOUNDING_RECT + 8, 445 - rd_s32(player + ACTOR_RECT + 8));
+    wr_s32(g_world.file.world + WS_BOUNDING_RECT + 12, 345 - rd_s32(player + ACTOR_RECT + 12));
+    wr_u32(player + ACTOR_LAST_UPDATE, g_world.frames);
+}
+
 /* ------------------------------------------------------------------ */
 /* Update                                                              */
 
@@ -819,8 +900,27 @@ void world_matte_step(void)
     }
 }
 
+/* The game clock: the caller's ticks plus an offset, so that a loaded
+ * game goes on from the time in its file (Savegame_loadData's
+ * Sound_resetSoundTimerThread). Kept across scenes. */
+static u32 s_clock_offset;
+static u32 s_clock_saved;
+static int s_clock_resync;
+
+void world_set_clock(u32 tick)
+{
+    s_clock_saved = tick;
+    s_clock_resync = 1;
+}
+
 void world_update(u32 tick)
 {
+    if (s_clock_resync) {
+        s_clock_offset = s_clock_saved - tick;
+        s_clock_resync = 0;
+        g_world.next_frame = s_clock_saved;
+    }
+    tick += s_clock_offset;
     if (g_world.frames == 0 && g_world.next_frame == 0) {
         g_world.next_frame = tick;
     }
