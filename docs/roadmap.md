@@ -163,13 +163,20 @@ See `controls.md`.
 ## Releases
 
 The engine plays the data of every release, given by its owner: the
-original Windows CD release (big box), and the GOG and Steam releases. They
-share the file formats but can differ in layout and extra content. One
-detection layer finds the files and records what differs; engine modules
-never assume one release's layout.
+original Windows CD release (big box), GOG (Smacker movies, as the CD),
+Legacy (Ogg) and Enhanced (WebM). They differ mostly in the movies and
+in the file layout. One detection layer finds the files and records what
+differs; engine modules never assume one release's layout.
 
 - [ ] Detect the release from the data folder (file names, sizes, the
       executable when present), and read each layout.
+- [ ] GOG: the CD's files in its own folders (Smacker movies).
+- [ ] Legacy: its layout, and its Ogg audio (Vorbis decoder, our own).
+- [ ] Enhanced: its layout, and its WebM movies (Matroska demuxer and a
+      VP8/VP9 decoder, our own, no libraries), with the captions as for
+      Smacker.
+- [ ] A movie layer that picks the decoder by file, so the views (fit,
+      fill) and the in-game bars work for every release.
 
 ## 8. Other platforms
 
