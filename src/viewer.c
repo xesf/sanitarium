@@ -2,25 +2,31 @@
  * viewer.c - the scene viewer (see viewer.h): enters a scene as the game
  * does, and lets you look around it until the game loop exists.
  *
- *   Arrows, WASD, left stick, d-pad   scroll
+ *   Click, tap                         walk there (a test: the game
+ *                                      walks only to what you click)
+ *   Right button held                  walk towards the pointer
+ *   Arrows, WASD, left stick, d-pad   walk that way
  *   Mouse at the window's edge         scroll
- *   Right stick                        scroll faster
+ *   Right stick                        scroll
  *   Page Up / Page Down, L1 / R1       previous / next scene
  *   F2, Select                         wide <-> 4:3 with bars
  *   F11, Alt+Return, Cmd+Ctrl+F        full screen
  *   F12                                screenshot to the save folder
  *   Escape, Start, B                   quit
  *
- * The action area under the pointer is outlined.
+ * The action area under the pointer is outlined. The camera follows the
+ * player as in the game, until you scroll.
  */
 
 #include <stdio.h>
 
+#include "actor.h"
 #include "cursor.h"
 #include "input.h"
 #include "screen.h"
 #include "text.h"
 #include "viewer.h"
+#include "walk.h"
 #include "world.h"
 
 #define FRAME_MS 16
@@ -32,6 +38,7 @@ struct viewer {
     float camera_x, camera_y;
     int label;      /* draw the scene number */
     int hover;      /* the action area under the pointer, or -1 */
+    int steer;      /* walking by hand */
 };
 
 static int viewer_load(int scene)
@@ -132,6 +139,47 @@ static int viewer_hover(int px, int py)
                            py - g_world.view_y + world_camera_y());
 }
 
+static void viewer_walk_to(int x, int y)
+{
+    wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
+    if (!actor_walk_to(g_world.player, x, y, 1)) {
+        printf("no way to (%d, %d)\n", x, y);
+    }
+}
+
+/* Walking by hand, as the original's right mouse button: held, the
+ * player walks towards the pointer. The stick, d-pad or keys do the same
+ * in one of the 8 directions; the original has no such control. */
+static void viewer_steer(struct viewer *v)
+{
+    const float dead = 0.38f;
+    int sx = g_input.move_x > dead ? 1 : g_input.move_x < -dead ? -1 : 0;
+    int sy = g_input.move_y > dead ? 1 : g_input.move_y < -dead ? -1 : 0;
+    int dir = -1, k, held;
+
+    for (k = 0; k < 8 && (sx != 0 || sy != 0); k++) {
+        if (walk_delta[k][0] == sx && walk_delta[k][1] == sy) {
+            dir = k;
+        }
+    }
+    held = dir != -1 || (input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
+    if (held && !v->steer) {
+        wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
+        world_walk_start();
+    } else if (!held && v->steer) {
+        world_walk_stop();
+    }
+    v->steer = held;
+    if (dir != -1) {
+        g_world.steer = 2;
+        g_world.steer_dir = dir;
+    } else if (held) {
+        g_world.steer = 1;
+        g_world.steer_x = g_input.pointer_x - g_world.view_x + world_camera_x();
+        g_world.steer_y = g_input.pointer_y - g_world.view_y + world_camera_y();
+    }
+}
+
 static void viewer_update(struct viewer *v)
 {
     float dx = g_input.move_x + 2.0f * g_input.look_x;
@@ -143,8 +191,20 @@ static void viewer_update(struct viewer *v)
         if (g_input.pointer_y < EDGE) dy -= 1.0f;
         if (g_input.pointer_y >= g_screen.height - EDGE) dy += 1.0f;
     }
-    v->camera_x += dx * SCROLL_SPEED;
-    v->camera_y += dy * SCROLL_SPEED;
+    if (dx != 0.0f || dy != 0.0f) {
+        /* Scrolling frees the camera until the player walks again. */
+        wr_s32(g_world.file.world + WS_MOTION, 0);
+        v->camera_x += dx * SCROLL_SPEED;
+        v->camera_y += dy * SCROLL_SPEED;
+    } else {
+        v->camera_x = (float)world_camera_x();
+        v->camera_y = (float)world_camera_y();
+    }
+    viewer_steer(v);
+    if (input_pointer_mode() && g_input.pointer_inside && input_pressed(INPUT_POINTER_PRIMARY)) {
+        viewer_walk_to(g_input.pointer_x - g_world.view_x + world_camera_x(),
+                       g_input.pointer_y - g_world.view_y + world_camera_y());
+    }
 
     if (input_pressed(INPUT_PAGE_NEXT)) viewer_step_scene(v, 1);
     if (input_pressed(INPUT_PAGE_PREV)) viewer_step_scene(v, -1);
@@ -190,15 +250,44 @@ int viewer_run(const struct viewer_options *opt)
     viewer_clamp(&v);
     v.label = opt->label;
     v.hover = -1;
+    if (opt->camera_x >= 0 || opt->camera_y >= 0) {
+        wr_s32(g_world.file.world + WS_MOTION, 0);
+    }
 
     if (opt->shot != NULL) {
         u32 t;
 
+        if (opt->place_x >= 0) {
+            actor_set_position(g_world.player, opt->place_x, opt->place_y, 8, 0);
+        }
+        world_update(0);    /* the first frame sets each actor's area */
+        if (opt->walk_x >= 0) {
+            const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+            printf("player in area %d, target in area %d\n", rd_s32(p + ACTOR_AREA),
+                   world_find_action_area(1, opt->walk_x, opt->walk_y));
+            printf("walk to (%d, %d): %s\n", opt->walk_x, opt->walk_y,
+                   actor_walk_to(g_world.player, opt->walk_x, opt->walk_y, 0) ? "path found"
+                                                                             : "no way");
+        }
+        if (opt->steer >= 0) {
+            world_walk_start();
+            g_world.steer = 2;
+            g_world.steer_dir = opt->steer & 7;
+        }
         /* Run the scene for --time ms at 60 frames a second. */
-        for (t = 0; t <= (u32)opt->time_ms; t += FRAME_MS) {
+        for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             world_update(t);
         }
         world_draw();   /* sets the view offsets the hit test needs */
+        if (opt->walk_x >= 0 || opt->steer >= 0) {
+            const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+            printf("player at (%d, %d), status %d, after %u frames\n",
+                   rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2),
+                   rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2), rd_s32(p + ACTOR_STATUS),
+                   (unsigned)g_world.frames);
+        }
         if (opt->cursor_x >= 0) {
             v.hover = viewer_hover(opt->cursor_x, opt->cursor_y);
             printf("action area at the cursor: %d\n", v.hover);

@@ -26,23 +26,30 @@
 #define WORLD_STATS_SIZE 0xE8678
 #define POLYGON_RECORD_SIZE 1620
 #define SCRIPT_RECORD_SIZE 7096
+#define SCRIPT_COUNTER 0x1BB4      /* reset when queued (0x401090) */
 
 /* WorldStats offsets, checked against SCN.005 .. SCN.017. */
 enum {
     WS_CHAPTER = 0x00,          /* u32, scene - 4 */
     WS_X_LEFT = 0x04,           /* s32, camera */
     WS_Y_TOP = 0x08,
-    WS_BOUNDING_RECT = 0x0C,    /* 4 x s32 */
+    WS_BOUNDING_RECT = 0x0C,    /* 4 x s32: the scroll rect, set on entry */
     WS_BACKGROUND = 0x1C,       /* resource id of the background graphic */
     WS_CURSORS = 0x20,          /* resource ids of the cursors (scroll, hand,
                                  * look, talk, grab ...) up to WS_PALETTE */
     WS_PALETTE = 0x60,          /* resource id of the palette graphic */
     WS_SHADE_TABLES = 0x64,     /* 3 resource ids of 64 KB colour tables */
+    WS_WIDTH = 0x80,            /* s32, the background's size */
+    WS_HEIGHT = 0x84,
+    WS_MOTION = 0x88,           /* s32, how the camera moves (world.h) */
     WS_ACTION_COUNT = 0x90,     /* u32, action areas */
     WS_OBJECT_COUNT = 0x94,     /* u32, objects ("barriers" in 2010) */
     WS_ACTOR_COUNT = 0xB4,      /* u32 */
+    WS_SCENE_RECTS = 0xBC,      /* RECTs (4 x s32) the actors stay in */
+    WS_SCENE_RECT = 0x11C,      /* s32, the one in use */
     WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
     WS_ACTORS = 0xA6D6C,        /* ACTOR_RECORD_SIZE each */
+    WS_PATHS = 0xC4F74,         /* PATH_RECORD_SIZE each, one per actor */
     WS_ACTIONS = 0xD6B4C        /* ACTION_RECORD_SIZE each */
 };
 
@@ -65,11 +72,24 @@ enum {
     ACTOR_RECT = 0x28,          /* 4 x s32, relative to x1, y1 */
     ACTOR_X2 = 0x20,            /* the feet, from the top left */
     ACTOR_Y2 = 0x24,
+    ACTOR_AREA = 0x64,          /* walkable area the feet are in */
     ACTOR_DIRECTION = 0x38,     /* 0..7; 5 and up are drawn mirrored */
     ACTOR_STATUS = 0x40,
     ACTOR_PRIORITY = 0x48,
     ACTOR_FLAGS = 0x4C,
     ACTOR_GRAPHICS = 0x654,     /* 55 resource ids, see actor.h */
+    ACTOR_NAME = 0x730,         /* 52 bytes? NUL terminated */
+    ACTOR_STEPS_NS = 0x830,     /* 20 x s32: pixels per walking frame, */
+    ACTOR_STEPS_DIAGONAL = 0x880, /* north and south, diagonal, */
+    ACTOR_STEPS_EW = 0x8D0,     /* east and west */
+    ACTOR_WANDER_AREA = 0x920,  /* action area id to wander in, or -1 */
+    ACTOR_LAST_UPDATE = 0x928,  /* frame count of its last idle check */
+    ACTOR_SOUND = 0x93C,        /* speech resource playing, or 0 */
+    ACTOR_KIND = 0x944,         /* 0 person; 1 and 4 walk anywhere;
+                                 * 5 has no standing animation */
+    ACTOR_HALF_WIDTH = 0x948,   /* the feet's box for collisions */
+    ACTOR_HALF_HEIGHT = 0x94C,
+    ACTOR_REFLECTION = 0x970,   /* drawn reflected (Actor_updateDirection) */
     ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
 };
 /* Direction +0x38: `cmp [edi+0x38], 5` in Actor_getGraphicsFlags
@@ -91,9 +111,14 @@ enum {
 enum {
     ACTION_NAME = 0x00,         /* 52 bytes */
     ACTION_ID = 0x34,
+    ACTION_FLAGS = 0x48,        /* 1: walkable */
+    ACTION_SCRIPT = 0x4C,       /* script run when an actor walks in */
+    ACTION_SCRIPT_LEAVE = 0x50, /* script run when an actor walks out */
     ACTION_TYPE = 0x54,
     ACTION_GAME_FLAGS = 0x58,   /* 10 x s32, see game.h */
-    ACTION_POLYGON = 0x84       /* index into the scene's polygons */
+    ACTION_POLYGON = 0x84,      /* index into the scene's polygons */
+    ACTION_PALETTE = 0x98,      /* palette faded to when the player enters */
+    ACTION_LINKS = 0x9C         /* 5 x s32: ids of the areas it joins */
 };
 /* The flags end one dword before the polygon index: Scene_findActionArea
  * walks &actions[i].polyIndex and reads the flags at polyIndex - 44. Both
@@ -185,6 +210,22 @@ static inline const u8 *scene_polygon(const struct scene_file *scene, int index)
         return NULL;
     }
     return scene->polygons + (u32)index * POLYGON_RECORD_SIZE;
+}
+
+/* An actor's walk: up to 120 points and the direction to each.
+ * Checked in sntrm.exe 0x407DD0 (the block of actor 0 is at 0x51FA94). */
+#define PATH_RECORD_SIZE 1448
+#define PATH_MAX_POINTS 120
+enum {
+    PATH_COUNT = 0,
+    PATH_CURRENT = 4,
+    PATH_POINTS = 8,            /* s32 x, y */
+    PATH_DIRECTIONS = 968       /* s32 */
+};
+
+static inline u8 *scene_path(const struct scene_file *scene, int actor)
+{
+    return scene->world + WS_PATHS + (u32)actor * PATH_RECORD_SIZE;
 }
 
 static inline int scene_actor_count(const struct scene_file *scene)

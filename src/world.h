@@ -15,6 +15,15 @@ struct world {
     int view_x, view_y;         /* where the background's (0, 0) lands
                                  * on the view, when it is smaller */
     u32 tick;                   /* the game clock, ms (Game_getTick) */
+    u32 next_frame;             /* tick of the next scene frame */
+    u32 frames;                 /* g_screenUpdateCount: scene frames */
+    u32 last_idle_line;         /* g_lastScreenUpdate */
+    int encounter;              /* g_encounter_isRunning */
+    int speech;                 /* a speech sound is playing */
+    int no_wander;              /* g_actorUpdateEnabledCheck */
+    int steer;                  /* while walking (status 1): 0 none, */
+    int steer_x, steer_y;       /* 1 towards this background point, */
+    int steer_dir;              /* 2 in this direction */
     int object_x, object_y;     /* g_object_x / g_object_y: centre of the
                                  * tracked object's frame, or -1 */
 };
@@ -27,9 +36,37 @@ extern struct world g_world;
 int world_enter(int scene);
 void world_leave(void);
 
-/* One frame of sntrm.exe 0x40B5B0 Scene_updateScene at game time `tick`
- * (ms): for now the objects (Object_update). */
+/* The scene runs in frames of WORLD_FRAME_MS (Scene_event_update,
+ * 0x40F810, waits 55 ms after each). Runs the frames due at `tick` (ms):
+ * sntrm.exe 0x40B5B0 Scene_updateScene, for now the actors and objects. */
+#define WORLD_FRAME_MS 55
 void world_update(u32 tick);
+
+/* Walking by hand. sntrm.exe 0x40F8A0 Scene_event_clickDown, for the
+ * right button: the player starts walking (status 1) or stops a
+ * reaction. sntrm.exe 0x40FDB0 Scene_event_activate, for its release:
+ * the player stands. While walking, g_world.steer picks the direction
+ * each frame (sntrm.exe 0x40D190 Scene_updateMouse for a point). */
+void world_walk_start(void);
+void world_walk_stop(void);
+
+/* WS_MOTION values: how the camera moves. */
+#define WORLD_MOTION_FOLLOW 1   /* follows the player */
+
+/* sntrm.exe 0x40DAE0 Scene_updateCoordinates: moves the camera. */
+void world_update_camera(void);
+
+/* Whether (x, y) is in the scene's rectangle (WS_SCENE_RECTS). */
+int world_in_scene_rect(int x, int y);
+
+/* sntrm.exe 0x408980 Scene_findActionArea: the last action area that
+ * holds (x, y) and whose flags match; type 1 counts only walkable
+ * areas. -1 if none. */
+int world_find_action_area(int type, int x, int y);
+
+/* sntrm.exe 0x4079A0 Scene_world_getRandomActionAreaIndexById: one of
+ * the (at most 5 last) areas with that id, at random, or -1. */
+int world_random_action_by_id(int id);
 
 /* The camera: the background pixel at the view's top left corner
  * (g_scene.xLeft, g_scene.yTop). */

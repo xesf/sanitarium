@@ -15,6 +15,9 @@
  *   --cursor=<x>,<y>     draw the cursor there in --shot
  *   --label              draw the scene number and aspect
  *   --time=<ms>          run the scene this long before --shot
+ *   --walk=<x>,<y>       the player walks there first, in --shot
+ *   --steer=<0..7>       the player walks by hand that way, in --shot
+ *   --place=<x>,<y>      the player starts there, in --shot
  */
 
 #include <stdarg.h>
@@ -82,6 +85,11 @@ int main(int argc, char **argv)
     opt.camera_y = -1;
     opt.cursor_x = -1;
     opt.cursor_y = -1;
+    opt.walk_x = -1;
+    opt.walk_y = -1;
+    opt.steer = -1;
+    opt.place_x = -1;
+    opt.place_y = -1;
 
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
@@ -109,6 +117,12 @@ int main(int argc, char **argv)
             sscanf(value, "%d,%d", &opt.camera_x, &opt.camera_y);
         } else if ((value = option(argv[i], "--cursor")) != NULL) {
             sscanf(value, "%d,%d", &opt.cursor_x, &opt.cursor_y);
+        } else if ((value = option(argv[i], "--place")) != NULL) {
+            sscanf(value, "%d,%d", &opt.place_x, &opt.place_y);
+        } else if ((value = option(argv[i], "--steer")) != NULL) {
+            opt.steer = atoi(value);
+        } else if ((value = option(argv[i], "--walk")) != NULL) {
+            sscanf(value, "%d,%d", &opt.walk_x, &opt.walk_y);
         } else if ((value = option(argv[i], "--time")) != NULL) {
             opt.time_ms = atoi(value);
         } else if (strcmp(argv[i], "--label") == 0) {
@@ -120,7 +134,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y]\n", argv[0]);
             return 2;
         }
     }

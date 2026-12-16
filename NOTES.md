@@ -183,6 +183,48 @@ Stats (1512 bytes), World Stats (951928 bytes), Blowup Puzzle Data (752),
 Encounter Data (109 x n), Encounter Variables (2 x n), Action Lists
 (7096 x n), Time. Loading original saves is a goal.
 
+## Walking (checked)
+
+Fields read from the export (IDA names) and placed by the addresses in
+the machine code; actor 0 is at 0x50188C, action area 0 at 0x53166C,
+g_scene at 0x45AB20:
+
+| Field | Offset | Checked by |
+|---|---|---|
+| WorldStats width, height | 0x80, 0x84 | Scene_updateCoordinates (0x45ABA0); data: the background sizes (1095 x 897 ...) |
+| motionStatus | 0x88 | 0x45ABA8; 0 in the files, Scene_enter sets 1 |
+| camera pan target, step | 0x98 .. 0xA0 | 0x45ABB8 .. 0x45ABC0 |
+| sceneRects, sceneRectIndex | 0xBC (6 RECTs), 0x11C | Actor_canMove 0x45ABDC .. 0x45AC3C; data: rect 0 is the background |
+| actor paths | 0xC4F74, 1448 bytes each | sub_407DD0 writes 0x51FA94 (count), +4 current, +8 points, +968 directions |
+| actor area | 0x64 | Actor_updateFinish 0x5018F0 |
+| actor name | 0x730 | strcmp with "Crow" at 0x501FBC; data: names |
+| actor steps N/S, diagonal, E/W | 0x830, 0x880, 0x8D0 (20 each) | Actor_getDistance 0x5020BC, 0x50210C, 0x50215C; data: 2 .. 12 |
+| wander area id | 0x920 | Actor_updateStatusEnabled 0x5021AC; data: -1 or an area id |
+| last idle check | 0x928 | 0x5021B4 |
+| actor kind | 0x944 | 0x5021D0; data: 0 people, 1, 2, 3 |
+| collision half sizes | 0x948, 0x94C | Actor_canMoveCheckActors 0x5021D4, 0x5021D8 |
+| action flags, scripts | 0x48, 0x4C, 0x50 | Actor_updateFinish 0x5316B4 .. 0x5316BC |
+| action palette, links | 0x98, 0x9C (5 ids) | 0x531704; sub_407DD0 reads 0x531708 |
+| script counter | 0x1BB4 of 7096 | Script_queueScript 0x401090 |
+
+- `deltaPointsArray` (0x4460F0): N (0,-1), NW, W, SW, S, SE, E, NE.
+- The scene runs a frame, then waits until 55 ms after the last one
+  (Scene_event_update, 0x40F810): about 18 frames a second.
+  g_screenUpdateCount counts them; the idle timers (300 and 500 frames)
+  use it.
+- The right mouse button walks (status 1, `Scene_event_clickDown`), and
+  its release stands the player (`Scene_event_activate`, 0x40FDB0). A
+  left click on Max opens the inventory (status 6).
+- Walking to a point (Actor_processStatus) tries a straight line, then
+  two legs, then a greedy search through the areas that share a link id
+  with the actor's area. It fails often (for example beside the statue
+  in scene 6); the game mostly walks by hand.
+- In SCN.006 the player's position in the file is inside the statue's
+  ring: the scene script (not run yet) must place him.
+- Export glitches: Actor_processActionAll and Top pass garbage for their
+  first call's last three arguments; the machine code passes the same
+  ones as the other calls (0x40620F).
+
 ## Globals found in the machine code
 
 The export names these but gives no address; `tools/ida_make_idc.py` sets

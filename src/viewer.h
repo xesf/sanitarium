@@ -17,6 +17,9 @@ struct viewer_options {
     int cursor_x, cursor_y; /* --shot: draw the cursor here; -1: none */
     int label;              /* draw the scene number and aspect */
     int time_ms;            /* --shot: run the scene this long first */
+    int walk_x, walk_y;     /* --shot: the player walks there; -1: no */
+    int steer;              /* --shot: walks by hand that way; -1: no */
+    int place_x, place_y;   /* --shot: the player's feet start there */
 };
 
 /* Returns the exit status. */

@@ -608,7 +608,7 @@ static struct queue_item *queue_new(int priority)
     int n;
 
     if (s_queue_count >= SCREEN_QUEUE_ITEMS) {
-        san_log("draw queue full");
+        san_log("draw queue full\n");
         return NULL;
     }
     priority = SAN_CLAMP(priority, 0, SCREEN_QUEUE_PRIORITIES - 1);

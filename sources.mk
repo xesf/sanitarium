@@ -12,6 +12,8 @@ ENGINE_SRC := \
 	src/polygon.c \
 	src/world.c \
 	src/actor.c \
+	src/walk.c \
+	src/script.c \
 	src/text.c \
 	src/cursor.c \
 	src/input.c \

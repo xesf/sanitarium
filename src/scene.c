@@ -72,7 +72,7 @@ int scene_file_load(int number, struct scene_file *out)
         > (WORLD_STATS_SIZE - WS_OBJECTS) / OBJECT_RECORD_SIZE) {
         san_fatal("%s: too many objects", path);
     }
-    if (scene_world_u32(out, WS_ACTOR_COUNT) > (WS_ACTIONS - WS_ACTORS) / ACTOR_RECORD_SIZE
+    if (scene_world_u32(out, WS_ACTOR_COUNT) > (WS_PATHS - WS_ACTORS) / ACTOR_RECORD_SIZE
         || scene_world_u32(out, WS_ACTION_COUNT)
                > (WORLD_STATS_SIZE - WS_ACTIONS) / ACTION_RECORD_SIZE) {
         san_fatal("%s: too many actors or action areas", path);

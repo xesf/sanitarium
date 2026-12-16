@@ -65,12 +65,18 @@ STRUCTS = [
         (0x10, "int frameIndex"), (0x14, "int frameCount"), (0x18, "int x1"),
         (0x1C, "int y1"), (0x20, "int x2"), (0x24, "int y2"), (0x28, "RECT boundingRect"),
         (0x38, "int direction"), (0x40, "int status"), (0x48, "int priority"),
-        (0x4C, "int flags"), (0x654, "int graphicResourceIds[55]"),
-        (0x96C, "int transTableNum"),
+        (0x4C, "int flags"), (0x64, "int actionIdx3"), (0x654, "int graphicResourceIds[55]"),
+        (0x730, "char name[256]"), (0x830, "int distancesNS[20]"),
+        (0x880, "int distancesNSEO[20]"), (0x8D0, "int distancesEO[20]"),
+        (0x920, "int actionIdx2"), (0x928, "int lastScreenUpdate"), (0x93C, "int soundResourceId"),
+        (0x944, "int field_944"), (0x948, "int field_948"), (0x94C, "int field_94C"),
+        (0x96C, "int transTableNum"), (0x970, "int field_970"),
     ]),
     ("ActionArea_t", 180, [
-        (0x00, "char name[52]"), (0x34, "int id"), (0x54, "int actionType"),
-        (0x58, "int flagNums[10]"), (0x84, "int polyIndex"),
+        (0x00, "char name[52]"), (0x34, "int id"), (0x48, "int flags"),
+        (0x4C, "int scriptIndex"), (0x50, "int actionListIndex02"), (0x54, "int actionType"),
+        (0x58, "int flagNums[10]"), (0x84, "int polyIndex"), (0x98, "int paletteResourceId"),
+        (0x9C, "int array[5]"),
     ]),
     ("Polygon_t", 1620, [
         (0x000, "int count"), (0x004, "POINT points[200]"), (0x644, "RECT boundingRect"),
@@ -84,13 +90,21 @@ ENUMS = {"ActorDirection", "ActorStatus", "DirectionFrom", "HitType", "ResourceI
 # Array sizes: 400 objects and 400 action areas fill their space exactly;
 # 50 actors is enough for every scene (at most 41) and fits before the
 # action areas; the rest is left as padding.
+STRUCTS.append(("ActorData_t", 1448, [
+    (0, "int count"), (4, "int current"), (8, "POINT points[120]"), (968, "int directions[120]"),
+]))
 STRUCTS.append(("WorldStats_t", 0xE8678, [
     (0x00, "int chapter"), (0x04, "int xLeft"), (0x08, "int yTop"),
     (0x0C, "RECT boundingRect"), (0x1C, "int backgroundImage"),
     (0x20, "int cursorResources[16]"), (0x60, "int palette"),
-    (0x64, "int cellShadeMask[3]"), (0x90, "int numActions"), (0x94, "int numObjects"),
-    (0xB4, "int numActors"), (0x6EC, "Object_t objects[400]"),
-    (0xA6D6C, "Actor_t actors[50]"), (0xD6B4C, "ActionArea_t actions[400]"),
+    (0x64, "int cellShadeMask[3]"),
+    (0x80, "int width"), (0x84, "int height"), (0x88, "int motionStatus"),
+    (0x90, "int numActions"), (0x94, "int numObjects"),
+    (0x98, "int coordinates[3]"),
+    (0xB4, "int numActors"), (0xBC, "RECT sceneRects[6]"), (0x11C, "int sceneRectIndex"),
+    (0x6EC, "Object_t objects[400]"),
+    (0xA6D6C, "Actor_t actors[50]"), (0xC4F74, "ActorData_t actorData[50]"),
+    (0xD6B4C, "ActionArea_t actions[400]"),
 ]))
 
 # Globals the export names but gives no address for, found in the machine
@@ -110,7 +124,7 @@ RECOVERED = [
 ]
 
 SIZES = {"int": 4, "char": 1, "RECT": 16, "POINT": 8, "Object_t": 0x6A8, "Actor_t": 0x9A4,
-         "ActionArea_t": 180}
+         "ActionArea_t": 180, "ActorData_t": 1448}
 
 
 def field_size(decl):

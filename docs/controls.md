@@ -1,8 +1,10 @@
 # Controls
 
 Sanitarium was made for the mouse. The cursor changes shape over a hotspot
-(look, use, talk, grab), a click acts on it, a held click walks Max
-towards the pointer, and the right button opens the inventory ring.
+(look, use, talk, grab), and a left click acts on it. Holding the right
+button walks Max towards the pointer. A left click on Max opens the
+inventory ring, and the right button closes it (`Scene_event_clickDown`,
+0x40F8A0).
 
 This engine keeps that, and adds a second way to play that needs no
 pointer at all. The game shows the method that you used last. When you
@@ -15,8 +17,9 @@ The same as the original:
 
 | Action | Mouse | Touch |
 |---|---|---|
-| Walk, use, look, talk | left click, hold to walk | tap, hold to walk |
-| Inventory ring | right click | two finger tap |
+| Use, look, talk | left click | tap |
+| Walk towards the pointer | right button, hold | (planned: hold) |
+| Inventory ring | left click on Max, right click to close | tap Max |
 | Scroll the scene | pointer at the edge | drag (planned) |
 | Show every hotspot (new) | middle click, hold | (planned: long press) |
 
@@ -27,7 +30,7 @@ he can act on.
 
 | Action | Gamepad | Keyboard |
 |---|---|---|
-| Walk (run when pushed fully) | left stick, d-pad | WASD, arrows |
+| Walk (8 directions, sliding along walls as the mouse walk does) | left stick, d-pad | WASD, arrows |
 | Act on the focused hotspot | A | E, Return, Space |
 | Next / previous hotspot in reach | R1 / L1 | R / Q, Tab / Shift+Tab |
 | Inventory ring | Y | I |

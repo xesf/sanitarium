@@ -11,7 +11,7 @@ static u32 s_flags[GAME_FLAG_COUNT / 32];
 static int flag_ok(int flag)
 {
     if (flag < 0 || flag >= GAME_FLAG_COUNT) {
-        san_log("game flag %d out of range", flag);
+        san_log("game flag %d out of range\n", flag);
         return 0;
     }
     return 1;
