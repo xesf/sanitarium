@@ -882,8 +882,8 @@ static void speech(struct run *r, u8 *cmd, int base)
         return;
     }
     switch (rd_s32(cmd + 4)) {
-    case 0x40: set_param(cmd, sound, (int)speech_play_indexed(param(cmd, 1))); break;
-    case 0x41: set_param(cmd, sound, (int)speech_play_player(param(cmd, 1))); break;
+    case SCRIPT_SPEECH_INDEXED: set_param(cmd, sound, (int)speech_play_indexed(param(cmd, 1))); break;
+    case SCRIPT_SPEECH_PLAYER: set_param(cmd, sound, (int)speech_play_player(param(cmd, 1))); break;
     default: set_param(cmd, sound, (int)speech_play_scene(param(cmd, 1), param(cmd, 2))); break;
     }
     if (param(cmd, wait)) {
@@ -906,26 +906,26 @@ static int command(struct run *r, u8 *cmd, int *guard)
     int op = rd_s32(cmd + 4);
 
     switch (op) {
-    case 0x00:
-    case 0x10:  /* RETURN */
+    case SCRIPT_RETURN0:
+    case SCRIPT_RETURN:  /* RETURN */
         r->done = 1;
         break;
 
-    case 0x01: if (param(cmd, 1) >= 0) game_flag_set(param(cmd, 1)); break;
-    case 0x02: if (param(cmd, 1) >= 0) game_flag_clear(param(cmd, 1)); break;
-    case 0x03: if (param(cmd, 1) >= 0) game_flag_toggle(param(cmd, 1)); break;
-    case 0x04:  /* JMP_GAME_FLAG: param2 0 jumps when set, else when clear */
+    case SCRIPT_SET_GAME_FLAG: if (param(cmd, 1) >= 0) game_flag_set(param(cmd, 1)); break;
+    case SCRIPT_CLEAR_GAME_FLAG: if (param(cmd, 1) >= 0) game_flag_clear(param(cmd, 1)); break;
+    case SCRIPT_TOGGLE_GAME_FLAG: if (param(cmd, 1) >= 0) game_flag_toggle(param(cmd, 1)); break;
+    case SCRIPT_JUMP_IF_GAME_FLAG:  /* JMP_GAME_FLAG: param2 0 jumps when set, else when clear */
         if (param(cmd, 1) >= 0
             && (param(cmd, 2) ? !game_flag_get(param(cmd, 1)) : game_flag_get(param(cmd, 1)))) {
             jump(r, param(cmd, 3));
         }
         break;
-    case 0x05: cursor_hide(); break;
-    case 0x06: cursor_show(); g_world.busy = 0; break;
-    case 0x07: play_anim(r, cmd); break;
-    case 0x08: camera_to_point(r, cmd); break;
-    case 0x09: script_actor_hide(player_if(param(cmd, 1))); break;
-    case 0x0A: {    /* sntrm.exe 0x40A210 Actor_show */
+    case SCRIPT_HIDE_CURSOR: cursor_hide(); break;
+    case SCRIPT_SHOW_CURSOR: cursor_show(); g_world.busy = 0; break;
+    case SCRIPT_PLAY_ANIM: play_anim(r, cmd); break;
+    case SCRIPT_MOVE_SCENE_POS: camera_to_point(r, cmd); break;
+    case SCRIPT_HIDE_ACTOR: script_actor_hide(player_if(param(cmd, 1))); break;
+    case SCRIPT_SHOW_ACTOR: {    /* sntrm.exe 0x40A210 Actor_show */
         int i = player_if(param(cmd, 1));
 
         set(actor_at(i), ACTOR_FLAGS, get(actor_at(i), ACTOR_FLAGS) | ACTOR_VISIBLE);
@@ -938,20 +938,20 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x0B:
+    case SCRIPT_SET_ACTOR_POSITION:
         actor_set_position(player_if(param(cmd, 1)), param(cmd, 2), param(cmd, 3), param(cmd, 4),
                            param(cmd, 5));
         break;
-    case 0x0C: set(w, WS_MOTION, param(cmd, 1)); break;
+    case SCRIPT_SET_SCENE_MOTION: set(w, WS_MOTION, param(cmd, 1)); break;
     /* sntrm.exe 0x40A2C0 Actor_disable and 0x40A2E0 Actor_enable */
-    case 0x0D: actor_update_status(player_if(param(cmd, 1)), ACTOR_STATUS_DISABLED); break;
-    case 0x0E:
+    case SCRIPT_DISABLE_ACTOR: actor_update_status(player_if(param(cmd, 1)), ACTOR_STATUS_DISABLED); break;
+    case SCRIPT_ENABLE_ACTOR:
         if (get(actor_at(player_if(param(cmd, 1))), ACTOR_STATUS) == ACTOR_STATUS_DISABLED) {
             actor_update_status(player_if(param(cmd, 1)), ACTOR_STATUS_ENABLED);
         }
         break;
-    case 0x0F: fade_barriers(r, cmd); break;
-    case 0x11:  /* sntrm.exe 0x407B60 Object_disableAndRemoveFromQueue */
+    case SCRIPT_FADE_BARRIERS: fade_barriers(r, cmd); break;
+    case SCRIPT_DESTROY_OBJECT:  /* sntrm.exe 0x407B60 Object_disableAndRemoveFromQueue */
         if (param(cmd, 1)) {
             u8 *o = world_object_by_id(param(cmd, 1));
 
@@ -959,7 +959,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
             wr_u32(o + OBJ_FLAGS, rd_u32(o + OBJ_FLAGS) | OBJECT_DESTROYED);
         }
         break;
-    case 0x12:  /* no way there: line = param4 */
+    case SCRIPT_JUMP_IF_NO_PATH:  /* no way there: line = param4 */
         if (!walk_find_path(player_if(param(cmd, 1)), param(cmd, 2), param(cmd, 3))) {
             r->e->line = param(cmd, 4);
             if (param(cmd, 5)) {
@@ -967,8 +967,8 @@ static int command(struct run *r, u8 *cmd, int *guard)
             }
         }
         break;
-    case 0x13: walk_actor(r, cmd); break;
-    case 0x14: {
+    case SCRIPT_WALK_ACTOR: walk_actor(r, cmd); break;
+    case SCRIPT_WAIT_ACTOR_WALK: {
         int i = player_if(param(cmd, 1));
 
         if (feet_x(i) != param(cmd, 2) || feet_y(i) != param(cmd, 3)) {
@@ -976,14 +976,14 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x16: {
+    case SCRIPT_RESET_ANIM: {
         u8 *o = world_object_by_id(param(cmd, 1));
 
         set(o, OBJ_FRAME, rd_u32(o + OBJ_FLAGS) & OBJECT_ONCE_BACK ? get(o, OBJ_FRAME_COUNT) - 1 : 0);
         break;
     }
-    case 0x17: world_object_disable(param(cmd, 1)); break;
-    case 0x18:  /* a sound, waiting with param2 */
+    case SCRIPT_DISABLE_OBJECT: world_object_disable(param(cmd, 1)); break;
+    case SCRIPT_PLAY_SOUND:  /* a sound, waiting with param2 */
         if (param(cmd, 2) == 2) {
             if (sound_playing(param(cmd, 1))) {
                 r->yield = 1;
@@ -1004,34 +1004,34 @@ static int command(struct run *r, u8 *cmd, int *guard)
         break;
 
     /* The action flags: test (jump to param2 when clear), set, clear. */
-    case 0x19:
+    case SCRIPT_JUMP_IF_FLAG_1:
         if (flag_clear(param(cmd, 3) <= 0 ? 0 : param(cmd, 3), param(cmd, 1), 1)) {
             jump(r, param(cmd, 2));
         }
         break;
-    case 0x1F: if (flag_clear(param(cmd, 3), param(cmd, 1), 2)) jump(r, param(cmd, 2)); break;
-    case 0x1C: if (flag_clear(param(cmd, 3), param(cmd, 1), 4)) jump(r, param(cmd, 2)); break;
-    case 0x38: if (flag_clear(param(cmd, 3), param(cmd, 1), 8)) jump(r, param(cmd, 2)); break;
-    case 0x26: if (flag_clear(param(cmd, 3), param(cmd, 1), 16)) jump(r, param(cmd, 2)); break;
-    case 0x1A: flag_change(param(cmd, 2), param(cmd, 1), 1, 1); break;
-    case 0x1B: flag_change(param(cmd, 2), param(cmd, 1), 1, 0); break;
-    case 0x20: flag_change(param(cmd, 2), param(cmd, 1), 2, 1); break;
-    case 0x21: flag_change(param(cmd, 2), param(cmd, 1), 2, 0); break;
-    case 0x1D: flag_change(param(cmd, 2), param(cmd, 1), 4, 1); break;
-    case 0x1E: flag_change(param(cmd, 2), param(cmd, 1), 4, 0); break;
-    case 0x39: flag_change(param(cmd, 2), param(cmd, 1), 8, 1); break;
-    case 0x3A: flag_change(param(cmd, 2), param(cmd, 1), 8, 0); break;
-    case 0x27: flag_change(param(cmd, 2), param(cmd, 1), 16, 1); break;
-    case 0x28: flag_change(param(cmd, 2), param(cmd, 1), 16, 0); break;
+    case SCRIPT_JUMP_IF_FLAG_2: if (flag_clear(param(cmd, 3), param(cmd, 1), 2)) jump(r, param(cmd, 2)); break;
+    case SCRIPT_JUMP_IF_FLAG_4: if (flag_clear(param(cmd, 3), param(cmd, 1), 4)) jump(r, param(cmd, 2)); break;
+    case SCRIPT_JUMP_IF_FLAG_8: if (flag_clear(param(cmd, 3), param(cmd, 1), 8)) jump(r, param(cmd, 2)); break;
+    case SCRIPT_JUMP_IF_FLAG_16: if (flag_clear(param(cmd, 3), param(cmd, 1), 16)) jump(r, param(cmd, 2)); break;
+    case SCRIPT_SET_FLAG_1: flag_change(param(cmd, 2), param(cmd, 1), 1, 1); break;
+    case SCRIPT_CLEAR_FLAG_1: flag_change(param(cmd, 2), param(cmd, 1), 1, 0); break;
+    case SCRIPT_SET_FLAG_2: flag_change(param(cmd, 2), param(cmd, 1), 2, 1); break;
+    case SCRIPT_CLEAR_FLAG_2: flag_change(param(cmd, 2), param(cmd, 1), 2, 0); break;
+    case SCRIPT_SET_FLAG_4: flag_change(param(cmd, 2), param(cmd, 1), 4, 1); break;
+    case SCRIPT_CLEAR_FLAG_4: flag_change(param(cmd, 2), param(cmd, 1), 4, 0); break;
+    case SCRIPT_SET_FLAG_8: flag_change(param(cmd, 2), param(cmd, 1), 8, 1); break;
+    case SCRIPT_CLEAR_FLAG_8: flag_change(param(cmd, 2), param(cmd, 1), 8, 0); break;
+    case SCRIPT_SET_FLAG_16: flag_change(param(cmd, 2), param(cmd, 1), 16, 1); break;
+    case SCRIPT_CLEAR_FLAG_16: flag_change(param(cmd, 2), param(cmd, 1), 16, 0); break;
 
-    case 0x22: script_add_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
-    case 0x23: script_remove_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
-    case 0x24:
+    case SCRIPT_ADD_ITEM: script_add_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
+    case SCRIPT_REMOVE_ITEM: script_remove_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
+    case SCRIPT_JUMP_IF_NO_ITEM:
         if (!script_has_item(param(cmd, 4) ? param(cmd, 4) : r->e->actor, param(cmd, 1), param(cmd, 3))) {
             r->e->line = param(cmd, 2);
         }
         break;
-    case 0x25:  /* RUN_ENCOUNTER */
+    case SCRIPT_RUN_ENCOUNTER:  /* RUN_ENCOUNTER */
         if (param(cmd, 6) == 2) {
             if (g_world.encounter) {
                 r->yield = 1;
@@ -1044,13 +1044,13 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case 0x29: set(actor_at(player_if(param(cmd, 1))), ACTOR_FIELD_638, param(cmd, 2)); break;
-    case 0x2A:
+    case SCRIPT_SET_HELD_ITEM: set(actor_at(player_if(param(cmd, 1))), ACTOR_FIELD_638, param(cmd, 2)); break;
+    case SCRIPT_JUMP_IF_NOT_HELD:
         if (get(actor_at(player_if(param(cmd, 1))), ACTOR_FIELD_638) != param(cmd, 2)) {
             r->e->line = param(cmd, 3);
         }
         break;
-    case 0x2B: {    /* CHANGE_SCENE */
+    case SCRIPT_CHANGE_SCENE: {    /* CHANGE_SCENE */
         int scene = param(cmd, 1) + 4;
 
         actor_update_status(0, ACTOR_STATUS_DISABLED);
@@ -1063,9 +1063,9 @@ static int command(struct run *r, u8 *cmd, int *guard)
         san_log("script: change to scene %d\n", scene);
         return 1;
     }
-    case 0x2C: actor_anim(r, cmd); break;
-    case 0x2D: play_movie(r, cmd); break;
-    case 0x2E: {    /* the object's sounds stop */
+    case SCRIPT_ACTOR_ANIM: actor_anim(r, cmd); break;
+    case SCRIPT_PLAY_MOVIE: play_movie(r, cmd); break;
+    case SCRIPT_STOP_OBJECT_SOUNDS: {    /* the object's sounds stop */
         u8 *o = world_object_by_id(param(cmd, 1));
         int k;
 
@@ -1077,9 +1077,9 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x2F: g_scripts.skip = 1; break;
-    case 0x30: g_scripts.skip = 0; break;
-    case 0x31: {
+    case SCRIPT_SKIP_ON: g_scripts.skip = 1; break;
+    case SCRIPT_SKIP_OFF: g_scripts.skip = 0; break;
+    case SCRIPT_SET_SCENE_RECT: {
         int k = param(cmd, 1) & 0xFF;
 
         set(w, WS_SCENE_RECT, k);
@@ -1091,9 +1091,9 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x32: world_change_music(param(cmd, 1), (param(cmd, 2) != 0) + 1); break;
-    case 0x33: world_change_music(MUSIC_NONE, 0); break;
-    case 0x34:  /* waits 2 frames */
+    case SCRIPT_CHANGE_MUSIC: world_change_music(param(cmd, 1), (param(cmd, 2) != 0) + 1); break;
+    case SCRIPT_STOP_MUSIC: world_change_music(MUSIC_NONE, 0); break;
+    case SCRIPT_WAIT_2_FRAMES:  /* waits 2 frames */
         if (param(cmd, 1) >= 2) {
             set_param(cmd, 1, 0);
         } else {
@@ -1101,7 +1101,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case 0x35: {    /* an ambient sound's volume */
+    case SCRIPT_SET_AMBIENT_VOLUME: {    /* an ambient sound's volume */
         const u8 *a = w + WS_AMBIENT + AMBIENT_RECORD_SIZE * (param(cmd, 1) & 15);
         int v = param(cmd, 2) + rd_s32(a + AMBIENT_DELTA);
         /* The original multiplies by the SFX and the ambient volume. */
@@ -1110,12 +1110,12 @@ static int command(struct run *r, u8 *cmd, int *guard)
         sound_set_volume(rd_u32(a + AMBIENT_RESOURCE), SAN_MIN(SAN_MAX(volume, SOUND_SILENCE), 0));
         break;
     }
-    case 0x36: r->e->line = param(cmd, 1) - 1; break;
-    case 0x37:  /* a puzzle takes over */
+    case SCRIPT_JUMP: r->e->line = param(cmd, 1) - 1; break;
+    case SCRIPT_RUN_PUZZLE:  /* a puzzle takes over */
         puzzle_start(param(cmd, 1));
         r->e->line++;
         return 1;
-    case 0x3B:  /* the palette goes grey over 22 frames */
+    case SCRIPT_PALETTE_TO_GREY:  /* the palette goes grey over 22 frames */
         if (!param(cmd, 2)) {
             memcpy(g_world.matte_grey, g_screen.palette, sizeof(g_world.matte_grey));
             screen_grey_of(world_scene_palette(), g_world.matte_grey);
@@ -1132,7 +1132,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
         set_param(cmd, 1, param(cmd, 1) + 1);
         r->yield = 1;
         break;
-    case 0x3C:  /* waits param1 frames */
+    case SCRIPT_WAIT_FRAMES:  /* waits param1 frames */
         if (param(cmd, 1)) {
             if (param(cmd, 2) >= param(cmd, 1)) {
                 set_param(cmd, 2, 0);
@@ -1142,7 +1142,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
             }
         }
         break;
-    case 0x3D: {    /* waits for an object's frame */
+    case SCRIPT_WAIT_OBJECT_FRAME: {    /* waits for an object's frame */
         const u8 *o = world_object_by_id(param(cmd, 1));
         int frame = param(cmd, 2) == -1 ? get(o, OBJ_FRAME_COUNT) - 1 : param(cmd, 2);
 
@@ -1151,7 +1151,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x3E:  /* the matte bars close over 22 frames */
+    case SCRIPT_CLOSE_MATTE_BARS:  /* the matte bars close over 22 frames */
         if (param(cmd, 1) >= 22) {
             set_param(cmd, 1, 0);
             r->yield = 0;
@@ -1164,34 +1164,34 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case 0x3F:
+    case SCRIPT_JUMP_IF_NOT_ACTOR:
         if (r->e->actor != player_if(param(cmd, 1))) {
             r->e->line = param(cmd, 2) - 1;
         }
         break;
-    case 0x40:
+    case SCRIPT_SPEECH_INDEXED:
         if (param(cmd, 1) >= 0 && param(cmd, 1) < 5) {
             speech(r, cmd, 2);
         }
         break;
-    case 0x41:
+    case SCRIPT_SPEECH_PLAYER:
         if (param(cmd, 1) >= 0) {
             speech(r, cmd, 2);
         }
         break;
-    case 0x42:
+    case SCRIPT_SPEECH_ACTOR:
         if (param(cmd, 1) >= 0 && param(cmd, 1) < 20 && param(cmd, 2) >= 0) {
             speech(r, cmd, 3);
         }
         break;
-    case 0x43: camera_to_actor(r, cmd); break;
-    case 0x44: fade_black(param(cmd, 1), param(cmd, 2)); break;
-    case 0x45:
+    case SCRIPT_MOVE_SCENE_POS_TO_ACTOR: camera_to_actor(r, cmd); break;
+    case SCRIPT_FADE_BLACK: fade_black(param(cmd, 1), param(cmd, 2)); break;
+    case SCRIPT_FADE_TO_PALETTE:
         if (!g_script_headless) {
             screen_fade_to_palette(rd_u32(w + WS_PALETTE), param(cmd, 1), param(cmd, 2));
         }
         break;
-    case 0x46:  /* a line of a proxy, with an actor talking or objects swapped */
+    case SCRIPT_PROXY_LINE:  /* a line of a proxy, with an actor talking or objects swapped */
         if (param(cmd, 6)) {
             if (sound_is_playing(speech_sound())) {
                 r->yield = 1;
@@ -1225,9 +1225,9 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->yield = 1;
         }
         break;
-    case 0x47: world_face(param(cmd, 1), param(cmd, 2), param(cmd, 3)); break;
-    case 0x48:
-    case 0x49:
+    case SCRIPT_FACE_OBJECT: world_face(param(cmd, 1), param(cmd, 2), param(cmd, 3)); break;
+    case SCRIPT_MATTE_ONCE:
+    case SCRIPT_MATTE:
         g_world.matte_movie = 0;
         g_world.matte_init = 1;
         if (op == 0x49) {
@@ -1245,15 +1245,15 @@ static int command(struct run *r, u8 *cmd, int *guard)
             }
         }
         break;
-    case 0x4A:  /* jumps on a sound playing (param3 1) or not */
+    case SCRIPT_JUMP_IF_SOUND:  /* jumps on a sound playing (param3 1) or not */
         if ((param(cmd, 3) == 1) == (sound_playing(param(cmd, 1)) != 0)) {
             r->e->line = param(cmd, 2);
         } else {
             *guard = 0;
         }
         break;
-    case 0x4B: world_change_player(param(cmd, 1)); break;
-    case 0x4C: {
+    case SCRIPT_CHANGE_PLAYER: world_change_player(param(cmd, 1)); break;
+    case SCRIPT_ACTOR_STATUS_14: {
         u8 *a = actor_at(param(cmd, 1));
 
         if (param(cmd, 2)) {
@@ -1265,27 +1265,27 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x4D:
+    case SCRIPT_STOP_SOUND:
         if (sound_playing(param(cmd, 1))) {
             sound_stop((resource_id)param(cmd, 1));
         }
         break;
-    case 0x4E:
+    case SCRIPT_JUMP_RANDOM:
         if (game_rand() % param(cmd, 1) >= param(cmd, 2)) {
             jump(r, param(cmd, 3));
         }
         break;
-    case 0x4F:
+    case SCRIPT_DRAW_GAME:
         g_world.skip_draw = param(cmd, 1);
         if (param(cmd, 1)) {
             screen_clear(0);
         }
         break;
-    case 0x50:  /* quit */
+    case SCRIPT_QUIT:  /* quit */
         screen_clear(0);
         g_world.next_scene = -1;
         return 1;
-    case 0x51: {    /* jumps to param9 on an object's frame */
+    case SCRIPT_JUMP_IF_OBJECT_FRAME: {    /* jumps to param9 on an object's frame */
         const u8 *o = world_object_by_id(param(cmd, 1));
         int frame, to;
 
@@ -1304,12 +1304,12 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x52: break;   /* frees the actor's graphics: nothing is cached */
-    case 0x53: set(actor_at(player_if(param(cmd, 1))), ACTOR_KIND, param(cmd, 2)); break;
-    case 0x54:
+    case SCRIPT_FREE_ACTOR_GRAPHICS: break;   /* frees the actor's graphics: nothing is cached */
+    case SCRIPT_SET_ACTOR_KIND: set(actor_at(player_if(param(cmd, 1))), ACTOR_KIND, param(cmd, 2)); break;
+    case SCRIPT_SET_VARIABLE:
         set(r->rec, SCRIPT_VARIABLE, param(cmd, 2) ? game_rand() % param(cmd, 1) : param(cmd, 1));
         break;
-    case 0x55: {    /* compares the variable, jumps to param8 */
+    case SCRIPT_JUMP_IF_VARIABLE: {    /* compares the variable, jumps to param8 */
         int v = get(r->rec, SCRIPT_VARIABLE), to = param(cmd, 1);
 
         if (param(cmd, 2) ? v != to
@@ -1322,21 +1322,21 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x56: walk_to_actor(r, cmd); break;
-    case 0x57: {
+    case SCRIPT_WALK_TO_ACTOR: walk_to_actor(r, cmd); break;
+    case SCRIPT_SET_PALETTE: {
         resource_id id = scene_resource(param(cmd, 1));
 
         set_palette(id);
         break;
     }
-    case 0x58: {
+    case SCRIPT_SET_OBJECT_FRAME: {
         u8 *o = world_object_by_id(param(cmd, 1));
 
         wr_u32(o + OBJ_FLAGS, param(cmd, 3) ? rd_u32(o + OBJ_FLAGS) | 1 : rd_u32(o + OBJ_FLAGS) & ~1u);
         set(o, OBJ_FRAME, param(cmd, 2));
         break;
     }
-    case 0x59: {
+    case SCRIPT_OBJECT_ANIMATING: {
         u8 *o = world_object_by_id(param(cmd, 1));
 
         wr_u32(o + OBJ_FLAGS, param(cmd, 2) ? rd_u32(o + OBJ_FLAGS) | OBJECT_SLOW_DOWN
@@ -1346,8 +1346,8 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x5A: set(actor_at(param(cmd, 1)), ACTOR_WANDER_AREA, param(cmd, 2)); break;
-    case 0x5B:
+    case SCRIPT_SET_WANDER_AREA: set(actor_at(param(cmd, 1)), ACTOR_WANDER_AREA, param(cmd, 2)); break;
+    case SCRIPT_SET_TRANSPARENCY:
         if (param(cmd, 2) >= 0 && param(cmd, 2) <= 3) {
             if (param(cmd, 1)) {
                 u8 *o = world_object_by_id(param(cmd, 1));
@@ -1358,13 +1358,13 @@ static int command(struct run *r, u8 *cmd, int *guard)
             }
         }
         break;
-    case 0x5C:
+    case SCRIPT_QUEUE_AREA_SCRIPT:
         script_queue(get(action_by_id(param(cmd, 1)), ACTION_SCRIPT), param(cmd, 2));
         break;
-    case 0x5D: not_written("reflections (Actor_process_401830)"); break;
-    case 0x5E:  /* sntrm.exe 0x4019F0 Actor_clearFields */
+    case SCRIPT_REFLECTION: not_written("reflections (Actor_process_401830)"); break;
+    case SCRIPT_CLEAR_REFLECTION:  /* sntrm.exe 0x4019F0 Actor_clearFields */
         memset(actor_at(param(cmd, 1)) + ACTOR_REFLECTION, 0, 52); break;
-    case 0x5F: {
+    case SCRIPT_WAIT_OBJECT_END: {
         u8 *o = world_object_by_id(param(cmd, 1));
 
         if (get(o, OBJ_FRAME) == get(o, OBJ_FRAME_COUNT) - 1) {
@@ -1374,15 +1374,15 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     }
-    case 0x60: {
+    case SCRIPT_SET_AREA_FLAG: {
         u8 *a = action_by_id(param(cmd, 1));
 
         wr_u32(a + ACTION_FLAGS, param(cmd, 2) ? rd_u32(a + ACTION_FLAGS) | 1 : rd_u32(a + ACTION_FLAGS) & ~1u);
         break;
     }
-    case 0x61: not_written("chapter 9's player change"); break;
-    case 0x62: not_written("the menu (Menu_show)"); break;
-    case 0x63:  /* waits for the speech */
+    case SCRIPT_CHANGE_PLAYER_CHAPTER9: not_written("chapter 9's player change"); break;
+    case SCRIPT_SHOW_MENU: not_written("the menu (Menu_show)"); break;
+    case SCRIPT_WAIT_SPEECH:  /* waits for the speech */
         if (!sound_playing((int)speech_sound())) {
             if (param(cmd, 1)) {
                 g_world.busy = 0;
