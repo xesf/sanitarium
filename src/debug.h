@@ -28,7 +28,7 @@ struct debug_state {
     int show_fps;
     int paused;
     int step;               /* frames to run while paused */
-    int scene, flag, script, movie; /* the numbers the lines work on */
+    int scene, flag, script, movie, encounter; /* the numbers the lines work on */
     float fps;
 };
 

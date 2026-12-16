@@ -102,7 +102,7 @@ static void set_animation(int index, int slot)
 
 /* sntrm.exe 0x407260 Actor_isDefaultDirection: whether the actor has its
  * own graphic in `slot`, not the standing one again. */
-static int has_animation(int index, int slot)
+int actor_has_animation(int index, int slot)
 {
     return graphic_slot(index, slot) != graphic_slot(index, 5);
 }
@@ -130,7 +130,7 @@ void actor_update_status(int index, enum actor_status status)
         }
         /* A second idle animation, half of the time, if it has one. */
         set(index, ACTOR_RESOURCE,
-            (int)actor_graphic(index, game_rand() % 2 == 1 && has_animation(index, 15) ? 15 : 10));
+            (int)actor_graphic(index, game_rand() % 2 == 1 && actor_has_animation(index, 15) ? 15 : 10));
         set(index, ACTOR_FRAME_COUNT, frame_count((u32)get(index, ACTOR_RESOURCE)));
         set(index, ACTOR_FRAME, 0);
         break;
@@ -482,7 +482,7 @@ static void next_frame(int index)
 static void maybe_idle(int index)
 {
     if (g_world.frames - (u32)get(index, ACTOR_LAST_UPDATE) > 300) {
-        if (game_rand() % 100 < 50 && !g_world.speech && has_animation(index, 10)) {
+        if (game_rand() % 100 < 50 && !g_world.speech && actor_has_animation(index, 10)) {
             actor_update_status(index, ACTOR_STATUS_IDLE);
         }
         set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);

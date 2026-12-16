@@ -78,6 +78,10 @@ The inventory ring: Y opens it (as a click on Max), the directions move
 between the items, A takes one into Max's hand, B or Y puts the ring
 away. B puts a held item away.
 
+In a conversation, the d-pad moves between the keywords (the list
+scrolls at its ends), A chooses one or cuts a line short, and B leaves,
+as the right mouse button does. The keyword in focus is underlined.
+
 Menus, the inventory ring, dialogue choices and puzzles use the d-pad or
 stick to move between their elements and A to choose. Each puzzle gets a
 layout of its own: for example, the pipes and the wheel puzzles move a

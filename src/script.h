@@ -53,6 +53,14 @@ int script_in_queue(int script);
  * Returns 1 when a script left the scene. */
 int script_process(void);
 
+/* The actor's 8 item slots (Actor_process_41BDB0 / 41BC00 / 41BCC0). */
+int script_has_item(int actor, int item, int count);
+void script_add_item(int actor, int item, int count);
+void script_remove_item(int actor, int item, int count);
+/* sntrm.exe 0x40A230 Actor_hide and 0x40A210 Actor_show */
+void script_actor_hide(int actor);
+void script_actor_show(int actor);
+
 /* Print each command run (SAN_SCRIPT_TRACE, the debug menu). */
 extern int g_script_trace;
 

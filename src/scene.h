@@ -38,10 +38,13 @@ enum {
     WS_CURSORS = 0x20,          /* resource ids of the cursors (scroll, hand,
                                  * look, talk, grab ...) up to WS_PALETTE */
     WS_FONT1 = 0x54,            /* fonts, among the cursors: speech in */
+    WS_FONT2 = 0x58,            /* encounter keywords already chosen */
     WS_FONT3 = 0x5C,            /* "{" texts, and the others */
     WS_PALETTE = 0x60,          /* resource id of the palette graphic */
     WS_SHADE_TABLES = 0x64,     /* 3 resource ids of 64 KB colour tables */
     WS_COORDS = 0x98,           /* 3 x s32: a pan's target x, y, step */
+    WS_ENCOUNTER_ARROWS = 0x74, /* 2 resource ids: scroll up, down */
+    WS_ENCOUNTER_FRAME = 0x7C,  /* the dialogue box, opening frames */
     WS_WIDTH = 0x80,            /* s32, the background's size */
     WS_HEIGHT = 0x84,
     WS_MOTION = 0x88,           /* s32, how the camera moves (world.h) */

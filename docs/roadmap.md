@@ -77,7 +77,9 @@ which come with the rest of the game.
       puts a held item away.
 - [x] `Scene_updateCursor`: the pointer's shape over hotspots, items and
       while walking.
-- [ ] Dialogue and menus with the d-pad (with milestone 6).
+- [x] Dialogue with the d-pad (the keyword list, an underline for the
+      focus).
+- [ ] Menus with the d-pad (with `Menu_`).
 - [ ] A pad layout for each puzzle.
 - [x] A debug menu (`--debug` or SAN_DEBUG; F1, or Select held with
       Start), each line also a flag: camera follow or free (WASD, right
@@ -92,7 +94,14 @@ See `controls.md`.
 
 ## 6. The rest of the game
 
-- [ ] `Encounter_` (dialogue), `Speech_`, `Reaction_`.
+- [x] `Encounter_`: SNTRM.DAT, the dialogue scripts, the box, the
+      portraits and their expressions, the keyword list and its arrows,
+      the lines with their sounds, leaving; with the pointer or the pad.
+      `--encounter` and the debug menu start one (the original's debug
+      command 5).
+- [ ] Encounter variables and keywords in the save files; the subtitles
+      setting in the menu.
+- [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
 - [ ] `Spec_` for each chapter, and the 16 puzzles.
 - [ ] `Menu_`, `Savegame_`, `Config_`, loading original saves.
 - [ ] Play through every chapter, and compare with the original.

@@ -20,6 +20,7 @@ struct viewer_options {
     int walk_x, walk_y;     /* --shot: the player walks there; -1: no */
     int steer;              /* --shot: walks by hand that way; -1: no */
     int place_x, place_y;   /* --shot: the player's feet start there */
+    int encounter[4], encounter_ms; /* --encounter; [0] -1: none */
     int direct;             /* --direct: play without a pointer */
     int presses;            /* --press: actions pressed, in --shot */
     int press_action[8], press_ms[8];

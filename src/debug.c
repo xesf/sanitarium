@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "debug.h"
+#include "encounter.h"
 #include "game.h"
 #include "graphic.h"
 #include "input.h"
@@ -21,11 +22,11 @@
 #define LINE_H 16
 
 struct debug_state g_debug = { 0, 0, 0, DEBUG_CAMERA_FOLLOW, 0, 0, 0, 0, 0, 0, 0,
-                               SCENE_FIRST, 1, 0, 0, 0.0f };
+                               SCENE_FIRST, 1, 0, 0, 0, 0.0f };
 
 enum {
     L_CAMERA, L_EDGES, L_AREAS, L_ACTORS, L_HOTSPOTS, L_FPS, L_PAUSE, L_STEP, L_SCENE,
-    L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_VIEW, L_COUNT
+    L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_ENCOUNTER, L_VIEW, L_COUNT
 };
 
 static const char *const s_views[4] = { "original", "lines", "fit", "fill" };
@@ -102,6 +103,7 @@ static void change(int line, int by)
     case L_SOUND: g_sound_muted ^= 1; break;
     case L_MOVIE_VIEW: g_movie_view = (enum movie_view)wrap((int)g_movie_view + step, 0, 3); break;
     case L_MOVIE: g_debug.movie = SAN_CLAMP(g_debug.movie + by, 0, 999); break;
+    case L_ENCOUNTER: g_debug.encounter = SAN_CLAMP(g_debug.encounter + by, 0, 79); break;
     case L_VIEW: screen_toggle_aspect(); break;
     default: break;
     }
@@ -127,6 +129,12 @@ static void run(int line)
         break;
     case L_SCRIPT:
         script_queue(g_debug.script, g_world.player);
+        g_debug.open = 0;
+        break;
+    case L_ENCOUNTER:
+        if (!g_world.encounter) {
+            encounter_run(g_debug.encounter, 0, 0, 0, 0);
+        }
         g_debug.open = 0;
         break;
     case L_MOVIE:
@@ -220,6 +228,7 @@ static void line_text(int line, char *s, size_t size)
     case L_SOUND: snprintf(s, size, "Sound: %s", g_sound_muted ? "muted" : "on"); break;
     case L_MOVIE_VIEW: snprintf(s, size, "Movie view: %s", s_views[g_movie_view & 3]); break;
     case L_MOVIE: snprintf(s, size, "Play movie %d", g_debug.movie); break;
+    case L_ENCOUNTER: snprintf(s, size, "Run encounter %d", g_debug.encounter); break;
     case L_VIEW: snprintf(s, size, "View: %s", screen_aspect_name(g_screen.aspect)); break;
     default: s[0] = '\0'; break;
     }

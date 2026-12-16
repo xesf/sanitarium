@@ -23,6 +23,7 @@
 #include "actor.h"
 #include "cursor.h"
 #include "debug.h"
+#include "encounter.h"
 #include "focus.h"
 #include "game.h"
 #include "input.h"
@@ -113,7 +114,7 @@ static void viewer_draw(const struct viewer *v)
     if (v->hover >= 0 && g_debug.enabled) {
         world_outline_action(v->hover, 255);
     }
-    if (!input_pointer_mode() && !g_debug.open) {
+    if (!input_pointer_mode() && !g_debug.open && !g_world.encounter) {
         focus_draw();
     }
     debug_draw();
@@ -311,13 +312,21 @@ static void viewer_update(struct viewer *v)
     int menu = debug_update(), blocked = menu;
 
     viewer_camera(v);
-    if (!menu && !input_pointer_mode()) {
+    if (g_world.encounter) {
+        if (!menu) {
+            encounter_input(input_pointer_mode() && g_input.pointer_inside
+                                ? g_input.pointer_x - g_screen.origin_x : -1,
+                            g_input.pointer_y);
+        }
+        blocked = 1;
+    } else if (!menu && !input_pointer_mode()) {
         blocked = focus_update();
     } else if (input_pointer_mode()) {
         focus_reset();
     }
     viewer_steer(v, blocked);
-    if (!menu && input_pointer_mode() && g_input.pointer_inside && input_pressed(INPUT_POINTER_PRIMARY)) {
+    if (!menu && !g_world.encounter && input_pointer_mode() && g_input.pointer_inside
+        && input_pressed(INPUT_POINTER_PRIMARY)) {
         viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
                      g_input.pointer_y - g_world.view_y + world_camera_y(), v->steer != 0);
     }
@@ -406,7 +415,7 @@ static int viewer_quit(void)
     if (input_down(INPUT_QUIT)) {
         return 1;
     }
-    if (!input_pressed(INPUT_MENU) || g_debug.open) {
+    if (!input_pressed(INPUT_MENU) || g_debug.open || g_world.encounter) {
         return 0;
     }
     return !(input_pressed(INPUT_CANCEL)
@@ -483,9 +492,18 @@ int viewer_run(const struct viewer_options *opt)
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             shot_input(opt, t);
+            if (opt->encounter[0] >= 0 && t - FRAME_MS < (u32)opt->encounter_ms
+                && t >= (u32)opt->encounter_ms) {
+                encounter_run(opt->encounter[0], opt->encounter[1], opt->encounter[2],
+                              opt->encounter[3], 0);
+            }
             if (opt->direct) {
                 world_draw();   /* the camera and view the focus works in */
-                focus_update();
+                if (g_world.encounter) {
+                    encounter_input(-1, -1);
+                } else {
+                    focus_update();
+                }
             }
             world_update(t);
             if (opt->script >= 0 && script_in_queue(1) == 0 && g_world.scene == opt->scene) {

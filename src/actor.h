@@ -49,6 +49,10 @@ extern int g_actor_enable_status7;
 
 int actor_on_screen(int index, int wide);
 
+/* sntrm.exe 0x407260 Actor_isDefaultDirection: the actor has its own
+ * graphic in `slot`, not the standing one again. */
+int actor_has_animation(int index, int slot);
+
 /* sntrm.exe 0x4072A0 Actor_updateStatus */
 void actor_update_status(int index, enum actor_status status);
 

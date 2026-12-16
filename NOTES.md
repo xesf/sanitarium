@@ -328,6 +328,34 @@ placed by the machine code (queue at 0x543428):
   of their offsets go back to earlier data from entry 1004 on, so an
   entry's size is up to the next larger offset.
 
+## Encounters (checked)
+
+- SNTRM.DAT: u16 variable count (102), the variables (s16), u16 0, u16
+  encounter count (80), then 109 byte records; 8930 bytes, nothing left.
+- A record: +0 u32 the first text of its lines, +4 u32 its script (a
+  pack 0 resource), +8 50 x u16 keywords, +0x6C u8 the times it ran
+  (variable 2 when it starts). A keyword: bits 0 .. 11 its number
+  (text 0x80000E61 + n), 0x8000 shown, 0x4000 seen from another
+  encounter, 0x2000 chosen.
+- Script commands are 4 bytes: u8 opcode, u8 param1, s16 param2 (a
+  negative param2 names a variable). Checked in Encounter_runScript's
+  disassembly (0x412A7C, 0x412C78).
+- A line's sound is pack 4 entry (text - encounter 0's first text).
+- WorldStats 0x58 font of chosen keywords, 0x74 / 0x78 the scroll
+  arrows, 0x7C the box, 0x128 + 4n the scene's graphics (portraits).
+  Portrait tables: 0x4413A0 (16, by chapter) and 0x4413E0 (80, by
+  encounter), copied.
+- The portraits' frames are the expressions ('N' 0, 'H' 1, 'E' 2, 'S'
+  3): Encounter_setupSpeechData writes +0xC of the portrait block
+  (0x455B50 / 0x455A70), its frame. The animation field (+0) is only
+  ever 0.
+- The keyword list: 3 columns 145 apart, 8 rows 16 apart, from the
+  right of the player's portrait plus the arrow's width.
+- The box cross-fades with the scene's background (cfgPerformance > 1,
+  the default 4), not with the actors.
+- "Goodbye" is compared with the keyword's text (English data); other
+  languages would mark it chosen.
+
 ## Cursor (checked)
 
 - WorldStats 0x20 holds 13 cursors: 0 .. 7 the walking directions, 8

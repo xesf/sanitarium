@@ -17,6 +17,7 @@
 #include "graphic.h"
 #include "screen.h"
 #include "script.h"
+#include "encounter.h"
 #include "sound.h"
 #include "speech.h"
 #include "walk.h"
@@ -287,9 +288,30 @@ static void fade_objects(const u8 *cmd, int step, int counter, int type)
     }
 }
 
+static void update_reflection(int index);
+
+/* sntrm.exe 0x40A230 Actor_hide, with 0x414C30 Scene_EXPLODED_stopSound:
+ * the actor's sound stops; the player's (index 0) is left. */
+void script_actor_hide(int i)
+{
+    if (i != 0 && sound_playing(get(actor_at(i), ACTOR_SOUND))) {
+        sound_stop((resource_id)get(actor_at(i), ACTOR_SOUND));
+    }
+    set(actor_at(i), ACTOR_FLAGS, get(actor_at(i), ACTOR_FLAGS) & ~ACTOR_VISIBLE);
+    update_reflection(i);
+}
+
+/* sntrm.exe 0x40A210 Actor_show, without the clock that opcode 0x0A
+ * also writes. */
+void script_actor_show(int i)
+{
+    set(actor_at(i), ACTOR_FLAGS, get(actor_at(i), ACTOR_FLAGS) | ACTOR_VISIBLE);
+    update_reflection(i);
+}
+
 /* sntrm.exe 0x41BC00, 0x41BCC0 and 0x41BDB0 (Actor_process_*): the
  * actor's 8 item slots (1 .. 16) and a count kept with them. */
-static int has_item(int index, int item, int count)
+int script_has_item(int index, int item, int count)
 {
     const u8 *a = actor_at(index);
     int i;
@@ -305,7 +327,7 @@ static int has_item(int index, int item, int count)
     return count ? get(a, ACTOR_COUNT_VALUE) >= count : 1;
 }
 
-static void add_item(int index, int item, int count)
+void script_add_item(int index, int item, int count)
 {
     u8 *a = actor_at(index);
     int i;
@@ -318,7 +340,7 @@ static void add_item(int index, int item, int count)
     if (i == 8) {
         return;
     }
-    if (!has_item(index, item, 0)) {
+    if (!script_has_item(index, item, 0)) {
         set(a, ACTOR_REACTIONS + 4 * i, item);
     }
     if (count) {
@@ -327,7 +349,7 @@ static void add_item(int index, int item, int count)
     sound_play(0x80120000u, 0, g_sound_sfx_volume, 0);
 }
 
-static void remove_item(int index, int item, int count)
+void script_remove_item(int index, int item, int count)
 {
     u8 *a = actor_at(index);
     int i;
@@ -901,18 +923,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case 0x06: cursor_show(); g_world.busy = 0; break;
     case 0x07: play_anim(r, cmd); break;
     case 0x08: camera_to_point(r, cmd); break;
-    case 0x09: {    /* sntrm.exe 0x40A230 Actor_hide */
-        int i = player_if(param(cmd, 1));
-
-        /* 0x414C30 Scene_EXPLODED_stopSound: the actor's sound; the
-         * player's (index 0) is left. */
-        if (i != 0 && sound_playing(get(actor_at(i), ACTOR_SOUND))) {
-            sound_stop((resource_id)get(actor_at(i), ACTOR_SOUND));
-        }
-        set(actor_at(i), ACTOR_FLAGS, get(actor_at(i), ACTOR_FLAGS) & ~ACTOR_VISIBLE);
-        update_reflection(i);
-        break;
-    }
+    case 0x09: script_actor_hide(player_if(param(cmd, 1))); break;
     case 0x0A: {    /* sntrm.exe 0x40A210 Actor_show */
         int i = player_if(param(cmd, 1));
 
@@ -1012,10 +1023,10 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case 0x27: flag_change(param(cmd, 2), param(cmd, 1), 16, 1); break;
     case 0x28: flag_change(param(cmd, 2), param(cmd, 1), 16, 0); break;
 
-    case 0x22: add_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
-    case 0x23: remove_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
+    case 0x22: script_add_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
+    case 0x23: script_remove_item(param(cmd, 3) ? param(cmd, 3) : r->e->actor, param(cmd, 1), param(cmd, 2)); break;
     case 0x24:
-        if (!has_item(param(cmd, 4) ? param(cmd, 4) : r->e->actor, param(cmd, 1), param(cmd, 3))) {
+        if (!script_has_item(param(cmd, 4) ? param(cmd, 4) : r->e->actor, param(cmd, 1), param(cmd, 3))) {
             r->e->line = param(cmd, 2);
         }
         break;
@@ -1027,7 +1038,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
                 set_param(cmd, 6, 0);
             }
         } else {
-            not_written("encounters (Encounter_run)");
+            encounter_run(param(cmd, 1), param(cmd, 2), param(cmd, 3), param(cmd, 4), param(cmd, 5));
             set_param(cmd, 6, 2);
             r->yield = 1;
         }

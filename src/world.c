@@ -8,6 +8,7 @@
 
 #include "actor.h"
 #include "cursor.h"
+#include "encounter.h"
 #include "game.h"
 #include "graphic.h"
 #include "movie.h"
@@ -745,7 +746,11 @@ void world_update(u32 tick)
     while ((s32)(tick - g_world.next_frame) >= 0 && g_world.next_scene == 0) {
         g_world.tick = g_world.next_frame;
         sound_clock(g_world.tick);
+        encounter_scene_frame();
         update_frame();
+        if (g_world.encounter) {
+            encounter_frame();
+        }
         speech_update();
         if (g_world.matte > 0) {
             world_matte_step();
@@ -1464,6 +1469,7 @@ void world_draw(void)
 
         speech_draw(rd_s32(p + ACTOR_Y1) - world_camera_y());
     }
+    encounter_draw();
     /* Screen_drawWideScreenBars (0x407190): across the whole view, not
      * only the 640 middle. */
     if (g_world.matte > 0 && g_world.matte_bars > 0) {
