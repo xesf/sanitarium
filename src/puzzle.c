@@ -83,7 +83,7 @@ void puzzle_exit(void)
 /* g_puzzle_eventHandlers, in its order. */
 static struct puzzle s_puzzles[17] = {
     { "the VCR", 0, 0, 0, 0, 0, 0, 0, 0 },     /* g_puzzle_vcr */
-    { "the pipes", 0, 0, 0, 0, 0, 0, 0, 0 },
+    { "the pipes", 0, 0, 0, 0, 0, 0, 0, 0 },   /* g_puzzle_pipes */
     { "tic tac toe", 0, 0, 0, 0, 0, 0, 0, 0 }, /* g_puzzle_tictactoe */
     { "the lock", 0, 0, 0, 0, 0, 0, 0, 0 },    /* g_puzzle_lock */
     { "(none)", 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -104,6 +104,7 @@ static struct puzzle s_puzzles[17] = {
 static void fill_table(void)
 {
     s_puzzles[0] = g_puzzle_vcr;
+    s_puzzles[1] = g_puzzle_pipes;
     s_puzzles[2] = g_puzzle_tictactoe;
     s_puzzles[3] = g_puzzle_lock;
 }
@@ -171,6 +172,9 @@ static int step_focus(const struct puzzle *p, int dx, int dy)
             continue;
         }
         p->target(i, &x, &y);
+        if (x == PUZZLE_NO_TARGET) {
+            continue;
+        }
         ax = (x - fx) * dx + (y - fy) * dy;     /* along */
         ay = abs((x - fx) * dy) + abs((y - fy) * dx);     /* across */
         if (ax <= 0) {
@@ -234,5 +238,6 @@ void puzzle_reset(void)
 {
     puzzle_lock_reset();      /* chapter 2's state with it */
     puzzle_vcr_reset();
+    puzzle_pipes_reset();
     s_current = -1;
 }

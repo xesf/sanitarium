@@ -110,6 +110,8 @@ See `controls.md`.
       reactions, Scene_changePlayer 666 .. 668.
 - [x] Chapter 2's puzzles 2 (tic tac toe, script 24) and 3 (the lock,
       script 148).
+- [x] Chapter 3: its sounds and reactions, and puzzle 1 (the pipes,
+      script 55).
 - [ ] The cursor's gate on the scene's clicks (no clicks while it is
       hidden, unless g_flag1) and the click that skips a line (script
       opcodes 0x40 .. 0x42 with g_flag1 / g_flag2).

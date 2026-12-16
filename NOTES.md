@@ -458,6 +458,32 @@ placed by the machine code (queue at 0x543428):
   block X, the fields beside its own lone marks, the fields of empty
   lines, any empty field. Flags 114 (X won), 215 (O won). No click
   comes while a mark is drawn in: the cursor is hidden.
+- Chapter 3 (0x426320 Spec_chapter3) has only sounds and
+  Reaction_chapter3 (0x426620: items 0 .. 5 say lines 170, 182, 181,
+  172, 171, 169; past them, line n itself).
+- The pipes (0x425F50), checked against the disassembly (the export's
+  arrays overlap):
+  - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28
+    at 15, the 21 pieces (nodes 4 .. 24, 0x45A870) one bit each, first
+    set by Puzzle_Pipes_reset (0x4261D0);
+  - links: 0x441EF8, 52 bytes a node: its index, then 4 links of
+    { node, edge, byte mask here, byte mask there } (node -1: none).
+    Every edge shows from both ends;
+  - setupHelper fills 0x456700 (source x tank), 0x456910 (tanks a source
+    reaches), 0x456920 (sources reaching a tank) and 0x456740 (41 wet
+    edges). Point i (4 .. 43, at 0x441D68) shows edge i - 3; points 12,
+    31, 39 are (-1, -1) and the switch skips them; graphic 32 for points
+    8, 9, 22, 23, 26, 27, 15 for the others (byte table 0x425EA0);
+  - the levels: 25 / (tanks the source reaches) per source, bytes at
+    0x4567EC; the gauges at 0x4567E8 step toward them. setup clears 16
+    bytes from 0x4567EC, so frames 0 .. 2 of 0x4567F0 too;
+  - piece graphic: 0x441B50[piece] + 0x441B18[position] (3, 7 or 11
+    plus 0 .. 3); g_puzzlePipes_frameIndexes (0x4568B0) is never set;
+  - the spiders: 0x4565B0, 52 bytes each (active, squashed, moving,
+    direction, frame, frame count, target x, y, x, y, width at header
+    +0xE, height at +0xC, graphic); findRect tests them dead or alive;
+  - the lever sets flags 96 .. 99 (0x441B40) when all four sources reach
+    one tank and no other; the cursor hides while it drains.
 - The lock (0x423250): its 16 points at 0x4564E0; Puzzle_hitTest takes
   four from 0, 2, 4 (a notch down) and 8, 10, 12 (a notch up). The
   wheels have 44 frames, a notch every 4; open at 32, 28, 0, which sets

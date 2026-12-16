@@ -589,7 +589,7 @@ static void update_enabled(int index)
 /* sntrm.exe 0x4093D0 Actor_isResourcePresent: in status 9, whether the
  * animation playing is one of graphics 15 .. 19 (the idle ones that go
  * with a line). Graphics 10 .. 14 are not. */
-static int idle_with_line(int index)
+int actor_idle_with_line(int index)
 {
     int k;
 
@@ -610,7 +610,7 @@ static void update_idle(int index)
 {
     if (index == g_world.player && chapter() != 9
         && rd_s32(g_world.file.world + WS_PLAYER_TYPE) == 0 && get(index, ACTOR_FRAME) == 0
-        && idle_with_line(index) && !sound_is_playing(speech_sound())) {
+        && actor_idle_with_line(index) && !sound_is_playing(speech_sound())) {
         speech_play_player(13);
     }
     set(index, ACTOR_FRAME, get(index, ACTOR_FRAME) + 1);

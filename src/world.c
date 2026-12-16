@@ -1943,6 +1943,9 @@ static void item_reaction(int item)
     case 2:
         chapter2_reaction(item);
         break;
+    case 3:
+        chapter3_reaction(item);
+        break;
     default:
         san_log("item %d: the chapter's Reaction_ not written yet\n", item + 1);
         break;

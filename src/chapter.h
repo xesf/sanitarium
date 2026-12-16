@@ -24,4 +24,7 @@ void chapter_play_sound(resource_id id, int attenuation, int who, int is_actor);
 /* sntrm.exe 0x414E30 Utils_getRandomBool: 30 in 10000. */
 int rarely(void);
 
+/* sntrm.exe 0x426620 Reaction_chapter3 */
+void chapter3_reaction(int n);
+
 #endif /* SAN_CHAPTER_H */

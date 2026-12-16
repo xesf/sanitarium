@@ -92,4 +92,8 @@ void actor_move(int index, int direction, int delta);
  * Actor_updateStatus picks it. */
 u32 actor_graphic(int index, int slot);
 
+/* sntrm.exe 0x4093D0 Actor_isResourcePresent: in status 9, playing one
+ * of its graphics 15 .. 19 (an idle animation that goes with a line). */
+int actor_idle_with_line(int index);
+
 #endif /* SAN_ACTOR_H */

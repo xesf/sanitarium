@@ -21,6 +21,7 @@ ENGINE_SRC := \
 	src/chapter2.c \
 	src/puzzle.c \
 	src/puzzle_lock.c \
+	src/puzzle_pipes.c \
 	src/puzzle_tictactoe.c \
 	src/puzzle_vcr.c \
 	src/smacker.c \

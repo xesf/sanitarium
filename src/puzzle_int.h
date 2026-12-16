@@ -13,6 +13,9 @@
  * message: WM_ASYLUM_INIT, WM_ASYLUM_UPDATE (state, then the drawing),
  * the left button down and up, and the right button or a key. With a
  * pad, `target` gives the centre of each of the `targets` parts. */
+/* A pad target that is not there now (a part that comes and goes). */
+#define PUZZLE_NO_TARGET (-10000)
+
 struct puzzle {
     const char *name;
     void (*init)(void);
@@ -27,12 +30,14 @@ struct puzzle {
 
 
 extern const struct puzzle g_puzzle_vcr;
+extern const struct puzzle g_puzzle_pipes;
 extern const struct puzzle g_puzzle_tictactoe;
 extern const struct puzzle g_puzzle_lock;
 
 /* Each puzzle's part of Game_reset. */
 void puzzle_vcr_reset(void);
 void puzzle_lock_reset(void);
+void puzzle_pipes_reset(void);
 
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */
