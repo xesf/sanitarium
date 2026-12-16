@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "actor.h"
+#include "chapter.h"
 #include "game.h"
 #include "graphic.h"
 #include "polygon.h"
@@ -730,6 +731,11 @@ void actor_update(int index)
     case 2:
     case 13:
         walk_path(index);
+        /* Actor_update calls the chapter's code for the others after a
+         * step on a path (before Actor_updateDirection). */
+        if (index != g_world.player) {
+            chapter_actor(index);
+        }
         break;
     case 3:
     case 19:

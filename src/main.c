@@ -25,7 +25,8 @@
  *                        frame at --time
  *   --movie-view=<v>     original (scan lines), lines, fit, fill
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
- *   --script=<n>[,<v>]   queue script n for the player after the scene
+ *   --script=<n>[,<v>][:<line>]  queue script n (from that line) for the
+ *                        player after the scene
  *                        script, with the player's field 0x638 set to v,
  *                        in --shot
  *   --click=<x>,<y>[,<ms>]  a left click on that background point after
@@ -169,6 +170,9 @@ int main(int argc, char **argv)
             opt.time_ms = atoi(value);
         } else if ((value = option(argv[i], "--script")) != NULL) {
             sscanf(value, "%d,%d", &opt.script, &opt.field_638);
+            if (strchr(value, ':') != NULL) {
+                opt.script_line = atoi(strchr(value, ':') + 1);
+            }
         } else if ((value = option(argv[i], "--flags")) != NULL) {
             sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.flags[0], &opt.flags[1], &opt.flags[2],
                    &opt.flags[3], &opt.flags[4], &opt.flags[5], &opt.flags[6], &opt.flags[7]);

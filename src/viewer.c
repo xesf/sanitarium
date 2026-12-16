@@ -512,6 +512,7 @@ int viewer_run(const struct viewer_options *opt)
                            opt->field_638);
                 }
                 script_queue(opt->script, g_world.player);
+                g_scripts.entries[g_scripts.last].line = opt->script_line;
                 ((struct viewer_options *)opt)->script = -1;
             }
             {

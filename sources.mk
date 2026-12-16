@@ -17,6 +17,7 @@ ENGINE_SRC := \
 	src/sound.c \
 	src/speech.c \
 	src/encounter.c \
+	src/chapter.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

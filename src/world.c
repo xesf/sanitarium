@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "actor.h"
+#include "chapter.h"
 #include "cursor.h"
 #include "encounter.h"
 #include "game.h"
@@ -292,7 +293,7 @@ static void object_play_sounds(int index)
         && graphic_frame(rd_u32(o + OBJ_RESOURCE), frame, &f)) {
         int volume = g_sound_voice_volume
                      + world_sound_volume(rd_s32(o + OBJ_X) + f.width / 2, rd_s32(o + OBJ_Y) + f.height / 2,
-                                          rd_s32(o + OBJ_SOUND + 4), 0);
+                                          rd_s32(o + OBJ_SOUND_ATTENUATION), 0);
 
         sound_set_volume(rd_u32(o + OBJ_SOUND), SAN_MAX(volume, SOUND_SILENCE));
     }
@@ -419,6 +420,7 @@ static void update_objects(void)
         if (changed) {
             object_play_sounds(i);
         }
+        chapter_object(i);
     }
 }
 
@@ -666,6 +668,19 @@ static void scene_rgb(u8 *rgb)
 {
     memcpy(rgb, g_screen.palette, 768);
     graphic_palette(world_scene_palette(), rgb);
+}
+
+void world_grey_step(int step)
+{
+    u8 main[768];
+
+    if (step >= 21) {
+        screen_set_palette(g_world.matte_grey);
+        screen_fade_to_colour(0, 25, 10);
+        return;
+    }
+    scene_rgb(main);
+    matte_palette(main, g_world.matte_grey, 4 * step, 85);
 }
 
 /* sntrm.exe 0x406D20 Encounter_drawScreen, each frame while the bars are
@@ -1475,6 +1490,10 @@ void world_draw(void)
     if (g_world.matte > 0 && g_world.matte_bars > 0) {
         screen_fill_rect(0, 0, g_screen.width, g_world.matte_bars, 0);
         screen_fill_rect(0, g_screen.height - g_world.matte_bars, g_screen.width, g_world.matte_bars, 0);
+    }
+    if (g_world.script_bars > 0) {
+        screen_fill_rect(0, 0, g_screen.width, g_world.script_bars, 0);
+        screen_fill_rect(0, g_screen.height - g_world.script_bars, g_screen.width, g_world.script_bars, 0);
     }
 }
 

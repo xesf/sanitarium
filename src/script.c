@@ -1117,7 +1117,8 @@ static int command(struct run *r, u8 *cmd, int *guard)
         return 1;
     case 0x3B:  /* the palette goes grey over 22 frames */
         if (!param(cmd, 2)) {
-            not_written("the grey palette fade");
+            memcpy(g_world.matte_grey, g_screen.palette, sizeof(g_world.matte_grey));
+            screen_grey_of(world_scene_palette(), g_world.matte_grey);
             set_param(cmd, 2, 1);
         }
         if (param(cmd, 1) >= 22) {
@@ -1127,6 +1128,7 @@ static int command(struct run *r, u8 *cmd, int *guard)
             r->e->line++;
             return 1;
         }
+        world_grey_step(param(cmd, 1));
         set_param(cmd, 1, param(cmd, 1) + 1);
         r->yield = 1;
         break;
@@ -1154,8 +1156,10 @@ static int command(struct run *r, u8 *cmd, int *guard)
             set_param(cmd, 1, 0);
             r->yield = 0;
             g_world.matte = 0;
+            g_world.script_bars = 0;
         } else {
-            not_written("matte bars");
+            /* Screen_drawWideScreenBars (0x407190) */
+            g_world.script_bars = 4 * param(cmd, 1);
             set_param(cmd, 1, param(cmd, 1) + 1);
             r->yield = 1;
         }
@@ -1187,8 +1191,12 @@ static int command(struct run *r, u8 *cmd, int *guard)
             screen_fade_to_palette(rd_u32(w + WS_PALETTE), param(cmd, 1), param(cmd, 2));
         }
         break;
-    case 0x46:  /* speech with an actor talking or objects swapped */
+    case 0x46:  /* a line of a proxy, with an actor talking or objects swapped */
         if (param(cmd, 6)) {
+            if (sound_is_playing(speech_sound())) {
+                r->yield = 1;
+                break;
+            }
             set_param(cmd, 6, 0);
             if (param(cmd, 5)) {
                 actor_update_status(param(cmd, 5), ACTOR_STATUS_ENABLED);
@@ -1199,9 +1207,10 @@ static int command(struct run *r, u8 *cmd, int *guard)
                 }
             }
             game_flag_clear(183);
+            speech_reset();
         } else {
             game_flag_set(183);
-            not_written("speech");
+            speech_play_proxy(param(cmd, 1));
             if (param(cmd, 2)) {
                 actor_update_status(param(cmd, 5), ACTOR_STATUS_8);
             } else if (param(cmd, 3) != param(cmd, 4)) {

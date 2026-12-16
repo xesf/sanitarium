@@ -159,6 +159,7 @@ enum {
     ACTOR_REFLECTION = 0x970,   /* drawn reflected (Actor_updateDirection) */
     ACTOR_HAS_REFLECTION = 0x974, /* field_974: actor REFLECTED_BY is its */
     ACTOR_REFLECTED_BY = 0x980,   /* reflection (opcode 0x5D) */
+    ACTOR_SOUND_ATTENUATION = 0x968, /* field_968: of ACTOR_SOUND */
     ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
 };
 /* Direction +0x38: `cmp [edi+0x38], 5` in Actor_getGraphicsFlags
@@ -223,6 +224,7 @@ enum {
     OBJ_PRIORITY = 0xC4,
     OBJ_SCRIPT = 0xC8,          /* run when clicked (Scene_handleHit) */
     OBJ_SOUND = 0x6A0,          /* a sound playing, stopped by a click */
+    OBJ_SOUND_ATTENUATION = 0x6A4, /* field_6A4: of OBJ_SOUND */
     OBJ_SOUND_SLOTS = 0xCC,     /* 16 x OBJ_SLOT_SIZE: the sounds playing */
     OBJ_FRAME_SOUNDS = 0x1CC,   /* 50 x OBJ_FRAME_SOUND_SIZE, by frame */
     OBJ_SOUND_X = 0x680,        /* where they come from; 0, 0: the frame's */
