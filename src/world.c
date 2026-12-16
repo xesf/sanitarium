@@ -960,7 +960,7 @@ void world_change_player(int index)
             wr_u32(ws + fields[k], saved[11 + k]);
         }
         {
-            resource_id c = rd_u32(ws + WS_CURSORS + 4 * 9);
+            resource_id c = rd_u32(ws + WS_CURSORS + 4 * CURSOR_SLOT_LOOK);
 
             cursor_set(c, 0, graphic_frame_count(rd_u32(ws + WS_ENCOUNTER_FRAME)), 0, CURSOR_ANIM_NONE);
         }
@@ -2279,7 +2279,7 @@ static int hit_scene(int x, int y, int *type)
 {
     int i = world_find_action_area(2, x, y), n;
 
-    if (i != -1 && (rd_u32(scene_action(&g_world.file, i) + ACTION_TYPE) & 8)) {
+    if (i != -1 && (rd_u32(scene_action(&g_world.file, i) + ACTION_TYPE) & HOTSPOT_TAKES_ITEMS)) {
         *type = WORLD_HIT_AREA;
         return i;
     }
@@ -2287,7 +2287,7 @@ static int hit_scene(int x, int y, int *type)
     for (i = 0; i < n; i++) {
         const u8 *o = scene_object(&g_world.file, i);
 
-        if (object_on_screen(o) && (rd_u32(o + OBJ_ACTION_FLAGS) & 8) && hit_object_pixels(o, x, y)) {
+        if (object_on_screen(o) && (rd_u32(o + OBJ_ACTION_FLAGS) & HOTSPOT_TAKES_ITEMS) && hit_object_pixels(o, x, y)) {
             *type = WORLD_HIT_OBJECT;
             return i;
         }
@@ -2296,7 +2296,7 @@ static int hit_scene(int x, int y, int *type)
     for (i = 0; i < n; i++) {
         const u8 *a = scene_actor(&g_world.file, i);
 
-        if ((rd_u32(a + ACTOR_ACTION_FLAGS) & 8) && hit_actor_pixels(a, x, y)) {
+        if ((rd_u32(a + ACTOR_ACTION_FLAGS) & HOTSPOT_TAKES_ITEMS) && hit_actor_pixels(a, x, y)) {
             *type = WORLD_HIT_ACTOR;
             return i;
         }
@@ -2480,10 +2480,10 @@ static void set_cursor(int slot, resource_id id, enum cursor_anim anim, int alwa
 
 int world_hotspot_cursor(u32 action_type)
 {
-    if (action_type & 1) return 9;
-    if (action_type & 4) return 8;
-    if (action_type & 2) return 10;
-    if (action_type & 16) return 12;
+    if (action_type & HOTSPOT_LOOK) return CURSOR_SLOT_LOOK;
+    if (action_type & HOTSPOT_USE) return CURSOR_SLOT_USE;
+    if (action_type & HOTSPOT_TALK) return CURSOR_SLOT_TALK;
+    if (action_type & HOTSPOT_TALK_OTHER) return CURSOR_SLOT_TALK_OTHER;
     return -1;
 }
 
@@ -2511,19 +2511,19 @@ void world_update_cursor(int x, int y, int walking)
     on_player = x >= l && x <= r - 10 && y >= t && y <= b && world_hit_player(x, y);
     other = rd_u32(g_world.file.world + WS_CHAPTER) == 2 && g_world.player == 10;
     if (g_world.encounter) {
-        set_cursor(10, 0, CURSOR_ANIM_BOUNCE, 0);
+        set_cursor(CURSOR_SLOT_TALK, 0, CURSOR_ANIM_BOUNCE, 0);
         return;
     }
     if (walking) {
         int dir = pointer_direction(x, y);
 
         if ((status == ACTOR_STATUS_WALKING || status == ACTOR_STATUS_12) && dir >= 0) {
-            set_cursor(dir, 0, CURSOR_ANIM_BOUNCE, 0);
+            set_cursor(CURSOR_SLOT_WALK + dir, 0, CURSOR_ANIM_BOUNCE, 0);
         }
         return;
     }
     if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
-        set_cursor(8, 0, CURSOR_ANIM_BOUNCE, 0);
+        set_cursor(CURSOR_SLOT_USE, 0, CURSOR_ANIM_BOUNCE, 0);
         return;
     }
     if (held > 0 && held <= 16) {
@@ -2543,7 +2543,7 @@ void world_update_cursor(int x, int y, int walking)
     }
     hit = world_hit_test(x, y, &type);
     if (on_player && rd_s32(p + ACTOR_REACTIONS) != 0) {
-        set_cursor(11, 0, CURSOR_ANIM_BOUNCE, 0);
+        set_cursor(CURSOR_SLOT_ITEMS, 0, CURSOR_ANIM_BOUNCE, 0);
         return;
     }
     {
@@ -2555,7 +2555,7 @@ void world_update_cursor(int x, int y, int walking)
             return;
         }
         /* Nothing: the still arrow (or chapter 2's other player's). */
-        slot = other ? 12 : 9;
+        slot = other ? CURSOR_SLOT_TALK_OTHER : CURSOR_SLOT_LOOK;
         cursor_get_info(&c);
         if (c.id != rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)slot) || c.anim != CURSOR_ANIM_NONE) {
             set_cursor(slot, 0, CURSOR_ANIM_NONE, 1);
@@ -2650,7 +2650,8 @@ static int on_view(int x, int y)
 int world_hotspots(struct world_hotspot *out, int max)
 {
     const u8 *p = scene_actor(&g_world.file, g_world.player);
-    u32 need = rd_s32(p + ACTOR_FIELD_638) != 0 ? 8 : 0x17;
+    u32 need = rd_s32(p + ACTOR_FIELD_638) != 0 ? HOTSPOT_TAKES_ITEMS
+                                                : HOTSPOT_LOOK | HOTSPOT_TALK | HOTSPOT_USE | HOTSPOT_TALK_OTHER;
     int n = 0, i, count;
 
     count = scene_object_count(&g_world.file);
@@ -2659,7 +2660,7 @@ int world_hotspots(struct world_hotspot *out, int max)
         u32 flags = rd_u32(o + OBJ_ACTION_FLAGS);
         int x, y;
 
-        if (object_on_screen(o) && (need == 8 ? (flags & 8) : flags != 0)
+        if (object_on_screen(o) && (need == HOTSPOT_TAKES_ITEMS ? (flags & HOTSPOT_TAKES_ITEMS) : flags != 0)
             && world_object_point(i, &x, &y) && on_view(x, y)) {
             out[n].index = i;
             out[n].type = WORLD_HIT_OBJECT;
@@ -2691,7 +2692,7 @@ int world_hotspots(struct world_hotspot *out, int max)
         struct graphic_frame f;
         int x, y;
 
-        if (i == g_world.player || !actor_on_screen(i, 1) || !(need == 8 ? (flags & 8) : flags != 0)
+        if (i == g_world.player || !actor_on_screen(i, 1) || !(need == HOTSPOT_TAKES_ITEMS ? (flags & HOTSPOT_TAKES_ITEMS) : flags != 0)
             || !graphic_frame(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a), &f)) {
             continue;
         }

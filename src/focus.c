@@ -434,7 +434,7 @@ static void draw_marker(const struct world_hotspot *h, int lit)
     if (held > 0 && held <= 16) {
         id = rd_u32(g_world.file.world + WS_ITEM_CURSORS_ACTIVE + 4 * (u32)held);
     } else {
-        id = rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)(slot >= 0 ? slot : 9));
+        id = rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)(slot >= 0 ? slot : CURSOR_SLOT_LOOK));
     }
     x = h->x - world_camera_x() + g_world.view_x;
     y = h->y - world_camera_y() + g_world.view_y;

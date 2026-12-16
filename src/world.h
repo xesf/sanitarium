@@ -212,6 +212,27 @@ int world_toggle_inventory(void);
 void world_pick_item(int i);
 void world_drop_item(void);
 
+/* What a hotspot answers to (an area's ACTION_TYPE, an object's or an
+ * actor's action flags). */
+enum {
+    HOTSPOT_LOOK = 1,
+    HOTSPOT_TALK = 2,
+    HOTSPOT_USE = 4,
+    HOTSPOT_TAKES_ITEMS = 8,    /* the only ones hit while an item is held */
+    HOTSPOT_TALK_OTHER = 16
+};
+
+/* The scene's cursors (WS_CURSORS) by slot. Each is the pointer's arrow
+ * with an icon; frame 0 of the look cursor is the plain arrow. */
+enum {
+    CURSOR_SLOT_WALK = 0,       /* 0 .. 7, by direction */
+    CURSOR_SLOT_USE = 8,
+    CURSOR_SLOT_LOOK = 9,
+    CURSOR_SLOT_TALK = 10,
+    CURSOR_SLOT_ITEMS = 11,     /* over the player: the items' ring */
+    CURSOR_SLOT_TALK_OTHER = 12 /* and chapter 2's other player's arrow */
+};
+
 /* sntrm.exe 0x40D580 Scene_updateCursor: the cursor's shape for the
  * pointer at background (x, y); `walking`: the right button is held. */
 void world_update_cursor(int x, int y, int walking);

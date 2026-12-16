@@ -1,0 +1,4 @@
+-std=c99
+-pedantic
+-Isrc
+-DSAN_VERSION="dev"
