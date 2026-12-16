@@ -12,6 +12,7 @@
  */
 
 #include "movie.h"
+#include "config.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -297,6 +298,8 @@ int movie_play(int number)
     u32 start, frame_us;
     int rate, channels, bits, quit = 0;
 
+    /* Movie_play (0x410990): Savegame_setMovieViewed first. */
+    config_set_movie_viewed(number, 1);
     cursor_hide();
     sound_stop_all();
     if (!open_player(&pl, number)) {

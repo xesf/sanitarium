@@ -50,6 +50,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "config.h"
 #include "debug.h"
 #include "movie.h"
 #include "platform.h"
@@ -127,6 +128,16 @@ int main(int argc, char **argv)
 
         g_debug.enabled = env != NULL && env[0] != 0 && env[0] != '0';
     }
+    /* The settings (config.ini), which the options override; a --shot
+     * neither reads nor writes them. */
+    for (i = 1; i < argc; i++) {
+        if (option(argv[i], "--shot") != NULL) {
+            g_config_off = 1;
+        }
+    }
+    config_load();
+    opt.aspect = g_config.aspect;
+    letterbox = g_config.letterbox;
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
             setenv("SANITARIUM_DATA_DIR", value, 1);
@@ -254,6 +265,9 @@ int main(int argc, char **argv)
     }
 
     i = viewer_run(&opt);
+    g_config.aspect = g_screen.wide;
+    g_config.letterbox = g_screen.aspect == SCREEN_ASPECT_4_3;
+    config_save();
 
     screen_shutdown();
     resource_shutdown();

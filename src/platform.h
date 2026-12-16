@@ -202,7 +202,10 @@ const char *platform_data_dir(void);
  * "Mov001.smk" and "mov000.smk". Replaces Utils_filepathSub (0x430520). */
 int platform_find_data_file(const char *name, char *out, size_t out_size);
 
-/* The folder for saves and settings, created if needed. */
+/* The folder for saves and settings, created if needed:
+ * SANITARIUM_SAVE_DIR if set, else "Sanitarium" in the user's data
+ * folder (macOS ~/Library/Application Support, elsewhere $XDG_DATA_HOME
+ * or ~/.local/share). */
 const char *platform_save_dir(void);
 
 /* ---- messages --------------------------------------------------------- */

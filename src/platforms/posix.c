@@ -110,8 +110,12 @@ const char *platform_save_dir(void)
     if (s_save_dir[0] != 0) {
         return s_save_dir;
     }
-    backend_user_data_dir(base, sizeof(base));
-    snprintf(s_save_dir, sizeof(s_save_dir), "%s/Sanitarium", base);
+    if (getenv("SANITARIUM_SAVE_DIR") != NULL && getenv("SANITARIUM_SAVE_DIR")[0] != 0) {
+        snprintf(s_save_dir, sizeof(s_save_dir), "%s", getenv("SANITARIUM_SAVE_DIR"));
+    } else {
+        backend_user_data_dir(base, sizeof(base));
+        snprintf(s_save_dir, sizeof(s_save_dir), "%s/Sanitarium", base);
+    }
     if (mkdir(s_save_dir, 0755) != 0 && errno != EEXIST) {
         san_log("cannot create %s\n", s_save_dir);
     }
