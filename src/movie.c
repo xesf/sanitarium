@@ -48,7 +48,56 @@ int movie_view_from_name(const char *name)
 enum { CAPTIONS_MAX = 64 };
 #define CAPTION_TOP 400     /* the caption rows, 400 .. 480 */
 #define CAPTION_LINE 20     /* a caption line's height */
-#define CAPTION_PAD 6       /* the black box round a caption over the picture */
+#define CAPTION_PAD 6       /* the dimmed box round a caption over the picture */
+#define CAPTION_DIM 50      /* its brightness, in percent */
+
+/* Each colour's nearest colour at CAPTION_DIM %, for the palette now. */
+static u8 s_dim[256];
+static int s_dim_ready;
+
+static void make_dim_table(void)
+{
+    const u8 *pal = g_screen.palette;
+    int c, k;
+
+    for (c = 0; c < 256; c++) {
+        int r = pal[3 * c] * CAPTION_DIM / 100, g = pal[3 * c + 1] * CAPTION_DIM / 100;
+        int b = pal[3 * c + 2] * CAPTION_DIM / 100, best = 0, best_d = 1 << 30;
+
+        for (k = 0; k < 256; k++) {
+            int dr = pal[3 * k] - r, dg = pal[3 * k + 1] - g, db = pal[3 * k + 2] - b;
+            int d = dr * dr + dg * dg + db * db;
+
+            if (d < best_d) {
+                best_d = d;
+                best = k;
+            }
+        }
+        s_dim[c] = (u8)best;
+    }
+    s_dim_ready = 1;
+}
+
+/* Darkens a rectangle of the screen: a see-through box. */
+static void dim_rect(int x, int y, int w, int h)
+{
+    int i, j;
+
+    if (!s_dim_ready) {
+        make_dim_table();
+    }
+    x = SAN_MAX(x, 0);
+    y = SAN_MAX(y, 0);
+    w = SAN_MIN(w, g_screen.width - x);
+    h = SAN_MIN(h, g_screen.height - y);
+    for (j = 0; j < h; j++) {
+        u8 *row = g_screen.pixels + (size_t)(y + j) * (size_t)g_screen.pitch + x;
+
+        for (i = 0; i < w; i++) {
+            row[i] = s_dim[row[i]];
+        }
+    }
+}
 #define CAPTION_FONT 0x80010039u
 
 struct caption {
@@ -160,7 +209,7 @@ static int open_player(struct player *pl, int number)
 /* Where the picture goes on the view, as g_movie_view asks: centred,
  * with even bars. Not the original's placement in the fit view, which
  * kept the caption rows free (a thin bar above, a thick one below): the
- * captions go in the bottom bar, or on a black box over the picture. */
+ * captions go in the bottom bar, or on a dimmed box over the picture. */
 static void place(int sw, int sh, int *x, int *y, int *w, int *h)
 {
     if (g_movie_view == MOVIE_VIEW_FIT) {
@@ -215,6 +264,7 @@ static void draw_picture(const struct smk *s)
 
     if (smk_palette_changed(s)) {
         screen_set_palette(smk_palette(s));
+        s_dim_ready = 0;
     }
     picture_rect(s, &x0, &y0, &dw, &dh);
     if (dw <= 0 || dh <= 0 || dw > 4096) {
@@ -250,7 +300,7 @@ static void draw_picture(const struct smk *s)
 
 /* A caption's text, centred in the bar from row `top` to the screen's
  * bottom (the caption font loaded). Too long for the bar, it goes up
- * from the bottom edge on a black box over the picture, and 0 is
+ * from the bottom edge on a dimmed box over the picture, and 0 is
  * returned. In the original's caption rows (top 400) it is placed as
  * the original does. */
 static int draw_caption_text(const char *t, int top)
@@ -271,7 +321,7 @@ static int draw_caption_text(const char *t, int top)
             int bh = CAPTION_LINE * lines + 2 * CAPTION_PAD;
 
             y = g_screen.height - CAPTION_PAD - CAPTION_LINE * lines;
-            screen_fill_rect((g_screen.width - bw) / 2, g_screen.height - bh, bw, bh, 0);
+            dim_rect((g_screen.width - bw) / 2, g_screen.height - bh, bw, bh);
             fits = 0;
         }
     }

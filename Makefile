@@ -62,8 +62,11 @@ run: $(TARGET)
 # Every scene background, centred, and every menu screen, in the 4:3 view,
 # 16:10 and 16:9: a check of the resource, graphic, palette and screen code
 # without opening a window.
+# The shots use an empty save folder of their own: not the player's
+# saves, which would change the load, save and delete screens.
+shots: export SANITARIUM_SAVE_DIR = $(abspath $(BUILD)/shots-saves)
 shots: $(TARGET)
-	@mkdir -p $(BUILD)/shots
+	@rm -rf $(BUILD)/shots-saves && mkdir -p $(BUILD)/shots $(BUILD)/shots-saves
 	@for s in 5 6 7 8 9 10 11 12 13 14 15 16 17; do \
 	    ./$(TARGET) --scene=$$s --letterbox \
 	        --shot=$(BUILD)/shots/scene$$s-4x3.ppm > /dev/null || exit 1; \
