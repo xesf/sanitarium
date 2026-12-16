@@ -20,6 +20,9 @@
 #ifndef SAN_CURSOR_H
 #define SAN_CURSOR_H
 
+/* An animated cursor's frame time (cursorUpdateTicks). */
+#define CURSOR_FRAME_MS 100
+
 #include "resource.h"
 
 enum cursor_anim {

@@ -7,10 +7,12 @@
 #include <string.h>
 
 #include "actor.h"
+#include "cursor.h"
 #include "debug.h"
 #include "focus.h"
 #include "graphic.h"
 #include "input.h"
+#include "platform.h"
 #include "screen.h"
 #include "text.h"
 #include "walk.h"
@@ -373,53 +375,88 @@ static void find_arrow(const struct graphic_frame *f, int tip_x, int tip_y, u8 *
     }
 }
 
+/* The icons, made once per cursor frame: the frame's pixels without
+ * the arrow (colour 0 there) and the box around what is left. */
+#define ICON_CACHE 96
+
+struct icon {
+    resource_id id;
+    int frame;
+    int width, x0, y0, x1, y1;     /* x1 < 0: nothing left */
+    u8 *pixels;
+};
+
+static const struct icon *icon_get(resource_id id, int frame)
+{
+    static struct icon cache[ICON_CACHE];
+    static int next;
+    static u8 arrow[ICON_MAX * ICON_MAX];
+    struct graphic_frame f;
+    struct icon *c;
+    int i, hx, hy, n;
+
+    for (i = 0; i < ICON_CACHE; i++) {
+        if (cache[i].pixels != NULL && cache[i].id == id && cache[i].frame == frame) {
+            return &cache[i];
+        }
+    }
+    if (!graphic_frame(id, frame, &f) || f.width > ICON_MAX || f.height > ICON_MAX) {
+        return NULL;
+    }
+    n = f.width * f.height;
+    c = &cache[next];
+    next = (next + 1) % ICON_CACHE;
+    free(c->pixels);
+    c->pixels = (u8 *)malloc((size_t)n);
+    if (c->pixels == NULL) {
+        return NULL;
+    }
+    graphic_hotspot(id, frame, &hx, &hy);
+    find_arrow(&f, hx - f.x, hy - f.y, arrow);
+    c->id = id;
+    c->frame = frame;
+    c->width = f.width;
+    c->x0 = f.width;
+    c->y0 = f.height;
+    c->x1 = c->y1 = -1;
+    for (i = 0; i < n; i++) {
+        int px = i % f.width, py = i / f.width;
+
+        c->pixels[i] = arrow[i] ? 0 : f.pixels[i];
+        if (c->pixels[i] != 0) {
+            c->x0 = SAN_MIN(c->x0, px);
+            c->y0 = SAN_MIN(c->y0, py);
+            c->x1 = SAN_MAX(c->x1, px);
+            c->y1 = SAN_MAX(c->y1, py);
+        }
+    }
+    return c;
+}
+
 /* A cursor's icon without its arrow, centred on (x, y); returns the
  * icon's right edge. */
 static int draw_icon(resource_id id, int frame, int x, int y)
 {
-    static u8 arrow[ICON_MAX * ICON_MAX];
-    struct graphic_frame f;
-    int hx, hy, px, py, x0, y0, x1 = -1, y1 = -1, left, top;
+    const struct icon *c = icon_get(id, frame);
+    int px, py, left, top;
 
-    if (!graphic_frame(id, frame, &f) || f.width > ICON_MAX || f.height > ICON_MAX) {
+    if (c == NULL || c->x1 < 0) {
         return x;
     }
-    graphic_hotspot(id, frame, &hx, &hy);
-    find_arrow(&f, hx - f.x, hy - f.y, arrow);
-    x0 = f.width;
-    y0 = f.height;
-    for (py = 0; py < f.height; py++) {
-        for (px = 0; px < f.width; px++) {
-            if (f.pixels[py * f.width + px] != 0 && !arrow[py * f.width + px]) {
-                x0 = SAN_MIN(x0, px);
-                y0 = SAN_MIN(y0, py);
-                x1 = SAN_MAX(x1, px);
-                y1 = SAN_MAX(y1, py);
+    left = x - (c->x0 + c->x1) / 2;
+    top = y - (c->y0 + c->y1) / 2;
+    for (py = SAN_MAX(c->y0, g_screen.clip.top - top); py <= SAN_MIN(c->y1, g_screen.clip.bottom - top); py++) {
+        const u8 *in = c->pixels + py * c->width;
+        u8 *out = g_screen.pixels + (size_t)(top + py) * (size_t)g_screen.pitch + left;
+        int from = SAN_MAX(c->x0, g_screen.clip.left - left), to = SAN_MIN(c->x1, g_screen.clip.right - left);
+
+        for (px = from; px <= to; px++) {
+            if (in[px] != 0) {
+                out[px] = in[px];
             }
         }
     }
-    if (x1 < 0) {
-        return x;
-    }
-    left = x - (x0 + x1) / 2;
-    top = y - (y0 + y1) / 2;
-    for (py = y0; py <= y1; py++) {
-        int sy = top + py;
-
-        if (sy < g_screen.clip.top || sy > g_screen.clip.bottom) {
-            continue;
-        }
-        for (px = x0; px <= x1; px++) {
-            int sx = left + px;
-            u8 c = f.pixels[py * f.width + px];
-
-            if (c != 0 && !arrow[py * f.width + px] && sx >= g_screen.clip.left
-                && sx <= g_screen.clip.right) {
-                g_screen.pixels[(size_t)sy * (size_t)g_screen.pitch + (size_t)sx] = c;
-            }
-        }
-    }
-    return left + x1;
+    return left + c->x1;
 }
 
 /* The cursor the pointer would show over it, animated, without the
@@ -441,7 +478,7 @@ static void draw_marker(const struct world_hotspot *h, int lit)
     if (held <= 0 && slot < 0) {
         /* No cursor of its own (the pointer's plain arrow): a dot, larger
          * when lit. */
-        int r = lit ? 4 + (int)(g_world.frames / 6) % 2 : 3, k;
+        int r = lit ? 4 + (int)(platform_ticks() / CURSOR_FRAME_MS) % 2 : 3, k;
 
         for (k = -r; k <= r; k++) {
             int half = r - (k < 0 ? -k : k);
@@ -464,8 +501,9 @@ static void draw_marker(const struct world_hotspot *h, int lit)
     if (count <= 0) {
         return;
     }
-    /* Bouncing, one frame each 100 ms, as the cursor; the others still. */
-    frame = lit ? (int)(g_world.frames / 6) % (2 * count) : 0;
+    /* Bouncing, one frame each 100 ms by the clock, as the cursor
+     * (world frames are 55 ms); the others still. */
+    frame = lit ? (int)(platform_ticks() / CURSOR_FRAME_MS % (u32)(2 * count)) : 0;
     if (frame >= count) {
         frame = 2 * count - 1 - frame;
     }

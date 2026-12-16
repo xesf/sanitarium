@@ -7,7 +7,6 @@
 #include "platform.h"
 #include "screen.h"
 
-#define CURSOR_FRAME_MS 100     /* cursorUpdateTicks */
 
 static struct {
     resource_id id;         /* g_cursorResourceId */
