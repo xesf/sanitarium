@@ -30,6 +30,11 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
 - Fixed 640 x 480 screens draw at `g_screen.origin_x`. Extension art
   holds only new pixels (docs/widescreen.md).
 - `data/`, `backup/` and `decomp/` are never published.
+- No bare numbers for ids, flags, statuses and offsets; names next to
+  their owner (engine flags in `game.h`, a chapter's own ids and flags
+  at the top of its file). Name by game meaning, else the original's
+  name or the scene's, else the number and a comment; never guess.
+  Large coordinate and layout tables stay numeric.
 - Progress: after reimplementing or dropping routines, run
   `python3 tools/progress.py` (it rewrites docs/progress.md). A routine
   that the new design makes useless goes into docs/discarded.txt with
