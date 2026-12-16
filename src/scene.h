@@ -231,7 +231,8 @@ enum {
     OBJ_SOUND_Y = 0x684,        /* centre */
     OBJ_TRANSPARENCY = 0x67C,   /* 1..3 crossfade, 4.. translucent */
     OBJ_TRACK = 0x688,          /* 1: the frame centre is followed */
-    OBJ_RANDOM_COUNT = 0x68C    /* random resources to pick from */
+    OBJ_RANDOM_IDS = 0x68C      /* 5 resource ids an idle object picks from
+                                 * (0: none), Object_getRandomResourceId */
 };
 /* +0x3C .. +0x68C: Object_update (0x40CBD0, decompiled in IDA) walks a
  * pointer at +0xBC and reads these relative to it. */

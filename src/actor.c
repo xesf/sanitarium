@@ -11,6 +11,8 @@
 #include "graphic.h"
 #include "polygon.h"
 #include "screen.h"
+#include "sound.h"
+#include "speech.h"
 #include "script.h"
 #include "walk.h"
 #include "world.h"
@@ -578,11 +580,32 @@ static void update_enabled(int index)
     }
 }
 
-/* sntrm.exe 0x40CAC0 Actor_updateStatus9: an idle animation, once. */
+/* sntrm.exe 0x4093D0 Actor_isResourcePresent: in status 9, whether the
+ * animation playing is one of graphics 15 .. 19 (the idle ones that go
+ * with a line). Graphics 10 .. 14 are not. */
+static int idle_with_line(int index)
+{
+    int k;
+
+    if (get(index, ACTOR_STATUS) != ACTOR_STATUS_IDLE) {
+        return 0;
+    }
+    for (k = 10; k < 20; k++) {
+        if (get(index, ACTOR_GRAPHICS + 4 * k) == get(index, ACTOR_RESOURCE)) {
+            return k >= 15;
+        }
+    }
+    return 0;
+}
+
+/* sntrm.exe 0x40CAC0 Actor_updateStatus9: an idle animation, once; Max
+ * says something with some of them. */
 static void update_idle(int index)
 {
-    if (index == g_world.player && chapter() != 9 && get(index, ACTOR_FRAME) == 0 && !g_world.speech) {
-        not_written("idle line", index);
+    if (index == g_world.player && chapter() != 9
+        && rd_s32(g_world.file.world + WS_PLAYER_TYPE) == 0 && get(index, ACTOR_FRAME) == 0
+        && idle_with_line(index) && !sound_is_playing(speech_sound())) {
+        speech_play_player(13);
     }
     set(index, ACTOR_FRAME, get(index, ACTOR_FRAME) + 1);
     if (get(index, ACTOR_FRAME) == get(index, ACTOR_FRAME_COUNT)) {

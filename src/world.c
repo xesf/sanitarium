@@ -301,6 +301,21 @@ static void object_play_sounds(int index)
     }
 }
 
+/* sntrm.exe 0x40D140 Object_getRandomResourceId: one of the object's 5
+ * ids that are set. */
+static resource_id object_random_resource(const u8 *o)
+{
+    resource_id ids[5];
+    int n = 0, k;
+
+    for (k = 0; k < 5; k++) {
+        if (rd_u32(o + OBJ_RANDOM_IDS + 4 * k) != 0) {
+            ids[n++] = rd_u32(o + OBJ_RANDOM_IDS + 4 * k);
+        }
+    }
+    return ids[game_rand() % n];
+}
+
 /* sntrm.exe 0x40CBD0 Object_update. Not yet: the chapter hooks (a table
  * at 0x445158) and Object_getRandomResourceId. */
 static void update_objects(void)
@@ -349,8 +364,12 @@ static void update_objects(void)
         } else if (flags & OBJECT_IDLE) {
             /* Waited long enough at frame 0: restart now and then. */
             if (game_rand() % SAN_MAX(rd_s32(o + OBJ_CHANCE), 1) == 1) {
-                if (rd_s32(o + OBJ_RANDOM_COUNT) != 0) {
-                    san_log("object %d: random resources not written yet\n", i);
+                if (rd_u32(o + OBJ_RANDOM_IDS) != 0) {
+                    resource_id id = object_random_resource(o);
+
+                    wr_u32(o + OBJ_RESOURCE, id);
+                    count = graphic_frame_count(id);
+                    wr_s32(o + OBJ_FRAME_COUNT, count);
                 }
                 frame++;
             }

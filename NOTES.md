@@ -400,6 +400,13 @@ placed by the machine code (queue at 0x543428):
 - Spec_playSoundChapter1's actor half compares the actor index with
   1582 and 1584 (object ids); no scene has that many actors, so it never
   runs. Utils_getRandomBool is rand() % 10000 < 30.
+- Objects start at 0x45B20C, 0x6A8 bytes each; +0x68C holds 5 resource
+  ids (Object_getRandomResourceId reads them; Object_update tests the
+  first), not a count. An idle object switches to one at random when it
+  restarts.
+- Actor_isResourcePresent: in status 9, the animation is one of the
+  actor's graphics 15 .. 19 (found among 10 .. 19); then Max (player
+  type 0, not chapter 9) says line 13 at its first frame.
 - g_puzzle_eventHandlers at 0x445030: 17 entries, entry 4 empty, entry
   0 the VCR (0x41D250).
 - The VCR's state is 0x45A820 .. 0x45A84F: power, rewind, play, stop,
