@@ -21,6 +21,7 @@ ENGINE_SRC := \
 	src/chapters/chapter1.c \
 	src/chapters/chapter2.c \
 	src/chapters/chapter3.c \
+	src/chapters/chapter4.c \
 	src/puzzles/lock.c \
 	src/puzzles/pipes.c \
 	src/puzzles/puzzle.c \

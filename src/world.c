@@ -3,6 +3,7 @@
  */
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1520,6 +1521,14 @@ static void process_update_list(int count)
     }
 }
 
+/* The count shown on an item (the player's numberFlag01,
+ * numberString01 and its place): set while the items are out, drawn
+ * over the scene. */
+static struct {
+    int on, x, y, width;
+    char text[12];
+} s_count;
+
 /* sntrm.exe 0x40E050 Actor_draw. The original clears the masked flag after
  * drawing; the scene update sets it again each frame. */
 static void draw_actors(void)
@@ -1594,9 +1603,16 @@ void world_draw(void)
 
         if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
             draw_items();
+        } else {
+            s_count.on = 0;
         }
     }
     screen_queue_draw();
+    /* Scene_update, after Scene_drawScene: the count in font 1. */
+    if (s_count.on) {
+        text_load_font(rd_u32(g_world.file.world + WS_FONT1));
+        text_draw_centered(view_x(s_count.x), view_y(s_count.y), s_count.width, s_count.text);
+    }
     {
         const u8 *p = scene_actor(&g_world.file, g_world.player);
 
@@ -1932,10 +1948,23 @@ static int item_at(int i, int n, int x, int y)
     return x >= ix && x <= ix + 40 && y >= iy && y <= iy + 40;
 }
 
+/* sntrm.exe 0x426D40 Actor_updateNumbers: in chapter 4, item 2 shows
+ * how many the player has. */
+static void item_count(int item, int x, int y, int width, int height)
+{
+    if (item == 1) {
+        s_count.x = x;
+        s_count.y = height / 2 + y - 12;
+        s_count.width = width;
+        sprintf(s_count.text, "%d",
+                (int)rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_COUNT_VALUE));
+        s_count.on = 1;
+    }
+}
+
 /* sntrm.exe 0x40DE20 Actor_updateAndDraw: the item icons, the one under
- * the pointer lit. Not yet: the item's name spoken when the pointer
- * comes onto it (g_reaction_functions, 0x445198), and chapter 4's
- * numbers. */
+ * the pointer lit, its line said (chapter_reaction), and chapter 4's
+ * count. */
 static void draw_items(void)
 {
     const u8 *p = scene_actor(&g_world.file, g_world.player);
@@ -1963,6 +1992,9 @@ static void draw_items(void)
             id = rd_u32(w + WS_ITEM_ICONS + 4 * (u32)item);
         }
         screen_queue_add(id, 0, view_x(x), view_y(y), 0, 0, 1);
+        if (rd_u32(w + WS_CHAPTER) == 4) {
+            item_count(item - 1, x, y, 40, 40);
+        }
     }
     if (!lit) {
         wr_s32(w + WS_ITEM_HOVER, 0);

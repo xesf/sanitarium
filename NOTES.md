@@ -461,6 +461,14 @@ placed by the machine code (queue at 0x543428):
 - Chapter 3 (0x426320 Spec_chapter3) has only sounds and
   Reaction_chapter3 (0x426620: items 0 .. 5 say lines 170, 182, 181,
   172, 171, 169; past them, line n itself).
+- Chapter 4 (0x4266B0 Spec_chapter4): sounds (objects 1402, 1449,
+  1450 and 1424 play without Utils_getRandomBool, object 1455 only while
+  flag 358 is clear, 1470 has two chances), object 1338 at frame 15 sets
+  flag 387 and 1343 at frame 6 clears it. Reaction_chapter4 (0x426C60):
+  item 2 says line 64 when the player's numberValue01 (0x940) is 1, else
+  65. Actor_updateNumbers (0x426D40) puts that count, in font 1,
+  centred 40 wide at the item's y + 8; Scene_update draws it after the
+  scene, and it goes when the items do.
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28
