@@ -47,6 +47,10 @@ extern int g_script_headless;
 void script_reset(void);
 /* sntrm.exe 0x401050 Script_queueScript */
 void script_queue(int script, int actor);
+/* sntrm.exe 0x401100 Script_updateQueue: takes queue entry `entry`
+ * off the queue. */
+void script_unlink(int entry);
+
 /* sntrm.exe 0x401000 Script_isInQueue */
 int script_in_queue(int script);
 /* sntrm.exe 0x402120 Script_process: runs the queue for one frame.

@@ -131,6 +131,11 @@ See `controls.md`.
       0x61, status 21), the counted flags, its reactions.
 - [x] Chapter 10: its reactions, reflections (opcode 0x5D), and puzzle
       12 (the clock, script 25).
+- [x] Chapter 11: the fight in the dark (statuses 12 .. 17, the
+      creatures that rise and fall, the lights, Max's fall and wake),
+      its hit hooks, reactions and draw order.
+- [x] Chapters 12 and 13: their objects' scripts, the countdown and
+      the nine switches, and their reaction.
 - [x] Encounter portraits without their black (new): the black that
       reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk

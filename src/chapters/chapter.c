@@ -95,6 +95,9 @@ void chapter_object(int index)
     case 8: chapter8_spec(scene_object(&g_world.file, index), -1); break;
     case 9: chapter9_spec(scene_object(&g_world.file, index), -1); break;
     case 10: break;     /* Spec_chapter10: nothing (discarded.txt) */
+    case 11: chapter11_spec(scene_object(&g_world.file, index), -1); break;
+    case 12: chapter12_spec(scene_object(&g_world.file, index), -1); break;
+    case 13: chapter13_spec(scene_object(&g_world.file, index), -1); break;
     default: not_yet(chapter); break;
     }
 }
@@ -132,6 +135,15 @@ void chapter_actor(int index)
         break;
     case 8:
         chapter8_spec(NULL, index);
+        break;
+    case 11:
+        chapter11_spec(NULL, index);
+        break;
+    case 12:
+        chapter12_spec(NULL, index);
+        break;
+    case 13:
+        chapter13_spec(NULL, index);
         break;
     default:
         not_yet(chapter);
@@ -172,6 +184,13 @@ void chapter_reaction(int item)
         break;
     case 10:
         chapter10_reaction(item);
+        break;
+    case 11:
+        chapter11_reaction(item);
+        break;
+    case 12:
+    case 13:    /* the same routine, 0x41F8F0 */
+        chapter12_reaction(item);
         break;
     default:
         san_log("item %d: the chapter's Reaction_ not written yet\n", item + 1);

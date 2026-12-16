@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #include "puzzle.h"
+#include "chapters/chapter11.h"
 #include "puzzle_int.h"
 #include "graphic.h"
 #include "cursor.h"
@@ -328,5 +329,6 @@ void puzzle_reset(void)
     puzzle_timemachine_reset();
     puzzle_fisherman_reset();
     puzzle_clock_reset();
+    chapter11_reset();        /* not a puzzle: the table's chapter 11 entry */
     s_current = -1;
 }

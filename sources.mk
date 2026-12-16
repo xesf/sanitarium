@@ -28,6 +28,9 @@ ENGINE_SRC := \
 	src/chapters/chapter8.c \
 	src/chapters/chapter9.c \
 	src/chapters/chapter10.c \
+	src/chapters/chapter11.c \
+	src/chapters/chapter12.c \
+	src/chapters/chapter13.c \
 	src/puzzles/boards.c \
 	src/puzzles/clock.c \
 	src/puzzles/fisherman.c \

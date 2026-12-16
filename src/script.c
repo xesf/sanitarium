@@ -121,6 +121,16 @@ static void unlink_entry(int i)
     e->script = -1;
 }
 
+void script_unlink(int entry)
+{
+    /* The original unlinks whatever it is given; an entry not in use
+     * would break the queue's links, so it is left alone. */
+    if (entry > 0 && entry < (int)SAN_ARRAY_SIZE(g_scripts.entries)
+        && g_scripts.entries[entry].script != -1) {
+        unlink_entry(entry);
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* What the commands work on                                           */
 

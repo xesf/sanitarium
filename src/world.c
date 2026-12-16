@@ -11,6 +11,7 @@
 #include "chapters/chapter.h"
 #include "chapters/chapter2.h"
 #include "chapters/chapter9.h"
+#include "chapters/chapter11.h"
 #include "cursor.h"
 #include "encounter.h"
 #include "puzzles/puzzle.h"
@@ -1642,6 +1643,9 @@ void world_draw(void)
                              g_world.view_y);
     screen_queue_clear();
     process_update_list(build_update_list());
+    if (rd_u32(g_world.file.world + WS_CHAPTER) == 11) {
+        chapter11_priorities();
+    }
     draw_objects();
     draw_actors();
     {
@@ -2315,27 +2319,11 @@ int world_hit_player(int x, int y)
     return hit_actor_pixels(scene_actor(&g_world.file, g_world.player), x, y);
 }
 
-static void chapter_hook(const char *what)
-{
-    static char said[4][16];
-    int i;
-
-    for (i = 0; i < 4 && said[i][0] != '\0'; i++) {
-        if (strcmp(said[i], what) == 0) {
-            return;
-        }
-    }
-    if (i < 4) {
-        strncpy(said[i], what, sizeof said[0] - 1);
-    }
-    san_log("the chapter's %s hit hook not written yet\n", what);
-}
-
 /* sntrm.exe 0x40F050 Scene_handleHit: queues what was clicked's script
- * for the player, unless it runs already. Not yet: the chapter hooks
- * (sceneHitActionAreaFuncs at 0x4450D8 for chapter 11,
- * sceneHitCharacterFuncs at 0x445118 for 2 and 11; the others hold an
- * empty function, 0x426C50) and stopping the sound of what was clicked. */
+ * for the player, unless it runs already, stops the sound of what was
+ * clicked, and calls the chapter's hooks (sceneHitActionAreaFuncs at
+ * 0x4450D8: chapters 2, 7 and 11; sceneHitCharacterFuncs at 0x445118:
+ * 2 and 11; the others hold an empty function, 0x426C50). */
 void world_handle_hit(int index, int type)
 {
     int chapter = (int)rd_u32(g_world.file.world + WS_CHAPTER);
@@ -2351,7 +2339,7 @@ void world_handle_hit(int index, int type)
         } else if (chapter == 7) {
             chapter7_hit_area(rd_s32(scene_action(&g_world.file, index) + ACTION_ID));
         } else if (chapter == 11) {
-            chapter_hook("area");
+            chapter11_hit_area(rd_s32(scene_action(&g_world.file, index) + ACTION_ID));
         }
     } else if (type == WORLD_HIT_OBJECT) {
         u8 *o = scene_object(&g_world.file, index);
@@ -2387,7 +2375,7 @@ void world_handle_hit(int index, int type)
         if (chapter == 2) {
             chapter2_hit_actor_script(index);
         } else if (chapter == 11) {
-            chapter_hook("actor");
+            chapter11_hit_actor(index);
         }
     }
 }

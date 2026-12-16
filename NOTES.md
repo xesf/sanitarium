@@ -734,6 +734,53 @@ placed by the machine code (queue at 0x543428):
   exe's data) and keep their state between visits. While it opens the
   original blits only every 10th frame.
 
+- Chapter 11 (src/chapters/chapter11.c), the fight in the dark, from
+  the disassembly (the export's Spec 0x41D900 is _PARTIAL):
+  - its fields in the world record (g_scene 0x45AB20 + offset): hits
+    0xE848C, wake timer 0xE8490 (-666 unset), light cycle 0xE8494,
+    target 0xE849C (666: area 1670), tickValueArray 0xE84A0 (by actor;
+    Distance uses [actor + 10]), swings 0xE8518, tickCountArray
+    0xE851C, the fallers' landing y 0xE8594, tickCount01 0xE865C.
+    Outside it: g_actor_tickCount 0x4468F0 (-1) and the step of object
+    1957, dword_4563A0 (0 until Game_reset sets it to 1: 0x41F220 is
+    chapter 11's entry in the Game_reset table at 0x4463EC, called here
+    from puzzle_reset);
+  - actorRects at 0x446820: 13 RECTs, read from the exe; rise() takes
+    0 .. 3 for actors 10 .. 13, drop() 6 .. 12 for actors 2 .. 8 and
+    4, 5 for actors 16, 17;
+  - 0x407D90 is "flag clear" (neg; sbb; inc), the export's loc_407D90;
+    the stagger (0x41EA60) holds at frame 5 while flag 570 is set;
+  - tick comparisons are unsigned, so -666 is never due;
+  - Actor_update returns for status 12 of actors 1 .. 8 and 10 .. 15
+    (no spec, direction or area update); 0, 9 and 16+ walk.
+  - "_UNUSED" in the IDB is wrong for 0x41EDD0, 0x41EF20 and 0x41F220
+    (object 1899 calls the first two), and 0x41ED50 (_Chapter2) is only
+    called in chapter 11.
+  Checked: script 10 from line 1 with flag 990 (area 1507, which the
+  walk to (1450, 200) needs) puts Max in status 14; creatures 10 and 11
+  rise (14 -> 12 -> 14) and drift to his y - 5; three bites (14 -> 15,
+  Max 16) fell him (17), actor 1 gets up 2 s later and the wake queues
+  area 1574's script (script 3). With the pad, confirm on creature 10
+  queues script 33 (flag 561), Max swings (15) and it dies (17, hidden).
+  Flags 564 and 572 (script 4) start the light cycle 565 -> 570 -> 567,
+  568, 569; flags 598 and 685 drop actors 2 and 3 (shadow 1.5 s, 27 a
+  frame, burst at frame 4).
+- Chapter 12 (src/chapters/chapter12.c): Spec 0x41F410 (named _UNUSED,
+  it is g_specFunctions[12]): twelve (object, flag) pairs, read from the
+  disassembly; past frame 1 with the flag set, area 1971's script.
+  Reaction 0x41F8F0 (chapters 12 and 13): Reaction_play(0).
+- Chapter 13 (src/chapters/chapter13.c): Spec 0x41F900. While flag 1122
+  is clear: object 2859 steps every 50 frames (g_sceneFrameCounter,
+  [0x543424]) and at 59 sets 1121, takes the scene script's entry off
+  the queue (Script_updateQueue with WS_SCENE_SCRIPT, guarded here: only
+  an entry in use) and queues area 2578's script. Nine switches, at
+  frame 0, queue area 2237's (2876 .. 2878), 2329's (2892 .. 2894) or
+  2331's (2895 .. 2897) script when actor 0's area id is in their list
+  (0x4468F8 .. 0x446AB8, zero ended, read from the exe). Checked: the
+  countdown reaches 59 at frame 2950 and scripts 21, 22 and 24 run.
+  Actor_updateStatusEnabled's idle line is Speech_playPlayer(507) in
+  chapter 13, Speech_playIndexed(4) elsewhere.
+
 ## Draw order (checked)
 
 `Scene_drawScene` (0x40DD30) sorts the visible actors by their feet

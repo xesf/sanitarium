@@ -9,6 +9,7 @@
 #include "chapters/chapter.h"
 #include "chapters/chapter2.h"
 #include "chapters/chapter9.h"
+#include "chapters/chapter11.h"
 #include "game.h"
 #include "graphic.h"
 #include "polygon.h"
@@ -52,24 +53,6 @@ static int named(int index, const char *name)
 static int folded(int direction)
 {
     return direction > 4 ? 8 - direction : direction;
-}
-
-static void not_written(const char *what, int index)
-{
-    static char said[64][48];
-    static int count;
-    int i;
-
-    for (i = 0; i < count; i++) {
-        if (strcmp(said[i], what) == 0) {
-            return;
-        }
-    }
-    if (count < 64) {
-        strncpy(said[count], what, sizeof said[0] - 1);
-        count++;
-    }
-    san_log("actor %d: %s not written yet\n", index, what);
 }
 
 u32 actor_graphic(int index, int slot)
@@ -518,7 +501,12 @@ static void update_enabled(int index)
         if (g_world.last_idle_line != 0 && g_world.frames - g_world.last_idle_line > 500) {
             if (!game_flag_get(183) && (get(index, ACTOR_FLAGS) & ACTOR_VISIBLE)
                 && !g_world.encounter && !g_world.speech && game_rand() % 100 < 50) {
-                not_written("idle speech", index);
+                /* A line of Max's own while he idles. */
+                if (chapter() == 13) {
+                    speech_play_player(507);
+                } else {
+                    speech_play_indexed(4);
+                }
             }
             set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);
             g_world.last_idle_line = g_world.frames;
@@ -803,19 +791,18 @@ void actor_update(int index)
         if (chapter() == 2 && chapter2_update(index)) {
             return;
         }
-        if (chapter() == 11 && index >= 1 && index <= 15 && index != 9) {
-            not_written("chapter 11 status 12", index);
+        if (chapter() == 11 && chapter11_update(index)) {
             return;
         }
         walk_straight(index);
         break;
-    case 14:
+    case 14:    /* sntrm.exe 0x40CA40 Actor_updateStatus14 */
         next_frame(index);
         set(index, ACTOR_LAST_UPDATE, (int)g_world.frames);
         if (chapter() == 2) {
             chapter2_update(index);
         } else if (chapter() == 11) {
-            not_written("status 14 in chapter 11", index);
+            chapter11_update(index);
         }
         break;
     case 15:
@@ -825,7 +812,7 @@ void actor_update(int index)
         if (chapter() == 2) {
             chapter2_update(index);
         } else if (chapter() == 11) {
-            not_written("statuses 15 to 18 in chapter 11", index);
+            chapter11_update(index);
         }
         break;
     case 21:
