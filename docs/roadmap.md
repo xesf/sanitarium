@@ -45,7 +45,11 @@ logged at the same point.
 - [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none).
 - [x] `Object_` updates (not yet: their sounds).
 
-At this point chapter 1 can be walked through with the mouse.
+At this point chapter 1 can be walked through with the mouse: Max wakes
+up, walks, is hidden behind what stands in front of him, and every click
+runs its script. Leaving the chapter also needs a dialogue (SCN.005
+script 24 runs encounter 73) and a puzzle (script 18 starts puzzle 0),
+which come with the rest of the game.
 
 ## 4. Sound and video
 
