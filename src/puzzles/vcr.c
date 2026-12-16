@@ -15,6 +15,8 @@
 #include "sound.h"
 #include "world.h"
 
+enum { FLAG_VCR_SOLVED = 220 };
+
 /* sntrm.exe 0x446780 g_puzzle_VCR_Polygons: rewind, stop, play, power,
  * the black, red and yellow holes, and where the black, red and yellow
  * jacks rest (checked against the exe). */
@@ -182,7 +184,7 @@ static void vcr_mouse_up(void)
         /* Red in the black hole, yellow in the red, black in the yellow. */
         if (s_vcr.holes[0] == 2 && s_vcr.holes[1] == 3 && s_vcr.holes[2] == 1) {
             cursor_hide();
-            game_flag_set(220);
+            game_flag_set(FLAG_VCR_SOLVED);
             s_vcr.done = 1;
         }
     } else if (s_vcr.play == 2) {

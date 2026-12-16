@@ -17,6 +17,8 @@
 #include "sound.h"
 #include "world.h"
 
+enum { FLAG_X_WON = 114, FLAG_O_WON = 215 };
+
 /* 0x45A2A0 .. 0x45A2D8 and around (g_puzzle_tictactoe_*). */
 static struct {
     int ticker;
@@ -169,7 +171,7 @@ static int check_winner(void)
     if (w == 0) {
         return 0;
     }
-    game_flag_set(w == 1 ? 114 : 215);
+    game_flag_set(w == 1 ? FLAG_X_WON : FLAG_O_WON);
     s.ticker = 30;
     return 1;
 }
@@ -408,8 +410,8 @@ static void ttt_draw(void)
 static void ttt_init(void)
 {
     s.ticker = 0;
-    game_flag_clear(114);
-    game_flag_clear(215);
+    game_flag_clear(FLAG_X_WON);
+    game_flag_clear(FLAG_O_WON);
     s.frame_index = 0;
     s.last_marked = -1;
     s.need_init = 0;
@@ -428,7 +430,7 @@ static void ttt_mouse_down(int x, int y)
 {
     int i;
 
-    if (game_flag_get(215) || game_flag_get(114)) {
+    if (game_flag_get(FLAG_O_WON) || game_flag_get(FLAG_X_WON)) {
         cursor_show();
         cursor_show();
         puzzle_exit();

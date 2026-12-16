@@ -16,6 +16,12 @@
 #include "sound.h"
 #include "world.h"
 
+enum {
+    FLAG_LOCK_FIRST = 253,      /* 253 .. 260: lock i is open */
+    FLAG_LOCK_LAST = 260,
+    FLAG_WHEEL_SOLVED = 261
+};
+
 /* sntrm.exe 0x4424E0 g_puzzleWheel_contacts: the locks (1 to 8) that
  * position p's lever reaches, [3p] to [3p + 2]. */
 static const int contacts[24] = {
@@ -142,7 +148,7 @@ static void wheel_start(void)
 
     for (i = 0; i < 8; i++) {
         s.spark[i] = -1;
-        s.lock[i] = frames(game_flag_get(253 + i) ? 14 + i : 4 + i) - 1;
+        s.lock[i] = frames(game_flag_get(FLAG_LOCK_FIRST + i) ? 14 + i : 4 + i) - 1;
     }
 }
 
@@ -192,12 +198,12 @@ static int check_flags(void)
 {
     int i;
 
-    for (i = 253; i <= 260; i++) {
+    for (i = FLAG_LOCK_FIRST; i <= FLAG_LOCK_LAST; i++) {
         if (!game_flag_get(i)) {
             return 0;
         }
     }
-    game_flag_set(261);
+    game_flag_set(FLAG_WHEEL_SOLVED);
     puzzle_exit();
     return 1;
 }
@@ -230,7 +236,7 @@ static void wheel_frame(void)
         }
     }
     for (i = 0; i < 8; i++) {
-        int n = game_flag_get(253 + i) ? 14 + i : 4 + i;
+        int n = game_flag_get(FLAG_LOCK_FIRST + i) ? 14 + i : 4 + i;
 
         draw(n, s.lock[i], points[n][0], points[n][1]);
         if (s.lock[i] != frames(n) - 1) {

@@ -16,6 +16,11 @@
 #include "sound.h"
 #include "world.h"
 
+enum {
+    FLAG_LOCK_OPEN = 52,
+    FLAG_LOCK_STARTED = 115     /* set as the puzzle starts */
+};
+
 /* g_puzzleLock_frameIndex_0 .. 2 (0x45A854 ..), _3 (0x45657C), _4 and
  * _5 (0x446AF8, -1 in the exe's data), _6 (0x456584), the counter
  * (0x456580), incrementLock (0x456588) and the ticks (0x45A35C,
@@ -142,7 +147,7 @@ static void lock_frame(void)
             } else {
                 cursor_hide();
                 game_global_flag1_set(1);
-                game_flag_set(52);
+                game_flag_set(FLAG_LOCK_OPEN);
                 play(16);
                 puzzle_exit();
                 s.open = 0;
@@ -193,7 +198,7 @@ static void lock_init(void)
 
     screen_clear(0);
     screen_load_palette(puzzle_graphic(14));
-    game_flag_set(115);
+    game_flag_set(FLAG_LOCK_STARTED);
     cursor_set(cursor, 0, graphic_frame_count(cursor), 0, CURSOR_ANIM_NONE);
     s_draw_count = 0;
 }
