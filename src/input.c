@@ -52,10 +52,6 @@ static const struct {
     { KEY_DOWN, BIT(INPUT_DOWN) },
     { KEY_LEFT, BIT(INPUT_LEFT) },
     { KEY_RIGHT, BIT(INPUT_RIGHT) },
-    { 'w', BIT(INPUT_UP) },
-    { 's', BIT(INPUT_DOWN) },
-    { 'a', BIT(INPUT_LEFT) },
-    { 'd', BIT(INPUT_RIGHT) },
     { KEY_F1 + 1, BIT(INPUT_TOGGLE_ASPECT) },      /* F2 */
     { KEY_F1 + 10, BIT(INPUT_TOGGLE_FULLSCREEN) }, /* F11 */
     { KEY_F1 + 11, BIT(INPUT_SCREENSHOT) },        /* F12 */
@@ -122,14 +118,19 @@ static u32 keyboard_mask(void)
     return mask;
 }
 
-static void keyboard_vector(float *x, float *y)
+/* The arrows walk the player; WASD moves the camera, as the right
+ * stick does. */
+static void keyboard_vector(float *x, float *y, float *look_x, float *look_y)
 {
-    *x = 0.0f;
-    *y = 0.0f;
-    if (s_key_down[KEY_LEFT] || s_key_down['a']) *x -= 1.0f;
-    if (s_key_down[KEY_RIGHT] || s_key_down['d']) *x += 1.0f;
-    if (s_key_down[KEY_UP] || s_key_down['w']) *y -= 1.0f;
-    if (s_key_down[KEY_DOWN] || s_key_down['s']) *y += 1.0f;
+    *x = *y = *look_x = *look_y = 0.0f;
+    if (s_key_down[KEY_LEFT]) *x -= 1.0f;
+    if (s_key_down[KEY_RIGHT]) *x += 1.0f;
+    if (s_key_down[KEY_UP]) *y -= 1.0f;
+    if (s_key_down[KEY_DOWN]) *y += 1.0f;
+    if (s_key_down['a']) *look_x -= 1.0f;
+    if (s_key_down['d']) *look_x += 1.0f;
+    if (s_key_down['w']) *look_y -= 1.0f;
+    if (s_key_down['s']) *look_y += 1.0f;
 }
 
 static float stick(s16 value)
@@ -326,9 +327,15 @@ void input_update(void)
 
     down = keyboard_mask() | s_mouse_mask | s_touch_mask | pad_mask(&mx, &my, &lx, &ly) | quit;
 
-    keyboard_vector(&kx, &ky);
-    mx += kx;
-    my += ky;
+    {
+        float klx, kly;
+
+        keyboard_vector(&kx, &ky, &klx, &kly);
+        mx += kx;
+        my += ky;
+        lx += klx;
+        ly += kly;
+    }
     g_input.move_x = SAN_CLAMP(mx, -1.0f, 1.0f);
     g_input.move_y = SAN_CLAMP(my, -1.0f, 1.0f);
     g_input.look_x = SAN_CLAMP(lx, -1.0f, 1.0f);

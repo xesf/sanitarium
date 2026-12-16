@@ -276,8 +276,10 @@ static void viewer_steer(struct viewer *v)
 
 static void viewer_update(struct viewer *v)
 {
-    float dx = g_input.move_x + 2.0f * g_input.look_x;
-    float dy = g_input.move_y + 2.0f * g_input.look_y;
+    /* The free camera: WASD, the right stick or the pointer at an edge.
+     * Walking (arrows, left stick, d-pad) brings back the follow camera. */
+    float dx = 2.0f * g_input.look_x;
+    float dy = 2.0f * g_input.look_y;
 
     if (input_pointer_mode() && g_input.pointer_inside) {
         if (g_input.pointer_x < EDGE) dx -= 1.0f;

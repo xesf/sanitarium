@@ -72,7 +72,8 @@ Viewer controls:
 
 | Action | Keyboard | Mouse | Gamepad |
 |---|---|---|---|
-| Scroll | arrows, WASD | pointer at the edge | left stick, d-pad (right stick: faster) |
+| Walk Max | arrows | right button, held | left stick, d-pad |
+| Free camera (walking brings back the follow camera) | WASD | pointer at the edge | right stick |
 | Next / previous scene | Page Down / Page Up | | R1 / L1 |
 | Wide / 4:3 with bars | F2 | | Select |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |

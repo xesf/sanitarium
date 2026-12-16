@@ -30,13 +30,13 @@ he can act on.
 
 | Action | Gamepad | Keyboard |
 |---|---|---|
-| Walk (8 directions, sliding along walls as the mouse walk does) | left stick, d-pad | WASD, arrows |
+| Walk (8 directions, sliding along walls as the mouse walk does) | left stick, d-pad | arrows |
 | Act on the focused hotspot | A | E, Return, Space |
 | Next / previous hotspot in reach | R1 / L1 | R / Q, Tab / Shift+Tab |
 | Inventory ring | Y | I |
 | Back, put away the held item, skip a line | B | Backspace, Escape |
 | Show every hotspot | X or L2, hold | H, hold |
-| Look around (pan the camera) | right stick | |
+| Look around (pan the camera; walking brings it back) | right stick | WASD |
 | Menu | Start | Escape |
 | Wide / 4:3 with bars | Select (for now) | F2 |
 | Full screen | | F11, Alt+Return |

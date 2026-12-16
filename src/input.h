@@ -73,9 +73,9 @@ struct input_state {
     int pointer_inside;         /* the pointer is over the frame */
     int wheel;                  /* notches this frame, + up */
 
-    /* Movement, -1..1, from the left stick, the d-pad or WASD / arrows. */
+    /* Movement, -1..1, from the left stick, the d-pad or the arrows. */
     float move_x, move_y;
-    /* Camera pan, -1..1, from the right stick. */
+    /* Camera pan, -1..1, from the right stick or WASD. */
     float look_x, look_y;
 
     enum input_device last_device;
