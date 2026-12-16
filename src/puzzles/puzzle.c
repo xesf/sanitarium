@@ -94,6 +94,21 @@ int puzzle_hit_test(const int points[][2], int x, int y, int index)
     return count & 1;
 }
 
+/* sntrm.exe 0x42E490 Puzzle_hitTest2: as Puzzle_hitTest, the ray
+ * going to points[index + 2].x + x + 700. */
+int puzzle_hit_test2(const int points[][2], int x, int y, int index)
+{
+    int ray_x = points[index + 2][0] + x + 700, count = 0, i;
+
+    for (i = index; i < index + 3; i++) {
+        count += polygon_segments_cross(x, y, ray_x, y, points[i][0], points[i][1], points[i + 1][0],
+                                        points[i + 1][1]);
+    }
+    count += polygon_segments_cross(x, y, ray_x, y, points[index][0], points[index][1],
+                                    points[index + 3][0], points[index + 3][1]);
+    return count & 1;
+}
+
 void puzzle_exit(void)
 {
     screen_queue_clear();
@@ -142,6 +157,7 @@ static void fill_table(void)
     s_puzzles[9] = g_puzzle_writings;
     s_puzzles[11] = g_puzzle_morguedoor;
     s_puzzles[13] = g_puzzle_timemachine;
+    s_puzzles[14] = g_puzzle_fisherman;
     s_puzzles[15] = g_puzzle_hive_machine;
     s_puzzles[16] = g_puzzle_hive_control;
 }
@@ -309,5 +325,6 @@ void puzzle_reset(void)
     puzzle_hive_control_reset();
     puzzle_morguedoor_reset();
     puzzle_timemachine_reset();
+    puzzle_fisherman_reset();
     s_current = -1;
 }

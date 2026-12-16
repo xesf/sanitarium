@@ -42,6 +42,7 @@ extern const struct puzzle g_puzzle_morguedoor;
 extern const struct puzzle g_puzzle_timemachine;
 extern const struct puzzle g_puzzle_hive_machine;
 extern const struct puzzle g_puzzle_hive_control;
+extern const struct puzzle g_puzzle_fisherman;
 
 /* Each puzzle's part of Game_reset. */
 void puzzle_vcr_reset(void);
@@ -52,6 +53,7 @@ void puzzle_boards_reset(void);
 void puzzle_hive_control_reset(void);
 void puzzle_morguedoor_reset(void);
 void puzzle_timemachine_reset(void);
+void puzzle_fisherman_reset(void);
 
 /* The pointer this frame, 640 x 480; with a pad, the centre of the part
  * in focus. */
@@ -85,6 +87,9 @@ int puzzle_in_rect(const struct rect *r, int x, int y);
 /* sntrm.exe 0x422940 Puzzle_hitTest: whether (x, y) is inside the four
  * points from points[index]. */
 int puzzle_hit_test(const int points[][2], int x, int y, int index);
+
+/* sntrm.exe 0x42E490 Puzzle_hitTest2: the same, the ray longer. */
+int puzzle_hit_test2(const int points[][2], int x, int y, int index);
 
 /* sntrm.exe 0x420070 Puzzle_exit: back to the scene (Game_switchEvent-
  * Handler(Scene_handleEvent), with the scene's WM_ASYLUM_INIT). */

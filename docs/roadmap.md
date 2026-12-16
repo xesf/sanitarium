@@ -124,6 +124,9 @@ See `controls.md`.
 - [x] Chapter 7: its sounds, the companions, the item choice, its
       reactions and hit hook, and puzzles 9 (the writings), 11 (the
       morgue door) and 13 (the time machine); puzzle 10 was cut.
+- [x] Chapter 8: its sounds, the six lights, the seven wheels, object
+      2500's item, its reactions, and puzzle 14 (the fisherman, scripts
+      93 and 116).
 - [x] Encounter portraits without their black (new): the black that
       reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk

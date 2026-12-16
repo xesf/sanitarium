@@ -84,3 +84,6 @@
 0042B530 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
 0042E530 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
 0042E560 cut puzzle (the furnace): script 60 never reaches it, its graphics are stubs
+
+# Chapter 8
+0042F9B0 Scene_world_setWheelObjecs: the wheels' object indexes, kept at each Scene_enter; chapters/chapter8.c finds the wheels by id where it uses them

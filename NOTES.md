@@ -602,6 +602,61 @@ placed by the machine code (queue at 0x543428):
   goes on to scene 12. The writings with and without the glass, left
   from 69:25 (the script goes on to flag 1021 and the ring). A scan of
   SCN.011's 115 scripts (queued at 14 s) found nothing not written.
+- Chapter 8 (SCN.012, 0x42E5E0 Spec_chapter8). g_scene is at 0x45AB20
+  (WS_RESOURCES 0x128 = 0x45AC48), so the pushes 0x543130 / 0x543148 /
+  0x543180 + 4k are world-record offsets 0xE8610 (a light's timer),
+  0xE8628 (its step) and 0xE8660, and 0x543160 .. 0x543178 the seven
+  wheels' object indexes (0xE8640, Scene_world_setWheelObjecs 0x42F9B0
+  at each Scene_enter: discarded, chapter8.c finds 2113 .. 2119 by id).
+  Object field 0x67C (stride 0x6A8 from 0x45B20C) is OBJ_TRANSPARENCY.
+  - Spec_checkFlags (0x42F110, checked against the disassembly): six
+    lights (objects 2579, 2580 or 2634 with flag 881, 2581 .. 2584),
+    each with flags on / done / hold / shown / wake (543 .. 545, 875,
+    1062; 816 .. 818, 876, 1063; ...). The timer starts up to 2 s early
+    (rand % 2000); every 10 s (unsigned compare) the light steps 8
+    calls in (translucency 4, 4, 4, 5, 5, 5, 5, 6) or out (6 - step / 4),
+    then off; hold keeps the timer at now; wake starts it at once.
+  - Spec_updateObjectFlags (0x42FB50): objects 2593, 2590, 2594, 2596,
+    2591, 2592 lose OBJECT_ANIMATING while sounds 0 .. 5 are silent.
+  - The wheels 2113 .. 2119: flag 612 + n steps wheel n a frame; it
+    runs on to a frame that is a multiple of 4 below 17, or 3 mod 4
+    from 17 (the original's (char) % -4). Frames 0, 4, 8, 12, 16, 23,
+    27 set flag 866 once, with sound 6 at the effects volume - 10.
+  - Object 2500: frame 23 gives item 1 (once, flag 815), frame 50 is
+    destroyed and gives the player back (direction 4, cursor shown
+    twice, motion 1, global flag 1 clear, actor 0 shown). Object 2674
+    at its last frame with no speech sets 897. Object 2445 lowers
+    ambient 4's delta (and 5's with flag 937) by 5 to -100.
+  - Spec_playSoundChapter8 (0x42ECB0): 2123 and 2543 use rand() % 100
+    < 30, 2578 every time, 1786 only while 553 is clear and no speech;
+    actors 1 .. 6 hum (sounds 8, 7, 11, 12, 13, and for 6 the original
+    tests sound 14 but plays 7) while flag 528 is clear.
+  - Reaction_chapter8 (0x42F060): items 1 .. 8 say 58, 59, 60, 111,
+    75, 76, 77, 78.
+  - Ambient 1 of SCN.012 has flag 99999 (world-record 0x3E0), which
+    the ambient code logs as out of range; not chapter 8's code.
+- The fisherman (puzzle 14, scripts 93:0, 116:20): six panels and a
+  clear button. g_puzzle_fisherman_polygons at 0x4572E0 (immediates
+  in Puzzle_Fisherman_reset 0x42F770, [6] = 277, 398 at 0x457310):
+  lit-panel points [0 .. 5], the button [6] (70 x 30, edges out), the
+  panels' corners [7 + 4n]. Puzzle_hitTest2 (0x42E490) is
+  Puzzle_hitTest with the ray to points[2].x + x + 700. Graphics 38
+  (background, no key), 39 (palette), 40 .. 45 (lit), 47 (cursor, 7
+  frames); sounds 9 (panel) and 10 (button), effects volume - 10.
+  setFlags (0x42FA30): flags 801 .. 806; the count goes on for 4, 2,
+  0, 1, 5, 3 (4 only from 0), else back to 0; the sixth ends it.
+  update sets `ready` every frame; the button clears the flags and,
+  after 5 more frames, the panels (the 0x1C memset clears 45AAD4 too);
+  solved, 10 frames later flag 619, the scene's palette, out. Entering
+  again after a solve clears 619. Its reset also clears 0xE8610 /
+  0xE8628, which Scene_load reads again from the scene.
+- Tested with the pad (the puzzle queued at 15 s: scene 12's start
+  scripts hide the cursor before that): "right x4 confirm left confirm
+  left left confirm confirm right confirm confirm" presses 4, 2, 0, 1,
+  5, 3; flag 619 is set and script 116 goes on from line 22 to its
+  return at 56. A wrong order (4, 0) then the button puts them out, and
+  panel 4 can be pressed again. A scan of SCN.012's 197 scripts (queued
+  at 2 s) found nothing not written.
 - The pipes (0x425F50), checked against the disassembly (the export's
   arrays overlap):
   - nodes: 0x45A860 holds 29 masks, sources 0 .. 3 and tanks 25 .. 28
