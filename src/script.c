@@ -340,7 +340,7 @@ void script_add_item(int index, int item, int count)
     if (count) {
         set(a, ACTOR_COUNT_VALUE, get(a, ACTOR_COUNT_VALUE) + count);
     }
-    sound_play(0x80120000u, 0, g_sound_sfx_volume, 0);
+    sound_play(SOUND_ITEM_ADDED, 0, g_sound_sfx_volume, 0);
 }
 
 void script_remove_item(int index, int item, int count)
@@ -655,7 +655,7 @@ static void fade_barriers(struct run *r, u8 *cmd)
     int step = param(cmd, 2), counter = get(r->rec, SCRIPT_COUNTER);
 
     if (counter == 0 && rd_u32(g_world.file.world + WS_CHAPTER) != 13) {
-        sound_play(param(cmd, 3) ? 0x80120006u : 0x80120001u, 0, g_sound_sfx_volume, 0);
+        sound_play(param(cmd, 3) ? SOUND_COMMON_6 : SOUND_COMMON_1, 0, g_sound_sfx_volume, 0);
     }
     if (counter >= 3 * step - 1) {
         set(r->rec, SCRIPT_COUNTER, 0);

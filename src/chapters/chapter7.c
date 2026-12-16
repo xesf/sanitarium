@@ -75,7 +75,7 @@ static void items_choice(void)
         if (rd_s32(p + ACTOR_REACTIONS) != 0) {
             int status = rd_s32(p + ACTOR_STATUS), open = status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10;
 
-            sound_play(open ? 0x80120002u : 0x80120005u, 0, g_sound_sfx_volume, 0);
+            sound_play(open ? SOUND_COMMON_2 : SOUND_COMMON_5, 0, g_sound_sfx_volume, 0);
             actor_update_status(g_world.player, open ? ACTOR_STATUS_ENABLED : ACTOR_STATUS_6);
             game_flag_set(FLAG_ITEMS_OPEN);
         } else {

@@ -48,7 +48,6 @@
 #define SCROLL_SPEED 12.0f   /* pixels a frame at full tilt */
 #define EDGE 12              /* mouse scroll border, view pixels */
 #define LABEL_FONT RESOURCE_ID(1, 0x20) /* a 256 frame font in pack 1 */
-#define INTRO_VOICE 0x80120007u         /* Game_playIntro's line after the movie */
 #define MOVIE_LOGO 0                    /* MOV000: the ASC logo */
 #define MOVIE_OPENING 1                 /* MOV001: the opening cinematic */
 
@@ -589,8 +588,8 @@ static int viewer_intro_wait(u32 now)
         return 0;
     }
     sound_clock(now);   /* the sounds' time, without output */
-    if (!sound_is_playing(INTRO_VOICE) || input_pressed(INPUT_SKIP)) {
-        sound_stop(INTRO_VOICE);
+    if (!sound_is_playing(SOUND_INTRO_VOICE) || input_pressed(INPUT_SKIP)) {
+        sound_stop(SOUND_INTRO_VOICE);
         s_intro_voice = 0;
         printf("new game: the opening line ends\n");
         return 0;
@@ -624,7 +623,7 @@ static int viewer_new_game(struct viewer *v, int headless)
     screen_clear(0);
     game_flag_set(4);
     game_flag_set(12);
-    sound_play(INTRO_VOICE, 0, g_sound_voice_volume, 0);
+    sound_play(SOUND_INTRO_VOICE, 0, g_sound_voice_volume, 0);
     s_intro_voice = 1;
     cursor_show();
     return 1;

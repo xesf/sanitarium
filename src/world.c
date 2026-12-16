@@ -555,7 +555,7 @@ void world_walk_start(void)
     wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
     if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
         actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
-        sound_play(0x80120005u, 0, g_sound_sfx_volume, 0);
+        sound_play(SOUND_COMMON_5, 0, g_sound_sfx_volume, 0);
     } else if (status != ACTOR_STATUS_DISABLED) {
         actor_update_status(g_world.player, ACTOR_STATUS_WALKING);
     }
@@ -2161,7 +2161,7 @@ static void draw_items(void)
         if (g_world.pointer_x >= 0 ? item_at(i, n, g_world.pointer_x, g_world.pointer_y)
                                    : g_world.item_focus == i) {
             if (rd_s32(w + WS_ITEM_HOVER) != i + 1) {
-                sound_play(0x80120003u, 0, g_sound_sfx_volume, 0);
+                sound_play(SOUND_ITEM_HOVER, 0, g_sound_sfx_volume, 0);
                 chapter_reaction(item - 1);
             }
             wr_s32(w + WS_ITEM_HOVER, i + 1);
@@ -2205,7 +2205,7 @@ void world_pick_item(int i)
     if (i >= 0 && i < n) {
         static const int chapter9[3] = { 2206, 2207, 2208 };
 
-        sound_play(0x80120004u, 0, g_sound_sfx_volume, 0);
+        sound_play(SOUND_ITEM_CHOSEN, 0, g_sound_sfx_volume, 0);
         if (rd_u32(g_world.file.world + WS_CHAPTER) == 9 && i < 3) {
             int k = world_action_index(chapter9[i]);
 
@@ -2217,7 +2217,7 @@ void world_pick_item(int i)
         }
     }
     actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
-    sound_play(0x80120005u, 0, g_sound_sfx_volume, 0);
+    sound_play(SOUND_COMMON_5, 0, g_sound_sfx_volume, 0);
 }
 
 /* sntrm.exe 0x4341E0 Scene_hitTestPixel: whether (x, y), relative to
@@ -2507,7 +2507,7 @@ static void toggle_inventory(int status)
 {
     int open = status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10;
 
-    sound_play(open ? 0x80120002u : 0x80120005u, 0, g_sound_sfx_volume, 0);
+    sound_play(open ? SOUND_COMMON_2 : SOUND_COMMON_5, 0, g_sound_sfx_volume, 0);
     actor_update_status(g_world.player, open ? ACTOR_STATUS_ENABLED : ACTOR_STATUS_6);
 }
 

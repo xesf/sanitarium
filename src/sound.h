@@ -20,12 +20,22 @@
 
 enum { SOUND_SILENCE = -10000 };
 
+/* The engine's own sounds, in resource pack 18 (0x12). */
+#define SOUND_ITEM_ADDED 0x80120000u    /* an item into the inventory */
+#define SOUND_COMMON_1 0x80120001u      /* objects fade (opcode 0x0F, param 3 clear) */
+#define SOUND_COMMON_2 0x80120002u      /* the inventory toggled while open */
+#define SOUND_ITEM_HOVER 0x80120003u    /* the focus on another item */
+#define SOUND_ITEM_CHOSEN 0x80120004u
+#define SOUND_COMMON_5 0x80120005u      /* the inventory toggled while shut, or put away */
+#define SOUND_COMMON_6 0x80120006u      /* objects fade (opcode 0x0F, param 3 set) */
+#define SOUND_INTRO_VOICE 0x80120007u   /* Game_playIntro's line after the movie */
+
 /* The settings, from Config_load (sntrm.exe 0x41A970) and its defaults. */
 extern int g_sound_music_volume;    /* "Music Volume", -1500 */
 extern int g_sound_ambient_volume;  /* "Ambient Volume", -2000 */
 extern int g_sound_sfx_volume;      /* "SFX Volume", -1000 */
-extern int g_sound_voice_volume;
-extern int g_sound_muted;          /* the debug menu: silence, time runs */    /* "Voice Volume", -750 */
+extern int g_sound_voice_volume;   /* "Voice Volume", -750 */
+extern int g_sound_muted;          /* the debug menu: silence, time runs */
 
 /* sntrm.exe 0x4311F0 Sound_init. With `output` 0 nothing is heard. */
 void sound_init(int output);
