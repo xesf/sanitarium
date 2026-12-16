@@ -78,8 +78,8 @@ static int distance(int x1, int y1, int x2, int y2)
     return (int)sqrt((double)((y1 - y2) * (y1 - y2) + (x1 - x2) * (x1 - x2)));
 }
 
-/* sntrm.exe 0x4234C0 (named Puzzle_Lock_reset in the IDB), from
- * Game_reset's table at 0x4463EC. */
+/* Chapter 2's part of sntrm.exe 0x4234C0 Puzzle_Lock_reset (the lock's
+ * wheels are in puzzle_lock.c). */
 void chapter2_reset(void)
 {
     int i;

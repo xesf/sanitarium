@@ -16,7 +16,7 @@ static int side(int x1, int y1, int x2, int y2, int x3, int y3)
  * (x1, y1) - (x2, y2) and (x3, y3) - (x4, y4) cross. (The export lost two
  * arguments of the first call to stack variables; the second call of the
  * same expression shows what they are.) */
-static int segments_cross(int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4)
+int polygon_segments_cross(int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4)
 {
     return side(x1, y1, x2, y2, x3, y3) * side(x1, y1, x2, y2, x4, y4) <= 0
            && side(x3, y3, x4, y4, x1, y1) * side(x3, y3, x4, y4, x2, y2) <= 0;
@@ -42,12 +42,12 @@ int polygon_contains(const u8 *record, int x, int y)
     }
     ray_x = right + 5000;
     for (i = 0; i < count - 1; i++) {
-        if (segments_cross(x, y, ray_x, y, rd_s32(pts + 8 * i), rd_s32(pts + 8 * i + 4),
+        if (polygon_segments_cross(x, y, ray_x, y, rd_s32(pts + 8 * i), rd_s32(pts + 8 * i + 4),
                            rd_s32(pts + 8 * (i + 1)), rd_s32(pts + 8 * (i + 1) + 4))) {
             crossed++;
         }
     }
-    if (segments_cross(x, y, ray_x, y, rd_s32(pts + 8 * (count - 1)),
+    if (polygon_segments_cross(x, y, ray_x, y, rd_s32(pts + 8 * (count - 1)),
                        rd_s32(pts + 8 * (count - 1) + 4), rd_s32(pts), rd_s32(pts + 4))) {
         crossed++;
     }

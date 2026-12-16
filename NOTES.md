@@ -423,7 +423,7 @@ placed by the machine code (queue at 0x543428):
 - The scene's sound ids are at WS 0x2C4 (soundResourceIds; SCN.006
   holds pack 6 resources there).
 - Game_reset (0x4158F0) calls the 14 entries at 0x4463EC; 0x4234C0
-  (named Puzzle_Lock_reset) sets up chapter 2's block.
+  Puzzle_Lock_reset sets the lock's wheels to 4 and chapter 2's block.
 - Scene_changePlayer 666 / 667 swap 11 cursors, 3 fonts, the encounter
   arrows and box (WS 0x74 up, 0x78 down, 0x7C) and the shade tables
   for the scene's graphics 20 .. 37 and 48 .. 50, and back.
@@ -442,6 +442,28 @@ placed by the machine code (queue at 0x543428):
   to the scene; the bars then shrink from 82 with the grey fading back,
   as world_matte_step does from 85 (matte_once removes the bars at the
   end).
+- The cursor gates the mouse: the window procedure
+  hands button messages on only while g_cursorDisplay_count (0x457428)
+  is above 0 or g_flag1 (0x45755E) is set. Cursor_show caps the count
+  at 1; Cursor_set hides and shows, so it keeps it. The scene's
+  WM_ASYLUM_INIT ends with Cursor_show, so every scene starts with it
+  shown. The VCR sets g_flag1 with each Cursor_hide for a jack in hand
+  and clears it with Cursor_show; the lock sets it when it opens, and
+  Scene_changePlayer(668) clears it. game_takes_clicks() is that test;
+  the puzzles use it (the scene and the speech skip do not yet).
+- Tic tac toe (0x422570): the 9 fields' points at 0x456478 (4 points
+  each, set by WM_ASYLUM_INIT), the marks' places from
+  Puzzle_TicTacToe_initPositions, the strikes from drawField's switch.
+  O picks at random (CRT rand) among: its winning fields, the ones that
+  block X, the fields beside its own lone marks, the fields of empty
+  lines, any empty field. Flags 114 (X won), 215 (O won). No click
+  comes while a mark is drawn in: the cursor is hidden.
+- The lock (0x423250): its 16 points at 0x4564E0; Puzzle_hitTest takes
+  four from 0, 2, 4 (a notch down) and 8, 10, 12 (a notch up). The
+  wheels have 44 frames, a notch every 4; open at 32, 28, 0, which sets
+  flag 52 (115 on entry). Lights _4 and _5 start at -1 (0x446AF8, in the
+  exe's data) and keep their state between visits. While it opens the
+  original blits only every 10th frame.
 
 ## Draw order (checked)
 

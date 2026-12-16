@@ -27,6 +27,17 @@ void game_flags_reset(void);
  * clear. Object_isVisible (0x40AD10). */
 int game_flags_match(const s32 *flags, int count);
 
+/* sntrm.exe 0x4355F0 Game_setGlobalFlag1 and 0x435600
+ * Game_ClearGlobalFlag1: g_flag1 (0x45755E). While it is set the mouse
+ * buttons still reach the game with the cursor hidden; otherwise a
+ * hidden cursor drops them (the window procedure). */
+void game_global_flag1_set(int on);
+int game_global_flag1(void);
+
+/* Whether a button press reaches the game: the cursor shows, or
+ * g_flag1. */
+int game_takes_clicks(void);
+
 /* The C library's rand() of the original (Microsoft's: 15 bits from a 32
  * bit linear congruential generator), so random events have the same
  * distribution. */

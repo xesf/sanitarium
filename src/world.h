@@ -174,6 +174,10 @@ void world_change_music(int music, int how);
  * the font, the palette and the translucency tables. */
 void world_resume(void);
 
+/* sntrm.exe 0x409BA0 Scene_updateAmbientSounds (the puzzles call it
+ * too). */
+void world_update_ambient(void);
+
 /* sntrm.exe 0x4054C0 Screen_updatePalette: step 0 .. 20 of the scene
  * going grey (to g_world.matte_grey, 4 / 85 a step); from 21 the grey,
  * fading to black. */

@@ -88,7 +88,9 @@ layout of its own: for example, the pipes and the wheel puzzles move a
 selection over their pieces instead of a pointer. In the VCR puzzle the
 directions move between the buttons, the holes and the jacks (the
 cursor, or the jack in hand, shows which), A presses or plugs, and B
-leaves.
+leaves. In tic tac toe they move between the nine fields; at the lock,
+between the three wheels' upper halves (A turns a wheel down a notch)
+and lower halves (up a notch).
 
 ### Rumble
 

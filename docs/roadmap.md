@@ -108,8 +108,11 @@ See `controls.md`.
 - [x] Chapter 2's code (src/chapter2.c): the villagers' sounds, the
       creatures' fight (statuses 12 .. 18), the big one, hit tests,
       reactions, Scene_changePlayer 666 .. 668.
-- [ ] Chapter 2's puzzles 2 (tic tac toe, script 24) and 3 (the lock,
+- [x] Chapter 2's puzzles 2 (tic tac toe, script 24) and 3 (the lock,
       script 148).
+- [ ] The cursor's gate on the scene's clicks (no clicks while it is
+      hidden, unless g_flag1) and the click that skips a line (script
+      opcodes 0x40 .. 0x42 with g_flag1 / g_flag2).
 - [ ] `Menu_`, `Savegame_`, `Config_`, loading original saves.
 - [ ] Play through every chapter, and compare with the original.
 

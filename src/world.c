@@ -44,7 +44,6 @@ void world_set_camera(int x, int y)
     wr_s32(g_world.file.world + WS_Y_TOP, y);
 }
 
-static void update_ambient(void);
 static void update_music(void);
 static resource_id music_id(int entry);
 
@@ -113,6 +112,9 @@ int world_enter(int scene)
 
         cursor_set(cursor, 0, graphic_frame_count(cursor), 0, CURSOR_ANIM_BOUNCE);
     }
+    /* The scene's WM_ASYLUM_INIT, which follows the load, ends with
+     * Cursor_show: a scene starts with the cursor shown. */
+    cursor_show();
     wr_s32(g_world.file.world + WS_SCENE_RECT, 0);
     screen_queue_clear();
     wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
@@ -555,7 +557,7 @@ static int update_frame(void)
             actor_update(i);
         }
         update_objects();
-        update_ambient();
+        world_update_ambient();
         update_music();
         world_update_camera();
     }
@@ -951,6 +953,7 @@ void world_change_player(int index)
         actor_set_position(11, 2300, 100, 0, 0);
         chapter2_fight_start();
         cursor_show();
+        game_global_flag1_set(0);
         return;
     }
     if (rd_u32(ws + WS_CHAPTER) == 9) {
@@ -1693,7 +1696,7 @@ int world_sound_pan(int x, int y)
 
 /* sntrm.exe 0x409BA0 Scene_updateAmbientSounds (the "Performance"
  * setting above 3, its default) */
-static void update_ambient(void)
+void world_update_ambient(void)
 {
     u8 *w = g_world.file.world;
     int n = SAN_MIN(rd_s32(w + WS_AMBIENT_COUNT), AMBIENT_MAX), i, k;

@@ -20,6 +20,9 @@ ENGINE_SRC := \
 	src/chapter.c \
 	src/chapter2.c \
 	src/puzzle.c \
+	src/puzzle_lock.c \
+	src/puzzle_tictactoe.c \
+	src/puzzle_vcr.c \
 	src/smacker.c \
 	src/movie.c \
 	src/text.c \

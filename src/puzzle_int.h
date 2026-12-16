@@ -1,0 +1,70 @@
+/*
+ * puzzle_int.h - what the puzzles share (puzzle.c runs them; each one
+ * is in its own puzzle_<name>.c).
+ */
+
+#ifndef SAN_PUZZLE_INT_H
+#define SAN_PUZZLE_INT_H
+
+#include "sanitarium.h"
+#include "resource.h"
+
+/* One entry of g_puzzle_eventHandlers (sntrm.exe 0x445030), split by
+ * message: WM_ASYLUM_INIT, WM_ASYLUM_UPDATE (state, then the drawing),
+ * the left button down and up, and the right button or a key. With a
+ * pad, `target` gives the centre of each of the `targets` parts. */
+struct puzzle {
+    const char *name;
+    void (*init)(void);
+    void (*frame)(void);
+    void (*draw)(void);
+    void (*down)(int x, int y);
+    void (*up)(void);
+    void (*leave)(void);
+    void (*target)(int i, int *x, int *y);
+    int targets;
+};
+
+
+extern const struct puzzle g_puzzle_vcr;
+extern const struct puzzle g_puzzle_tictactoe;
+extern const struct puzzle g_puzzle_lock;
+
+/* Each puzzle's part of Game_reset. */
+void puzzle_vcr_reset(void);
+void puzzle_lock_reset(void);
+
+/* The pointer this frame, 640 x 480; with a pad, the centre of the part
+ * in focus. */
+extern int g_puzzle_x, g_puzzle_y;
+
+/* The scene's graphic n (g_scene.graphicResourceIds) and sound n
+ * (g_scene.soundResourceIds). */
+resource_id puzzle_graphic(int n);
+resource_id puzzle_sound(int n);
+
+/* Plays graphic n's sound at the effects volume. */
+void puzzle_play(int n);
+
+/* Queues frame `frame` of graphic n at (x, y) of the 640 x 480 screen. */
+void puzzle_queue(int n, int frame, int x, int y, int priority);
+
+/* Draws frame `frame` of graphic n at (x, y), colour 0 transparent. */
+void puzzle_draw_graphic(int n, int frame, int x, int y);
+
+struct rect {
+    int left, top, right, bottom;
+};
+
+/* sntrm.exe 0x41C0D0 Puzzle_VCR_inPolygon (a rectangle, edges in) */
+int puzzle_in_rect(const struct rect *r, int x, int y);
+
+/* sntrm.exe 0x422940 Puzzle_hitTest: whether (x, y) is inside the four
+ * points from points[index]. */
+int puzzle_hit_test(const int points[][2], int x, int y, int index);
+
+/* sntrm.exe 0x420070 Puzzle_exit: back to the scene (Game_switchEvent-
+ * Handler(Scene_handleEvent), with the scene's WM_ASYLUM_INIT). */
+void puzzle_exit(void);
+
+#endif /* SAN_PUZZLE_INT_H */

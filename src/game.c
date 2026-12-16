@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "cursor.h"
 
 static u32 s_flags[GAME_FLAG_COUNT / 32];
 
@@ -74,6 +75,23 @@ static u32 s_rand_seed = 1;
 void game_srand(u32 seed)
 {
     s_rand_seed = seed;
+}
+
+static int s_global_flag1;
+
+void game_global_flag1_set(int on)
+{
+    s_global_flag1 = on != 0;
+}
+
+int game_global_flag1(void)
+{
+    return s_global_flag1;
+}
+
+int game_takes_clicks(void)
+{
+    return !cursor_hidden() || s_global_flag1;
 }
 
 int game_rand(void)

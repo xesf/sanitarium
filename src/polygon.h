@@ -18,6 +18,10 @@
 #define POLYGON_MAX_POINTS 200
 #define POLYGON_RECT 0x644
 
+/* sntrm.exe 0x42FE70 Polygon_containsPoints: whether the segments
+ * (x1, y1) - (x2, y2) and (x3, y3) - (x4, y4) cross. */
+int polygon_segments_cross(int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4);
+
 /* sntrm.exe 0x42FFC0 Polygon_contains on a polygon record. */
 int polygon_contains(const u8 *record, int x, int y);
 
