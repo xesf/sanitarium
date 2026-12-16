@@ -25,6 +25,11 @@ struct input_state g_input;
 static u8 s_key_down[KEY_COUNT];
 static int s_modifiers;
 static u32 s_mouse_mask;
+/* Buttons, touches and keys that went down during this frame's events.
+ * A trackpad tap (or a quick key tap) comes down and up between two
+ * frames: without this the frame sees it up and the press is lost. */
+static u32 s_tapped;
+static u8 s_key_tapped[KEY_COUNT];
 static u32 s_touch_mask;
 static int s_touches;           /* fingers down */
 static int s_touch_id = -1;     /* the finger that moves the pointer */
@@ -94,6 +99,20 @@ void input_init(void)
     s_touch_id = -1;
     s_previous_down = 0;
     g_input.last_device = INPUT_DEVICE_MOUSE;
+}
+
+/* The actions a key is bound to (the plain bindings). */
+static u32 key_actions(int key)
+{
+    u32 mask = 0;
+    size_t i;
+
+    for (i = 0; i < SAN_ARRAY_SIZE(s_key_bindings); i++) {
+        if (s_key_bindings[i].key == key) {
+            mask |= s_key_bindings[i].actions;
+        }
+    }
+    return mask;
 }
 
 static u32 keyboard_mask(void)
@@ -264,6 +283,7 @@ static void handle_event(const struct platform_event *ev)
     case PLATFORM_EVENT_KEY_DOWN:
         if (ev->code > 0 && ev->code < KEY_COUNT) {
             s_key_down[ev->code] = 1;
+            s_key_tapped[ev->code] = 1;
         }
         s_modifiers = ev->modifiers;
         g_input.last_device = INPUT_DEVICE_KEYBOARD;
@@ -291,6 +311,7 @@ static void handle_event(const struct platform_event *ev)
     case PLATFORM_EVENT_MOUSE_DOWN:
         set_pointer(ev->x, ev->y);
         s_mouse_mask |= mouse_button_action(ev->code);
+        s_tapped |= mouse_button_action(ev->code);
         g_input.last_device = INPUT_DEVICE_MOUSE;
         break;
     case PLATFORM_EVENT_MOUSE_UP:
@@ -311,6 +332,7 @@ static void handle_event(const struct platform_event *ev)
             /* A second finger turns the touch into a secondary click. */
             s_touch_mask = BIT(INPUT_POINTER_SECONDARY);
         }
+        s_tapped |= s_touch_mask;
         break;
     case PLATFORM_EVENT_TOUCH_MOVE:
         if (ev->code == s_touch_id) {
@@ -354,12 +376,24 @@ void input_update(void)
     g_input.wheel = 0;
     g_input.text_count = 0;
 
+    s_tapped = 0;
+    memset(s_key_tapped, 0, sizeof(s_key_tapped));
     while (platform_poll_event(&ev)) {
         handle_event(&ev);
     }
+    /* Keys already up again (still down, keyboard_mask has them). Not
+     * Return with Alt, which switches full screen. */
+    for (a = 1; a < KEY_COUNT; a++) {
+        if (s_key_tapped[a] && !s_key_down[a] && !(a == KEY_RETURN && (s_modifiers & PLATFORM_MOD_ALT))) {
+            s_tapped |= key_actions(a);
+        }
+    }
     quit |= g_input.pressed & BIT(INPUT_QUIT);
 
-    down = keyboard_mask() | s_mouse_mask | s_touch_mask | pad_mask(&mx, &my, &lx, &ly) | quit;
+    /* What went down this frame counts as down, even if it is up again:
+     * pressed now, released on the next frame. */
+    down = keyboard_mask() | s_mouse_mask | s_touch_mask | s_tapped | pad_mask(&mx, &my, &lx, &ly)
+           | quit;
 
     {
         float klx, kly;
