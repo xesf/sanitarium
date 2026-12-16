@@ -60,7 +60,8 @@ which come with the rest of the game.
 - [x] Smacker decoder and `Movie_`, the captions (vids.cap), the matte
       bars and the grey fade around movies.
 - [x] Movie views (`--movie-view`): original scan lines, lines doubled,
-      fit (largest size without cropping, captions kept below), fill
+      fit (the default: largest size without cropping, captions kept
+      below; the in-game bars meet its edges), fill
       (full height, sides cropped). Not yet: a setting in the menu, and
       a shadow under captions drawn over the picture (fill).
 

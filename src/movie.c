@@ -29,7 +29,7 @@
 
 int g_movie_subtitles = 1;
 int g_movie_volume = -500;
-enum movie_view g_movie_view = MOVIE_VIEW_ORIGINAL;
+enum movie_view g_movie_view = MOVIE_VIEW_FIT;
 
 int movie_view_from_name(const char *name)
 {
@@ -153,9 +153,8 @@ static int open_player(struct player *pl, int number)
 
 /* Where the picture goes on the view, as g_movie_view asks. The caption
  * rows (400 .. 480) stay free unless the view fills the height. */
-static void picture_rect(const struct smk *s, int captions, int *x, int *y, int *w, int *h)
+static void place(int sw, int sh, int captions, int *x, int *y, int *w, int *h)
 {
-    int sw = smk_width(s), sh = smk_height(s) * (smk_interlaced(s) || smk_doubled(s) ? 2 : 1);
     int room = g_screen.height - (captions ? 80 : 0);
 
     if (g_movie_view == MOVIE_VIEW_FIT) {
@@ -177,6 +176,28 @@ static void picture_rect(const struct smk *s, int captions, int *x, int *y, int 
     if (captions && *h <= room) {
         *y = SAN_MIN(*y, room - *h);
     }
+}
+
+static void picture_rect(const struct smk *s, int captions, int *x, int *y, int *w, int *h)
+{
+    place(smk_width(s), smk_height(s) * (smk_interlaced(s) || smk_doubled(s) ? 2 : 1), captions,
+          x, y, w, h);
+}
+
+void movie_bars(int bars, int *top, int *bottom)
+{
+    int x, y, w, h;
+
+    *top = *bottom = bars;
+    /* 240: the whole screen black, left as it is. */
+    if (g_movie_view != MOVIE_VIEW_FIT || bars <= 0 || bars >= 240) {
+        return;
+    }
+    bars = SAN_MIN(bars, MOVIE_BARS);
+    /* The movies' own picture, 640 x 320, with the captions' rows. */
+    place(640, 320, g_movie_subtitles, &x, &y, &w, &h);
+    *top = bars * y / MOVIE_BARS;
+    *bottom = bars * (g_screen.height - y - h) / MOVIE_BARS;
 }
 
 /* sntrm.exe 0x433390 Movie_decodeFrame with 0x433350 Movie_setupPalette:

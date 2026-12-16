@@ -23,7 +23,7 @@
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
  *                        frame at --time
- *   --movie-view=<v>     original (scan lines), lines, fit, fill
+ *   --movie-view=<v>     original (scan lines), lines, fit (default), fill
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
  *   --script=<n>[,<v>][:<line>]  queue script n (from that line) for the
  *                        player after the scene

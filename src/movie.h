@@ -12,7 +12,8 @@ extern int g_movie_subtitles;
  * 640 x 160 in the file with every other line black).
  *   MOVIE_VIEW_ORIGINAL  640 x 320 with the black lines, as in 1998
  *   MOVIE_VIEW_LINES     640 x 320, each line shown twice
- *   MOVIE_VIEW_FIT       as large as the view allows without cropping,
+ *   MOVIE_VIEW_FIT       (the default) as large as the view allows
+ *                        without cropping,
  *                        keeping rows 400 .. 480 for the captions:
  *                        768 x 384 in 16:10, 800 x 400 in 16:9
  *   MOVIE_VIEW_FILL      the full height (960 x 480), the sides cropped;
@@ -26,6 +27,15 @@ enum movie_view {
 };
 
 extern enum movie_view g_movie_view;
+
+/* The in-game bars at their full size (rows above and below the 640 x
+ * 320 movie, in the original's 480). */
+#define MOVIE_BARS 82
+
+/* Not in the original: in the fit view, the in-game bars (`bars` rows
+ * of MOVIE_BARS) scaled to the edges of the fitted movie, so the scene's
+ * bars meet the movie's picture. Other views: `bars` both. */
+void movie_bars(int bars, int *top, int *bottom);
 
 /* "original", "lines", "fit", "fill"; -1 for another name. */
 int movie_view_from_name(const char *name);

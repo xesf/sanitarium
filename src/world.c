@@ -1638,13 +1638,15 @@ void world_draw(void)
     encounter_draw();
     /* Screen_drawWideScreenBars (0x407190): across the whole view, not
      * only the 640 middle. */
-    if (g_world.matte > 0 && g_world.matte_bars > 0) {
-        screen_fill_rect(0, 0, g_screen.width, g_world.matte_bars, 0);
-        screen_fill_rect(0, g_screen.height - g_world.matte_bars, g_screen.width, g_world.matte_bars, 0);
-    }
-    if (g_world.script_bars > 0) {
-        screen_fill_rect(0, 0, g_screen.width, g_world.script_bars, 0);
-        screen_fill_rect(0, g_screen.height - g_world.script_bars, g_screen.width, g_world.script_bars, 0);
+    {
+        int bars = SAN_MAX(g_world.matte > 0 ? g_world.matte_bars : 0, g_world.script_bars), top, bottom;
+
+        if (bars > 0) {
+            /* Sized like the movie's own bars (movie_bars). */
+            movie_bars(bars, &top, &bottom);
+            screen_fill_rect(0, 0, g_screen.width, top, 0);
+            screen_fill_rect(0, g_screen.height - bottom, g_screen.width, bottom, 0);
+        }
     }
 }
 
