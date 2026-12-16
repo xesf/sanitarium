@@ -39,6 +39,7 @@ enum {
                                  * look, talk, grab ...) up to WS_PALETTE */
     WS_PALETTE = 0x60,          /* resource id of the palette graphic */
     WS_SHADE_TABLES = 0x64,     /* 3 resource ids of 64 KB colour tables */
+    WS_COORDS = 0x98,           /* 3 x s32: a pan's target x, y, step */
     WS_WIDTH = 0x80,            /* s32, the background's size */
     WS_HEIGHT = 0x84,
     WS_MOTION = 0x88,           /* s32, how the camera moves (world.h) */
@@ -47,6 +48,9 @@ enum {
     WS_ACTOR_COUNT = 0xB4,      /* u32 */
     WS_SCENE_RECTS = 0xBC,      /* RECTs (4 x s32) the actors stay in */
     WS_SCENE_RECT = 0x11C,      /* s32, the one in use */
+    WS_SCENE_SCRIPT = 0x124,    /* s32, queued on entry (1 in every scene) */
+    WS_RESOURCES = 0x128,       /* the scene's own graphics: palettes,
+                                 * fonts, the extra cursors ... */
     WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
     WS_ACTORS = 0xA6D6C,        /* ACTOR_RECORD_SIZE each */
     WS_PATHS = 0xC4F74,         /* PATH_RECORD_SIZE each, one per actor */
@@ -77,6 +81,9 @@ enum {
     ACTOR_STATUS = 0x40,
     ACTOR_PRIORITY = 0x48,
     ACTOR_FLAGS = 0x4C,
+    ACTOR_REACTIONS = 0x618,    /* 8 x s32: inventory items (1 .. 16) */
+    ACTOR_FIELD_638 = 0x638,    /* set by scripts; while set, a click
+                                 * on the player cancels (0x40F8A0) */
     ACTOR_GRAPHICS = 0x654,     /* 55 resource ids, see actor.h */
     ACTOR_NAME = 0x730,         /* 52 bytes? NUL terminated */
     ACTOR_STEPS_NS = 0x830,     /* 20 x s32: pixels per walking frame, */
@@ -84,7 +91,9 @@ enum {
     ACTOR_STEPS_EW = 0x8D0,     /* east and west */
     ACTOR_WANDER_AREA = 0x920,  /* action area id to wander in, or -1 */
     ACTOR_LAST_UPDATE = 0x928,  /* frame count of its last idle check */
+    ACTOR_ACTION_FLAGS = 0x930, /* bits the scripts test */
     ACTOR_SOUND = 0x93C,        /* speech resource playing, or 0 */
+    ACTOR_COUNT_VALUE = 0x940,  /* numberValue01: a count kept with items */
     ACTOR_KIND = 0x944,         /* 0 person; 1 and 4 walk anywhere;
                                  * 5 has no standing animation */
     ACTOR_HALF_WIDTH = 0x948,   /* the feet's box for collisions */
@@ -147,6 +156,7 @@ enum {
     OBJ_TICK = 0xB8,            /* last frame change, ms */
     OBJ_WAIT = 0xBC,            /* seconds between random restarts */
     OBJ_CHANCE = 0xC0,          /* 1 in n per frame to restart */
+    OBJ_ACTION_FLAGS = 0x88,    /* bits the scripts test (0x1A .. 0x3A) */
     OBJ_PRIORITY = 0xC4,
     OBJ_TRANSPARENCY = 0x67C,   /* 1..3 crossfade, 4.. translucent */
     OBJ_TRACK = 0x688,          /* 1: the frame centre is followed */
@@ -168,7 +178,11 @@ enum {
     OBJECT_MIRROR = 0x1000,     /* drawn with SCREEN_FLAG_MIRROR */
     OBJECT_HIDDEN = 0x4000,
     OBJECT_ONCE_BACK = 0x10000, /* plays backward once */
-    OBJECT_SLOW_DOWN = 0x40000  /* slows at the last frame, then stops */
+    OBJECT_SLOW_DOWN = 0x40000, /* slows at the last frame, then stops */
+    OBJECT_DESTROYED = 0x20000, /* Object_disableAndRemoveFromQueue */
+    /* Every way of playing: the scripts clear these (0xFFFEF1C7) or test
+     * them. */
+    OBJECT_ANIMATING = 0x10E38
 };
 
 struct scene_file {

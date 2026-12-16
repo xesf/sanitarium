@@ -27,6 +27,7 @@
 #include "text.h"
 #include "viewer.h"
 #include "walk.h"
+#include "script.h"
 #include "world.h"
 
 #define FRAME_MS 16
@@ -131,6 +132,36 @@ static void viewer_step_scene(struct viewer *v, int step)
             return;
         }
     }
+}
+
+/* What the scene asked for in its last frames: a new scene (opcode 0x2B,
+ * Game_switchScene), quitting (0x50), or the fade in from black that
+ * Scene_updateScreen (0x40B297) does when g_sceneFlag1 is set: the
+ * palette from black over 100 steps of 10 ms, blocking in the original.
+ * Returns 0 to quit. */
+static int viewer_follow_world(struct viewer *v, int headless)
+{
+    if (g_world.next_scene < 0) {
+        return 0;
+    }
+    if (g_world.next_scene > 0) {
+        int scene = g_world.next_scene;
+
+        if (!viewer_load(scene)) {
+            return 0;
+        }
+        viewer_center(v);
+    }
+    if (g_world.scene_flag1) {
+        static const u8 black[256 * 3];
+
+        g_world.scene_flag1 = 0;
+        if (!headless) {
+            screen_set_palette(black);
+            screen_fade_to_palette(rd_u32(g_world.file.world + WS_PALETTE), 100, 10);
+        }
+    }
+    return 1;
 }
 
 static int viewer_hover(int px, int py)
@@ -257,6 +288,7 @@ int viewer_run(const struct viewer_options *opt)
     if (opt->shot != NULL) {
         u32 t;
 
+        g_script_headless = 1;
         if (opt->place_x >= 0) {
             actor_set_position(g_world.player, opt->place_x, opt->place_y, 8, 0);
         }
@@ -278,6 +310,13 @@ int viewer_run(const struct viewer_options *opt)
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
             world_update(t);
+            if (g_world.next_scene != 0) {
+                printf("frame %u: the script asks for scene %d\n", (unsigned)g_world.frames,
+                       g_world.next_scene);
+                if (!viewer_follow_world(&v, 1)) {
+                    break;
+                }
+            }
         }
         world_draw();   /* sets the view offsets the hit test needs */
         if (opt->walk_x >= 0 || opt->steer >= 0) {
@@ -319,6 +358,9 @@ int viewer_run(const struct viewer_options *opt)
         }
         viewer_update(&v);
         world_update(platform_ticks() - started);
+        if (!viewer_follow_world(&v, 0)) {
+            break;
+        }
         viewer_draw(&v);
         if (input_pointer_mode() && g_input.pointer_inside) {
             cursor_draw(g_input.pointer_x, g_input.pointer_y);

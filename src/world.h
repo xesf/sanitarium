@@ -24,6 +24,19 @@ struct world {
     int steer;                  /* while walking (status 1): 0 none, */
     int steer_x, steer_y;       /* 1 towards this background point, */
     int steer_dir;              /* 2 in this direction */
+    int next_scene;             /* Game_switchScene asked by a script, or 0;
+                                 * -1: the game quits (opcode 0x50) */
+    int skip_draw;              /* g_skipDrawSceneFlag */
+    int busy;                   /* g_globalFlag1: a script holds the player */
+    int scene_flag1;            /* g_sceneFlag1 */
+    /* The matte bars of movies and encounters (Encounter_drawScreen):
+     * g_matteBarsHeight, g_matteVar1 (a movie), g_matteVar2,
+     * g_matteInitialized, g_mattePlaySound, and the movie (0x5437B4). */
+    int matte, matte_movie, matte_var2, matte_init, matte_sound, movie;
+    /* A camera pan (motion 2 and 5): g_scene_offsetIndex,
+     * g_scene_offsetAdd, and the 4:3 view's start, g_scene_xLeft and
+     * g_scene_yTop, all floats in the original. */
+    float pan_index, pan_add, pan_x, pan_y;
     int object_x, object_y;     /* g_object_x / g_object_y: centre of the
                                  * tracked object's frame, or -1 */
 };
@@ -56,6 +69,33 @@ void world_walk_stop(void);
 /* sntrm.exe 0x40DAE0 Scene_updateCoordinates: moves the camera. */
 void world_update_camera(void);
 
+/* sntrm.exe 0x407930 Scene_world_getObjectIndexById and 0x407970
+ * Scene_world_getActionAreaIndexById: the last record with that id, or
+ * -1. */
+int world_object_index(int id);
+int world_action_index(int id);
+
+/* The object with that id; a zeroed scratch record when there is none,
+ * where the original wrote before its array. */
+u8 *world_object_by_id(int id);
+
+/* sntrm.exe 0x407C50 Object_checkFlags: visible and playing once. */
+int world_object_playing(int id);
+/* sntrm.exe 0x407BF0 Object_setNextFrame */
+void world_object_start(int id, u32 flags);
+/* sntrm.exe 0x407900 Object_disable */
+void world_object_disable(int id);
+
+/* sntrm.exe 0x405140 Scene_changePlayer */
+void world_change_player(int index);
+
+/* sntrm.exe 0x410690 Actor_direction: the direction from one point to
+ * another, in 8 sectors of the original's angle tables. */
+int world_direction(int x1, int y1, int x2, int y2);
+/* sntrm.exe 0x4087A0 Actor_faceTarget: `from` 0 an object id, 1 an
+ * action area id, 2 an actor, else the point (param, param). */
+void world_face(int actor, int param, int from);
+
 /* Whether (x, y) is in the scene's rectangle (WS_SCENE_RECTS). */
 int world_in_scene_rect(int x, int y);
 
@@ -70,6 +110,15 @@ int world_random_action_by_id(int id);
 
 /* The camera: the background pixel at the view's top left corner
  * (g_scene.xLeft, g_scene.yTop). */
+/* The left of the original 640 pixel view, which the scripts work with
+ * (g_scene.xLeft); the wide view extends it on both sides. */
+int world_view43_x(void);
+void world_set_view43_x(int x);
+
+/* Encounter_drawScreen's state machine for the matte bars, once a frame
+ * while they are up. The bars, palette and movie are not drawn yet. */
+void world_matte_step(void);
+
 int world_camera_x(void);
 int world_camera_y(void);
 void world_set_camera(int x, int y);

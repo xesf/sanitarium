@@ -2,6 +2,8 @@
  * world.c - the scene being played (see world.h).
  */
 
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "actor.h"
@@ -124,6 +126,15 @@ int world_enter(int scene)
     }
     screen_setup_trans_tables(3, tables);
     screen_select_trans_table(1);
+
+    /* 0x40E63D: the scene's script, then the fade in (g_sceneFlag1) and
+     * the player enabled once more. */
+    if (rd_s32(g_world.file.world + WS_SCENE_SCRIPT) != 0) {
+        script_queue(rd_s32(g_world.file.world + WS_SCENE_SCRIPT), 0);
+    }
+    g_world.scene_flag1 = 1;
+    wr_u32(player + ACTOR_LAST_UPDATE, g_world.frames);
+    actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
     return 1;
 }
 
@@ -360,33 +371,59 @@ static void steer(void)
     }
 }
 
-static void update_frame(void)
+/* sntrm.exe 0x40B5B0 Scene_updateScene: while a movie holds the screen
+ * (the matte bars at 170 without sound) only the scripts run. Returns 1
+ * when a script left the scene. */
+static int update_frame(void)
 {
     int i, n = scene_actor_count(&g_world.file);
 
-    steer();
-    for (i = 0; i < n; i++) {
-        actor_update(i);
+    if (g_world.matte != 170 || g_world.matte_sound) {
+        steer();
+        for (i = 0; i < n; i++) {
+            actor_update(i);
+        }
+        update_objects();
+        world_update_camera();
     }
-    update_objects();
-    world_update_camera();
+    return script_process();
 }
 
-/* sntrm.exe 0x40DAE0 Scene_updateCoordinates. In WORLD_MOTION_FOLLOW the
- * camera keeps the player's top left inside the scroll rect
- * (WS_BOUNDING_RECT, in 640 x 480 screen pixels). The wider view moves
- * that rect to its centre and uses its own width at the edges. Not yet:
- * the scripted pans (motion 2 and 5). */
+int world_view43_x(void)
+{
+    return world_camera_x() + (g_screen.width - SCREEN_BASE_WIDTH) / 2;
+}
+
+void world_set_view43_x(int x)
+{
+    wr_s32(g_world.file.world + WS_X_LEFT, x - (g_screen.width - SCREEN_BASE_WIDTH) / 2);
+}
+
+/* The integer conversion of the original's pans: x87 fistp of a value the
+ * compiler truncated toward zero. */
+static int trunc_int(double v)
+{
+    return (int)v;
+}
+
+/* sntrm.exe 0x40DAE0 Scene_updateCoordinates. The original works on the
+ * 640 x 480 view; so does this, on the 4:3 part of the wide view, and the
+ * wide view is then kept inside the background and the scene rect.
+ *
+ * Motion 1 (WORLD_MOTION_FOLLOW) keeps the player's top left inside the
+ * scroll rect (WS_BOUNDING_RECT). Motions 2 and 5 pan towards
+ * WS_COORDS, one step a frame along the longer axis and pan_add along
+ * the other, then stop at motion 3. */
 void world_update_camera(void)
 {
     u8 *w = g_world.file.world;
     const u8 *p = scene_actor(&g_world.file, g_world.player);
-    int view_w = g_screen.width, view_h = g_screen.height, pad = (view_w - 640) / 2;
-    int x = world_camera_x(), y = world_camera_y(), k = rd_s32(w + WS_SCENE_RECT);
+    int view_w = g_screen.width, view_h = g_screen.height;
+    int x = world_view43_x(), y = world_camera_y(), k = rd_s32(w + WS_SCENE_RECT);
     int motion = rd_s32(w + WS_MOTION);
 
     if (motion == WORLD_MOTION_FOLLOW) {
-        int px = rd_s32(p + ACTOR_X1) - x - pad, py = rd_s32(p + ACTOR_Y1) - y;
+        int px = rd_s32(p + ACTOR_X1) - x, py = rd_s32(p + ACTOR_Y1) - y;
         int l = rd_s32(w + WS_BOUNDING_RECT), t = rd_s32(w + WS_BOUNDING_RECT + 4);
         int r = rd_s32(w + WS_BOUNDING_RECT + 8), b = rd_s32(w + WS_BOUNDING_RECT + 12);
 
@@ -400,18 +437,43 @@ void world_update_camera(void)
         } else if (py > b) {
             y += py - b;
         }
-        x = SAN_MIN(x, rd_s32(w + WS_WIDTH) - view_w);
-        x = SAN_MAX(x, 0);
-        y = SAN_MIN(y, rd_s32(w + WS_HEIGHT) - view_h);
-        y = SAN_MAX(y, 0);
+        x = SAN_MAX(SAN_MIN(x, rd_s32(w + WS_WIDTH) - SCREEN_BASE_WIDTH), 0);
+        y = SAN_MAX(SAN_MIN(y, rd_s32(w + WS_HEIGHT) - SCREEN_HEIGHT), 0);
     } else if (motion == 2 || motion == 5) {
-        static int said;
+        int c0 = rd_s32(w + WS_COORDS), c1 = rd_s32(w + WS_COORDS + 4);
+        int c2 = rd_s32(w + WS_COORDS + 8), target, moved;
 
-        if (!said) {
-            said = 1;
-            san_log("camera pans (motion %d) not written yet\n", motion);
+        g_world.pan_index += g_world.pan_add;
+        if (abs(trunc_int((double)g_world.pan_x - c0)) <= abs(trunc_int((double)g_world.pan_y - c1))) {
+            target = c1;
+            if (c1 != y) {
+                x = trunc_int((double)g_world.pan_index + g_world.pan_x);
+            }
+            y += c2;
+            moved = y;
+        } else {
+            target = c0;
+            if (c0 != x) {
+                y = trunc_int((double)g_world.pan_index + g_world.pan_y);
+            }
+            x += c2;
+            moved = x;
+        }
+        if (abs(moved - target) <= abs(c2)) {
+            wr_s32(w + WS_MOTION, 3);
+            wr_s32(w + WS_COORDS, -1);
         }
     }
+    world_set_view43_x(x);
+    world_set_camera(world_camera_x(), y);
+    x = world_camera_x();
+
+    /* The wide view inside the background, then inside the scene rect. A
+     * background narrower than the view is centred by world_draw. */
+    x = SAN_MIN(x, rd_s32(w + WS_WIDTH) - view_w);
+    y = SAN_MIN(y, rd_s32(w + WS_HEIGHT) - view_h);
+    x = SAN_MAX(x, 0);
+    y = SAN_MAX(y, 0);
     if (k >= 0 && k < 6) {
         const u8 *r = w + WS_SCENE_RECTS + 16 * k;
 
@@ -424,8 +486,44 @@ void world_update_camera(void)
             y = rd_s32(r + 12) - (view_h - 1);
         }
     }
-    /* A background narrower than the view is centred by world_draw. */
     world_set_camera(SAN_MAX(x, 0), SAN_MAX(y, 0));
+}
+
+/* sntrm.exe 0x406D20 Encounter_drawScreen, the state only: the bars grow
+ * by 4 a frame to 84, the movie plays at 85 (not yet: skipped), then they
+ * go to 170, or to 90 and grow back to 170 when the scene's sound comes
+ * back. Not yet: the bars, the palette fades, the movie. */
+void world_matte_step(void)
+{
+    static int said;
+
+    if (!said) {
+        said = 1;
+        san_log("matte bars and movies not drawn yet\n");
+    }
+    if (!g_world.matte_init) {
+        g_world.matte = 85;
+    }
+    if (g_world.matte < 84) {
+        g_world.matte += 4;
+    } else if (g_world.matte == 85) {
+        if (!g_world.matte_init) {
+            g_world.matte_init = 1;
+        }
+        if (g_world.matte_movie) {
+            san_log("movie %d not played (no movie player yet)\n", g_world.movie);
+            g_world.matte = g_world.matte_sound ? 90 : 170;
+        } else {
+            g_world.matte = 170;
+        }
+    } else if (g_world.matte >= 170) {
+        if (g_world.encounter) {
+            g_world.matte = 0;
+            cursor_show();
+        }
+    } else {
+        g_world.matte += 4;
+    }
 }
 
 void world_update(u32 tick)
@@ -437,12 +535,209 @@ void world_update(u32 tick)
     if (tick - g_world.next_frame > 1000u && (s32)(tick - g_world.next_frame) > 0) {
         g_world.next_frame = tick - 1000u;
     }
-    while ((s32)(tick - g_world.next_frame) >= 0) {
+    while ((s32)(tick - g_world.next_frame) >= 0 && g_world.next_scene == 0) {
         g_world.tick = g_world.next_frame;
         update_frame();
+        if (g_world.matte > 0) {
+            world_matte_step();
+        }
         g_world.frames++;
         g_world.next_frame += WORLD_FRAME_MS;
     }
+}
+
+/* sntrm.exe 0x407930 Scene_world_getObjectIndexById */
+int world_object_index(int id)
+{
+    int i;
+
+    for (i = scene_object_count(&g_world.file) - 1; i >= 0; i--) {
+        if (rd_s32(scene_object(&g_world.file, i) + OBJ_ID) == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* sntrm.exe 0x407970 Scene_world_getActionAreaIndexById */
+int world_action_index(int id)
+{
+    int i;
+
+    for (i = scene_action_count(&g_world.file) - 1; i >= 0; i--) {
+        if (rd_s32(scene_action(&g_world.file, i) + ACTION_ID) == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+u8 *world_object_by_id(int id)
+{
+    static u8 scratch[OBJECT_RECORD_SIZE];
+    int i = world_object_index(id);
+
+    if (i < 0) {
+        memset(scratch, 0, sizeof scratch);
+        return scratch;
+    }
+    return scene_object(&g_world.file, i);
+}
+
+/* sntrm.exe 0x407C50 Object_checkFlags */
+int world_object_playing(int id)
+{
+    u32 f = rd_u32(world_object_by_id(id) + OBJ_FLAGS);
+
+    return (f & 1) && (f & (OBJECT_ONCE | OBJECT_ONCE_BACK));
+}
+
+/* sntrm.exe 0x407BF0 Object_setNextFrame */
+void world_object_start(int id, u32 flags)
+{
+    u8 *o = world_object_by_id(id);
+    u32 f = flags | 1 | rd_u32(o + OBJ_FLAGS);
+
+    wr_u32(o + OBJ_FLAGS, f);
+    wr_s32(o + OBJ_FRAME, f & OBJECT_ONCE_BACK ? rd_s32(o + OBJ_FRAME_COUNT) - 1 : 0);
+}
+
+/* sntrm.exe 0x407900 Object_disable */
+void world_object_disable(int id)
+{
+    u8 *o = world_object_by_id(id);
+
+    wr_u32(o + OBJ_FLAGS, rd_u32(o + OBJ_FLAGS) & ~1u);
+}
+
+/* sntrm.exe 0x405140 Scene_changePlayer. Only the plain change is
+ * written; 666 .. 668 and chapter 9's player switch are logged. */
+void world_change_player(int index)
+{
+    if (index >= 666 || rd_u32(g_world.file.world + WS_CHAPTER) == 9) {
+        san_log("Scene_changePlayer(%d): not written yet\n", index);
+        return;
+    }
+    g_world.player = index;
+}
+
+/* The angle tables at 0x4454D8, 0x4455D8 and 0x4456D8: 256 bytes each,
+ * the rounded degrees of atan(i / 256), atan(i / 16) and atan(i), as a
+ * script that compared them with the binary found (all 768 equal). */
+static signed char angle_table[3][256];
+
+static void make_angle_tables(void)
+{
+    static const double scale[3] = { 1.0 / 256.0, 1.0 / 16.0, 1.0 };
+    int t, i;
+
+    for (t = 0; t < 3; t++) {
+        for (i = 0; i < 256; i++) {
+            angle_table[t][i] = (signed char)floor(atan(i * scale[t]) * 180.0 / 3.14159265358979323846 + 0.5);
+        }
+    }
+}
+
+/* sntrm.exe 0x410690 Actor_direction */
+int world_direction(int x1, int y1, int x2, int y2)
+{
+    s32 dx = (s32)((u32)x2 << 16) - (s32)((u32)x1 << 16);
+    s32 dy = (s32)((u32)y1 << 16) - (s32)((u32)y2 << 16);
+    int quadrant = 0, angle;
+
+    if (angle_table[1][1] == 0) {
+        make_angle_tables();
+    }
+    if (dx < 0) {
+        quadrant = 2;
+        dx = -dx;
+    }
+    if (dy < 0) {
+        quadrant |= 1;
+        dy = -dy;
+    }
+    if (dx == 0) {
+        angle = 90;
+    } else {
+        s32 index = (s32)(((u32)dy << 8)) / dx;
+
+        if (index < 256) {
+            angle = angle_table[0][index];
+        } else if ((u32)index < 4096) {
+            angle = angle_table[1][(u32)index >> 4];
+        } else if ((u32)index < 65536) {
+            angle = angle_table[2][(u32)index >> 8];
+        } else {
+            angle = 90;
+        }
+    }
+    switch (quadrant) {
+    case 1: angle = 360 - angle; break;
+    case 2: angle = 180 - angle; break;
+    case 3: angle += 180; break;
+    default: break;
+    }
+    if (angle >= 360) {
+        angle -= 360;
+    }
+    if (angle >= 157 && angle < 202) return 2;
+    if (angle >= 112 && angle < 157) return 1;
+    if (angle >= 67 && angle < 112) return 0;
+    if (angle >= 22 && angle < 67) return 7;
+    if ((angle >= 0 && angle < 22) || (angle >= 337 && angle <= 359)) return 6;
+    if (angle >= 292 && angle < 337) return 5;
+    if (angle >= 247 && angle < 292) return 4;
+    return 3;
+}
+
+/* sntrm.exe 0x4087A0 Actor_faceTarget */
+void world_face(int actor, int param, int from)
+{
+    const u8 *a;
+    int x, y;
+
+    if (actor == -1) {
+        actor = g_world.player;
+    }
+    if (from == 0) {
+        struct graphic_frame f;
+        int i = world_object_index(param);
+        const u8 *o;
+
+        if (i == -1) {
+            return;
+        }
+        o = scene_object(&g_world.file, i);
+        if (!graphic_frame(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), &f)) {
+            return;
+        }
+        x = f.width / 2 + rd_s32(o + OBJ_X);
+        y = f.height / 2 + rd_s32(o + OBJ_Y);
+    } else if (from == 1) {
+        int i = world_action_index(param);
+        const u8 *poly;
+        int l, t, r, b;
+
+        if (i == -1) {
+            return;
+        }
+        poly = scene_polygon(&g_world.file, rd_s32(scene_action(&g_world.file, i) + ACTION_POLYGON));
+        l = rd_s32(poly + POLYGON_RECT);
+        t = rd_s32(poly + POLYGON_RECT + 4);
+        r = rd_s32(poly + POLYGON_RECT + 8);
+        b = rd_s32(poly + POLYGON_RECT + 12);
+        x = l + (r - l) / 2;
+        y = t + (b - t) / 2;
+    } else if (from == 2) {
+        a = scene_actor(&g_world.file, param);
+        x = rd_s32(a + ACTOR_X2) + rd_s32(a + ACTOR_X1);
+        y = rd_s32(a + ACTOR_Y2) + rd_s32(a + ACTOR_Y1);
+    } else {
+        x = y = param;
+    }
+    a = scene_actor(&g_world.file, actor);
+    actor_update_from_direction(actor, world_direction(rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2),
+                                                       rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2), x, y));
 }
 
 int world_in_scene_rect(int x, int y)
@@ -619,6 +914,12 @@ void world_draw(void)
     struct graphic_frame bg;
     int w, h;
 
+    /* sntrm.exe 0x40DD30 Scene_drawScene: nothing while a script says so
+     * (g_skipDrawSceneFlag, opcode 0x4F): black. */
+    if (g_world.skip_draw) {
+        screen_clear(0);
+        return;
+    }
     if (!graphic_frame(rd_u32(g_world.file.world + WS_BACKGROUND), 0, &bg)) {
         return;
     }

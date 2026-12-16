@@ -32,7 +32,7 @@ From the IDA names. The count is the number of functions.
 | `Scene_` | 50 | scene load and enter, update, hit tests, camera, ambient sound, music | `scene.c` (file only) |
 | `Actor_` | 85 | the player and NPCs: walking, paths, directions, statuses, drawing | |
 | `Object_` | 12 | animated scene objects ("barriers") | |
-| `Script_` | 6 | the action list interpreter and its queue | |
+| `Script_` | 6 | the action list interpreter and its queue | `script.c` (done; sound, speech, movies, encounters, puzzles logged) |
 | `Encounter_` | 44 | dialogue: keywords, portraits, its own script | |
 | `Speech_`, `Reaction_` | 21 | speech playback, subtitles, player reactions | |
 | `Spec_` | 21 | the chapter specific code, one function per chapter | |
@@ -220,10 +220,52 @@ g_scene at 0x45AB20:
   with the actor's area. It fails often (for example beside the statue
   in scene 6); the game mostly walks by hand.
 - In SCN.006 the player's position in the file is inside the statue's
-  ring: the scene script (not run yet) must place him.
+  ring: the scene script must place him.
 - Export glitches: Actor_processActionAll and Top pass garbage for their
   first call's last three arguments; the machine code passes the same
   ones as the other calls (0x40620F).
+
+## Scripts (checked)
+
+`Script_process` (0x402120) runs every queued script each scene frame
+(from `Scene_updateScene`, 0x40B5B0) until it ends or waits. The layout,
+placed by the machine code (queue at 0x543428):
+
+| Field | Offset | Checked by |
+|---|---|---|
+| command | 0x2C bytes: +0 line count (first command only), +4 opcode, +8 .. +0x28 param1 .. param9 | the export's `Script_t`; data: opcodes 0 .. 0x63 |
+| script variable | 0x1BB0 | opcodes 0x54 and 0x55 |
+| queue entry | 20 bytes: script, line, actor, next, prev; 1 .. 9 used | Script_resetQueue (0x401020) clears 0x34 dwords from 0x543428: the entries, first (0x5434F0) and last (0x5434F4) |
+| scene script | WorldStats 0x124 | Scene_enter, 0x40E63D: `mov eax, [0x45AC44]` then Script_queueScript(eax, 0); data: 1 in every scene |
+| scene resources | WorldStats 0x128 | opcode 0x57 (palette), indexed `[reg*4 + 0x45AC48]` |
+| action flags | object +0x88, area +0x54, actor +0x930 | opcodes 0x19 .. 0x3A: 0x45B294 (objects at 0x45B20C), 0x5316C0, 0x5021BC |
+| actor items, count | +0x618 (8 slots), +0x940 | Actor_process_41BC00 .. 41BDB0: 0x501EA4, 0x5021CC |
+| actor field_638 | +0x638 | opcodes 0x29, 0x2A: 0x501EC4 |
+
+- A conditional jump (opcodes 0x04, 0x19, 0x1C, 0x1F, 0x26, 0x38, 0x4E,
+  0x51, 0x55) only goes to a RETURN (0x10) or 0; the script then goes on
+  with the line after it. Any other target ends the script (0x403C42,
+  0x4049F4). The plain jumps (0x12, 0x14, 0x24, 0x2A, 0x4A, 0x56) set the
+  line without that test, and the line after it runs.
+- Opcode 0x04 jumps when the flag is set if param2 is 0: loc_407D90
+  returns 1 for a clear flag.
+- More than 1000 commands in one frame is a fatal error in the original;
+  here the script is dropped.
+- Opcode 0x0A writes the clock in ms (Game_getTick) into the actor's last
+  idle check, which otherwise holds a frame count. Kept.
+- Opcode 0x0F reads seven object ids from param4: param4 .. param9 and
+  the next command's line count (Script_enableObject, 0x401A20, walks
+  `&entry->param4` seven times).
+- The angle tables of Actor_direction (0x4454D8, 0x4455D8, 0x4456D8) are
+  `round(atan(i / 256))`, `round(atan(i / 16))` and `round(atan(i))` in
+  degrees: all 768 bytes compared equal, so the engine computes them.
+- Every scene's entry script runs to its end or a wait (`SAN_SCRIPT_TRACE=1`
+  prints each command). In SCN.005 it plays the wake up animation (object
+  1258), places Max at (150, 337) facing NE and gives control back.
+- Not yet: sound, speech and music (nothing is ever playing, so waits end
+  at once), movies and the matte bars (the state runs, nothing is drawn),
+  encounters, puzzles, the menu, reflections (0x5D), chapter 9's player
+  change, the grey palette (0x3B).
 
 ## Globals found in the machine code
 

@@ -32,12 +32,14 @@ logged at the same point.
 
 - [ ] The full WorldStats layout: actors, objects, action areas, ambient
       sounds, each field offset checked at compile time (SAN_STATIC_ASSERT).
-- [ ] `Scene_enter`, `Scene_updateScene`, `Scene_drawScene`, the camera.
-- [ ] `Actor_`: walking, directions, animation, paths.
+- [x] `Scene_enter`, `Scene_updateScene`, the camera and its pans.
+- [ ] `Scene_drawScene`: actors behind objects (the masks).
+- [x] `Actor_`: walking, directions, animation, paths.
 - [ ] `Polygon_` and the hit tests.
-- [ ] `Script_`: the action list interpreter (`Script_process`; the
+- [x] `Script_`: the action list interpreter (`Script_process`; the
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
-- [ ] `Object_` updates.
+- [ ] Clicks: `Scene_hitTest`, `Scene_handleHit`, the inventory.
+- [x] `Object_` updates (not yet: their sounds).
 
 At this point chapter 1 can be walked through with the mouse.
 

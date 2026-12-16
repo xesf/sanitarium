@@ -2,10 +2,16 @@
  * script.h - the scene scripts ("action lists") and the queue that runs
  * them.
  *
+ * A script is a record of SCRIPT_RECORD_SIZE bytes: 161 commands of
+ * SCRIPT_COMMAND_SIZE bytes (a line count in the first, the opcode, nine
+ * parameters), then a variable (opcodes 0x54 and 0x55) and a counter.
+ * Commands keep their own state in their parameters (a wait started, a
+ * sound playing), so the records are changed as they run.
+ *
  * The queue holds up to 9 scripts, each with the line it is at and the
- * actor it runs for, linked in the order they were queued. The
- * interpreter (Script_process, 0x402120) is not written yet: scripts are
- * queued and logged, not run.
+ * actor it runs for, linked in the order they were queued. Every scene
+ * frame runs each queued script until it ends or waits; one that waits
+ * goes on at the same line next frame.
  */
 
 #ifndef SAN_SCRIPT_H
@@ -14,6 +20,9 @@
 #include "sanitarium.h"
 
 #define SCRIPT_QUEUE_SIZE 10    /* entry 0 is never used */
+#define SCRIPT_COMMAND_SIZE 0x2C
+#define SCRIPT_LINES 161
+#define SCRIPT_VARIABLE 0x1BB0  /* field_1BB0 */
 
 struct script_entry {
     int script;                 /* -1: free */
@@ -30,10 +39,18 @@ struct script_queue {
 
 extern struct script_queue g_scripts;
 
+/* Set by --shot: there is no window, so the blocking palette fades of
+ * the scripts are skipped. */
+extern int g_script_headless;
+
+/* sntrm.exe 0x401020 Script_resetQueue */
 void script_reset(void);
 /* sntrm.exe 0x401050 Script_queueScript */
 void script_queue(int script, int actor);
 /* sntrm.exe 0x401000 Script_isInQueue */
 int script_in_queue(int script);
+/* sntrm.exe 0x402120 Script_process: runs the queue for one frame.
+ * Returns 1 when a script left the scene. */
+int script_process(void);
 
 #endif /* SAN_SCRIPT_H */
