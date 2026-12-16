@@ -478,6 +478,11 @@ placed by the machine code (queue at 0x543428):
   menu. A new game (Game_restart 0x415830, Game_startGame mode 0,
   Game_playIntro 0x41B630): scene 5, MOV001, the scene's music, game
   flags 4 and 12, then sound 0x80120007 over black, waited for.
+  Its text is in res.000 though nothing shows it: 0x80000441 .. 0x80000443
+  (checked in GOG's and Enhanced's res.000; Enhanced rewords 0x441 and
+  0x443 to match the voice and shows them). The sound (RIFF, 22050 Hz
+  mono 16-bit, 13.42 s) has quiet spots near 5.6 - 6.4 s and 8.6 - 9.2 s;
+  our captions start at 0, 6.2 and 9.0 s.
 - Pack 1: 0x00 the background (frame 1 with the icons, 0 behind a
   screen), 0x01 the eye (10 frames; drawn through table 3 behind a
   screen), 0x02 / 0x03 the cursors, 0x04 + i the icons, 0x10 the font,

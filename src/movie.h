@@ -5,6 +5,8 @@
 #ifndef SAN_MOVIE_H
 #define SAN_MOVIE_H
 
+#include "resource.h"
+
 /* "Movie Subtitles" (cfgShowMovieSubtitles, 0x45A3C0). */
 extern int g_movie_subtitles;
 
@@ -50,5 +52,9 @@ int movie_play(int number);
 /* A frame of the movie at `ms` into it, drawn on the screen with its
  * caption, for --shot. Returns 0 when there is no such movie. */
 int movie_shot(int number, int ms);
+
+/* Not in the original: one caption in the movies' style, on rows
+ * 400 .. 480 of the screen as it is, when subtitles are on. */
+void movie_caption(resource_id text);
 
 #endif /* SAN_MOVIE_H */

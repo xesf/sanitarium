@@ -245,6 +245,31 @@ static void draw_picture(const struct smk *s)
     }
 }
 
+/* A caption's text, centred in the caption rows (the caption font
+ * loaded). */
+static void draw_caption_text(const char *t)
+{
+    int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, CAPTION_TOP, 20, 620, t);
+    int y = 10 * (44 - lines);
+
+    if (y <= CAPTION_TOP) {
+        y = CAPTION_TOP + 5;
+    }
+    text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, g_screen.origin_x + 10, y, 20, 620, t);
+}
+
+void movie_caption(resource_id text)
+{
+    resource_id font;
+
+    if (!g_movie_subtitles || text == 0) {
+        return;
+    }
+    font = text_load_font(CAPTION_FONT);
+    draw_caption_text(text_get(text));
+    text_load_font(font);
+}
+
 /* sntrm.exe 0x410800 Movie_eventHandler, EVENT_ASYLUM_SUBTITLE: the
  * caption of this frame, redrawn twice when it changes. */
 static void draw_caption(struct player *pl)
@@ -284,14 +309,7 @@ static void draw_caption(struct player *pl)
             screen_fill_rect(0, below, g_screen.width, g_screen.height - below, 0);
         }
         if (pl->shown >= 0) {
-            const char *t = text_get(s_caption_texts[pl->number] + (u32)pl->shown);
-            int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, 400, 20, 620, t);
-            int y = 10 * (44 - lines);
-
-            if (y <= 400) {
-                y = 405;
-            }
-            text_draw_wrapped(0, 99, TEXT_ALIGN_CENTER, g_screen.origin_x + 10, y, 20, 620, t);
+            draw_caption_text(text_get(s_caption_texts[pl->number] + (u32)pl->shown));
         }
         pl->redraw--;
     }

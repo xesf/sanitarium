@@ -581,11 +581,44 @@ static int viewer_wants_menu(void)
 /* Game_playIntro's line, after the opening movie: nothing moves until
  * it ends (the original waits in a loop); Skip ends it. */
 static int s_intro_voice;
+static u32 s_intro_start;   /* the wait's clock when the line began */
+
+/* Not in the original, which shows no text over black. Its text is in
+ * res.000 all the same: 0x80000441 .. 0x80000443, between text groups 9
+ * and 10 of Speech_playScene, used by nothing; the Enhanced release
+ * shows them (reworded to match the voice). They start at 0, 6.2 and
+ * 9.0 s: the line's quiet spots, which fit the texts' lengths. */
+static const struct {
+    u32 ms;
+    resource_id text;
+} s_intro_captions[] = {
+    { 0, 0x80000441u },      /* "Move yer asses! ..." */
+    { 6200, 0x80000442u },   /* "Hey, what about this one?" */
+    { 9000, 0x80000443u }    /* "Aaa, leave him. ..." */
+};
+
+/* The caption of the line at `ms` into it. */
+static void viewer_intro_caption(u32 ms)
+{
+    resource_id text = 0;
+    size_t i;
+
+    for (i = 0; i < SAN_ARRAY_SIZE(s_intro_captions); i++) {
+        if (ms >= s_intro_captions[i].ms) {
+            text = s_intro_captions[i].text;
+        }
+    }
+    movie_caption(text);
+}
 
 static int viewer_intro_wait(u32 now)
 {
     if (!s_intro_voice) {
         return 0;
+    }
+    if (s_intro_voice == 1) {
+        s_intro_start = now;
+        s_intro_voice = 2;
     }
     sound_clock(now);   /* the sounds' time, without output */
     if (!sound_is_playing(SOUND_INTRO_VOICE) || input_pressed(INPUT_SKIP)) {
@@ -594,6 +627,8 @@ static int viewer_intro_wait(u32 now)
         printf("new game: the opening line ends\n");
         return 0;
     }
+    screen_clear(0);
+    viewer_intro_caption(now - s_intro_start);
     return 1;
 }
 
@@ -867,9 +902,9 @@ int viewer_run(const struct viewer_options *opt)
             }
         }
         printf("after %u ms: %s, scene %d\n", (unsigned)opt->time_ms,
-               menu_active() ? "the menu" : "the game", g_world.scene);
-        if (menu_active() || g_world.file.world == NULL) {
-            /* The menu drew its last frame. */
+               menu_active() ? "the menu" : s_intro_voice ? "the opening line" : "the game", g_world.scene);
+        if (menu_active() || s_intro_voice || g_world.file.world == NULL) {
+            /* The menu, or the opening line's wait, drew its last frame. */
             if (!screen_write_ppm(opt->shot)) {
                 fprintf(stderr, "cannot write %s\n", opt->shot);
                 return 1;
@@ -956,9 +991,8 @@ int viewer_run(const struct viewer_options *opt)
                 if (menu_shows_cursor() && input_pointer_mode() && g_input.pointer_inside) {
                     cursor_draw(g_input.pointer_x, g_input.pointer_y);
                 }
-            } else {
-                screen_clear(0);
             }
+            /* The intro's wait drew its black screen and caption. */
             screen_present();
             spent = platform_ticks() - start;
             if (spent < FRAME_MS) {
