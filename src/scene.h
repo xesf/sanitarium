@@ -115,18 +115,35 @@ enum {
     OBJ_FRAME = 0x24,
     OBJ_FRAME_COUNT = 0x28,
     OBJ_FLAGS = 0x38,
+    OBJ_STATUS = 0x3C,          /* 4 for every object in the files */
     OBJ_NAME = 0x40,            /* 52 bytes */
     OBJ_GAME_FLAGS = 0x8C,      /* OBJECT_FLAG_COUNT x s32, see game.h */
+    OBJ_FPS = 0xB4,             /* frames a second */
+    OBJ_TICK = 0xB8,            /* last frame change, ms */
+    OBJ_WAIT = 0xBC,            /* seconds between random restarts */
+    OBJ_CHANCE = 0xC0,          /* 1 in n per frame to restart */
     OBJ_PRIORITY = 0xC4,
-    OBJ_TRANSPARENCY = 0x67C    /* 1..3 crossfade, 4.. translucent */
+    OBJ_TRANSPARENCY = 0x67C,   /* 1..3 crossfade, 4.. translucent */
+    OBJ_TRACK = 0x688,          /* 1: the frame centre is followed */
+    OBJ_RANDOM_COUNT = 0x68C    /* random resources to pick from */
 };
+/* +0x3C .. +0x68C: Object_update (0x40CBD0, decompiled in IDA) walks a
+ * pointer at +0xBC and reads these relative to it. */
 
 /* Object flags, as Object_draw and Object_isVisible test them. */
 enum {
     OBJECT_VISIBLE = 0x1,
     OBJECT_MASKS_ACTORS = 0x4,  /* not drawn: a mask for actors behind it */
+    OBJECT_ONCE = 0x8,          /* plays forward once */
+    OBJECT_IDLE = 0x10,         /* plays, then waits and restarts at random */
+    OBJECT_LOOP = 0x20,
+    OBJECT_BOUNCE_UP = 0x200,   /* ping-pong, going forward */
+    OBJECT_BOUNCE_DOWN = 0x400, /* ping-pong, going back */
+    OBJECT_RANDOM_STEP = 0x800, /* one frame on at random, every wait */
     OBJECT_MIRROR = 0x1000,     /* drawn with SCREEN_FLAG_MIRROR */
-    OBJECT_HIDDEN = 0x4000
+    OBJECT_HIDDEN = 0x4000,
+    OBJECT_ONCE_BACK = 0x10000, /* plays backward once */
+    OBJECT_SLOW_DOWN = 0x40000  /* slows at the last frame, then stops */
 };
 
 struct scene_file {

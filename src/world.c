@@ -72,6 +72,7 @@ int world_enter(int scene)
     world_leave();
     g_world.file = file;
     g_world.scene = scene;
+    g_world.object_x = g_world.object_y = -1;
     game_flag_set(183);
     g_world.player = 0;
 
@@ -114,6 +115,157 @@ int world_enter(int scene)
     screen_setup_trans_tables(3, tables);
     screen_select_trans_table(1);
     return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Update                                                              */
+
+/* The centre of the object's current frame, for objects that track it
+ * (OBJ_TRACK == 1): g_object_x / g_object_y. */
+static void track_frame(const u8 *o, int frame)
+{
+    struct graphic_frame f;
+
+    if (rd_s32(o + OBJ_TRACK) != 1 || !graphic_frame(rd_u32(o + OBJ_RESOURCE), frame, &f)) {
+        return;
+    }
+    g_world.object_x = rd_s32(o + OBJ_X) + f.x + f.width / 2;
+    g_world.object_y = rd_s32(o + OBJ_Y) + f.y + f.height / 2;
+}
+
+static void untrack(const u8 *o)
+{
+    if (rd_s32(o + OBJ_TRACK) == 1) {
+        g_world.object_x = -1;
+        g_world.object_y = -1;
+    }
+}
+
+/* sntrm.exe 0x40CBD0 Object_update. Not yet: the object sounds
+ * (Object_updateSoundItems, Object_playSounds), the chapter hooks
+ * (a table at 0x445158), and Object_getRandomResourceId. */
+static void update_objects(void)
+{
+    int i, n = scene_object_count(&g_world.file);
+    u32 now = g_world.tick;
+
+    for (i = 0; i < n; i++) {
+        u8 *o = scene_object(&g_world.file, i);
+        u32 flags = rd_u32(o + OBJ_FLAGS);
+        int frame = rd_s32(o + OBJ_FRAME), count = rd_s32(o + OBJ_FRAME_COUNT);
+        int fps = rd_s32(o + OBJ_FPS);
+        u32 since = now - rd_u32(o + OBJ_TICK);
+        u32 step_ms, wait_ms = 1000u * (u32)rd_s32(o + OBJ_WAIT);
+        int changed = 0;
+        s32 conds[OBJECT_FLAG_COUNT];
+        int k;
+
+        if (rd_s32(o + OBJ_STATUS) != 4) {
+            continue;
+        }
+        for (k = 0; k < OBJECT_FLAG_COUNT; k++) {
+            conds[k] = rd_s32(o + OBJ_GAME_FLAGS + 4 * k);
+        }
+        if (!(flags & OBJECT_VISIBLE) || !game_flags_match(conds, OBJECT_FLAG_COUNT)) {
+            continue;
+        }
+        if (count <= 0) {
+            continue;
+        }
+        /* Original bug: an object with 0 frames a second divides by zero
+         * once one of its animation flags is set. Fixed: it stays still. */
+        step_ms = fps > 0 ? 1000u / (u32)fps : 0xFFFFFFFFu;
+
+        if ((flags & OBJECT_LOOP)
+            || ((flags & OBJECT_IDLE) && (frame != 0 || since < wait_ms))) {
+            /* Loops; an idle object plays its loop to frame 0, then waits. */
+            if (!(flags & OBJECT_LOOP) && frame == 0) {
+                goto done;      /* waiting: frame 0 and within the wait */
+            }
+            if (since >= step_ms) {
+                frame = (frame + 1) % count;
+                changed = 1;
+            }
+        } else if (flags & OBJECT_IDLE) {
+            /* Waited long enough at frame 0: restart now and then. */
+            if (game_rand() % SAN_MAX(rd_s32(o + OBJ_CHANCE), 1) == 1) {
+                if (rd_s32(o + OBJ_RANDOM_COUNT) != 0) {
+                    san_log("object %d: random resources not written yet", i);
+                }
+                frame++;
+            }
+            changed = 1;    /* the wait starts again, rolled or not */
+        } else if (flags & OBJECT_RANDOM_STEP) {
+            if (since >= wait_ms) {
+                if (game_rand() % SAN_MAX(rd_s32(o + OBJ_CHANCE), 1) == 1) {
+                    frame = (frame + 1) % count;
+                }
+                changed = 1;
+            }
+        } else if (flags & OBJECT_ONCE) {
+            if (since >= step_ms) {
+                frame++;
+                if (frame >= count - 1) {
+                    flags &= ~(u32)OBJECT_ONCE;
+                    untrack(o);
+                } else {
+                    track_frame(o, frame);
+                }
+                changed = 1;
+            }
+        } else if (flags & (OBJECT_BOUNCE_UP | OBJECT_BOUNCE_DOWN)) {
+            if (since >= step_ms) {
+                if (flags & OBJECT_BOUNCE_UP) {
+                    if (frame == count - 1) {
+                        frame--;
+                        flags = (flags & ~(u32)(OBJECT_BOUNCE_UP | OBJECT_BOUNCE_DOWN))
+                                | OBJECT_BOUNCE_DOWN;
+                    } else {
+                        frame++;
+                    }
+                } else if (frame != 0) {
+                    frame--;
+                } else {
+                    frame = 1;
+                    flags = (flags & ~(u32)(OBJECT_BOUNCE_UP | OBJECT_BOUNCE_DOWN))
+                            | OBJECT_BOUNCE_UP;
+                }
+                changed = 1;
+            }
+        } else if (flags & OBJECT_ONCE_BACK) {
+            if (since >= step_ms) {
+                frame--;
+                if (frame <= 0) {
+                    flags &= ~(u32)OBJECT_ONCE_BACK;
+                    untrack(o);
+                } else {
+                    track_frame(o, frame);
+                }
+                changed = 1;
+            }
+        }
+        if (changed) {
+            wr_u32(o + OBJ_TICK, now);
+        }
+    done:
+        /* Slowing down at the last frame, two frames a second at a time,
+         * from at most 15, until it stops. */
+        if ((flags & OBJECT_SLOW_DOWN) && frame == count - 1) {
+            fps = fps > 15 ? 15 : SAN_MAX(fps - 2, 0);
+            wr_s32(o + OBJ_FPS, fps);
+            if (fps == 0) {
+                flags &= 0xFFFEF1C7u;
+            }
+        }
+        wr_s32(o + OBJ_FRAME, frame);
+        wr_u32(o + OBJ_FLAGS, flags);
+    }
+}
+
+void world_update(u32 tick)
+{
+    g_world.tick = tick;
+    update_objects();
 }
 
 /* ------------------------------------------------------------------ */

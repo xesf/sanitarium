@@ -14,6 +14,7 @@
  *   --camera=<x>,<y>     the camera position for --shot
  *   --cursor=<x>,<y>     draw the cursor there in --shot
  *   --label              draw the scene number and aspect
+ *   --time=<ms>          run the scene this long before --shot
  */
 
 #include <stdarg.h>
@@ -108,6 +109,8 @@ int main(int argc, char **argv)
             sscanf(value, "%d,%d", &opt.camera_x, &opt.camera_y);
         } else if ((value = option(argv[i], "--cursor")) != NULL) {
             sscanf(value, "%d,%d", &opt.cursor_x, &opt.cursor_y);
+        } else if ((value = option(argv[i], "--time")) != NULL) {
+            opt.time_ms = atoi(value);
         } else if (strcmp(argv[i], "--label") == 0) {
             opt.label = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
@@ -117,7 +120,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms]\n", argv[0]);
             return 2;
         }
     }

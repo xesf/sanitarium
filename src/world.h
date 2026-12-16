@@ -14,6 +14,9 @@ struct world {
     int player;                 /* g_playerIndex */
     int view_x, view_y;         /* where the background's (0, 0) lands
                                  * on the view, when it is smaller */
+    u32 tick;                   /* the game clock, ms (Game_getTick) */
+    int object_x, object_y;     /* g_object_x / g_object_y: centre of the
+                                 * tracked object's frame, or -1 */
 };
 
 extern struct world g_world;
@@ -23,6 +26,10 @@ extern struct world g_world;
  * file is missing. */
 int world_enter(int scene);
 void world_leave(void);
+
+/* One frame of sntrm.exe 0x40B5B0 Scene_updateScene at game time `tick`
+ * (ms): for now the objects (Object_update). */
+void world_update(u32 tick);
 
 /* The camera: the background pixel at the view's top left corner
  * (g_scene.xLeft, g_scene.yTop). */

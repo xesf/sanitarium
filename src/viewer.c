@@ -179,6 +179,7 @@ static void viewer_update(struct viewer *v)
 int viewer_run(const struct viewer_options *opt)
 {
     struct viewer v = { 0 };
+    u32 started;
 
     if (!viewer_load(opt->scene)) {
         return 1;
@@ -191,6 +192,12 @@ int viewer_run(const struct viewer_options *opt)
     v.hover = -1;
 
     if (opt->shot != NULL) {
+        u32 t;
+
+        /* Run the scene for --time ms at 60 frames a second. */
+        for (t = 0; t <= (u32)opt->time_ms; t += FRAME_MS) {
+            world_update(t);
+        }
         world_draw();   /* sets the view offsets the hit test needs */
         if (opt->cursor_x >= 0) {
             v.hover = viewer_hover(opt->cursor_x, opt->cursor_y);
@@ -212,6 +219,7 @@ int viewer_run(const struct viewer_options *opt)
         san_fatal("Unable to open the window");
     }
     input_init();
+    started = platform_ticks();
     for (;;) {
         u32 start = platform_ticks();
         u32 spent;
@@ -221,6 +229,7 @@ int viewer_run(const struct viewer_options *opt)
             break;
         }
         viewer_update(&v);
+        world_update(platform_ticks() - started);
         viewer_draw(&v);
         if (input_pointer_mode() && g_input.pointer_inside) {
             cursor_draw(g_input.pointer_x, g_input.pointer_y);

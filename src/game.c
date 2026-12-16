@@ -68,3 +68,16 @@ int game_flags_match(const s32 *flags, int count)
     }
     return 1;
 }
+
+static u32 s_rand_seed = 1;
+
+void game_srand(u32 seed)
+{
+    s_rand_seed = seed;
+}
+
+int game_rand(void)
+{
+    s_rand_seed = s_rand_seed * 214013u + 2531011u;
+    return (int)((s_rand_seed >> 16) & 0x7FFF);
+}

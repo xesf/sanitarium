@@ -27,4 +27,10 @@ void game_flags_reset(void);
  * clear. Object_isVisible (0x40AD10). */
 int game_flags_match(const s32 *flags, int count);
 
+/* The C library's rand() of the original (Microsoft's: 15 bits from a 32
+ * bit linear congruential generator), so random events have the same
+ * distribution. */
+int game_rand(void);
+void game_srand(u32 seed);
+
 #endif /* SAN_GAME_H */
