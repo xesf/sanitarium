@@ -11,10 +11,10 @@ is used (see [Credits](#credits)).
 The repository has no game data and no part of the original program. You
 need your own copy of the game, for example the GOG release.
 
-> Status: early. The resource packs, graphics, palettes and scene files
-> load, and a viewer scrolls through every scene background with the
-> keyboard, mouse or a gamepad. The game itself does not run yet. See
-> [docs/roadmap.md](docs/roadmap.md).
+> Status: the game starts as the original does (the logo, the menu, a
+> new game or a saved one) and its thirteen chapters run, with the
+> keyboard, mouse or a gamepad. It has not been played through from
+> start to end yet. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Goals
 
@@ -61,11 +61,12 @@ folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
 ## Run
 
 ```sh
-./sanitarium                 # the scene viewer, from the first chapter
+./sanitarium                 # the game: the logo, then the menu (or a new game)
+./sanitarium --scene=6       # straight into a scene, for development
 ./sanitarium --scene=6 --aspect=16:9   # 16:9 output (default 16:10)
 ./sanitarium --scene=6 --letterbox     # start in the original 4:3 view
 ./sanitarium --scene=17 --shot=out.ppm   # one frame to a file, no window
-make shots                   # every scene, 4:3 view, 16:10 and 16:9, in build/shots
+make shots                   # every scene and menu screen, 4:3 view, 16:10 and 16:9, in build/shots
 ```
 
 Controls (the whole list is in `docs/controls.md`):
@@ -81,7 +82,8 @@ Controls (the whole list is in `docs/controls.md`):
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
 | Debug menu (with `--debug`) | F1 | | Select + Start |
-| Quit (until the game's menu exists) | Escape | | Start |
+| Menu | Escape | | Start |
+| Quick save / quick load | F5 / F9 | | |
 
 `--debug` also gives the free camera (WASD, right stick) and Page Up /
 Page Down for the previous and next scene.
