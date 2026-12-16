@@ -39,7 +39,20 @@ struct channel {
     float left, right;
 };
 
+/* A stream of samples handed over as they are decoded (a movie's sound),
+ * kept in a ring of STREAM_SIZE frames. */
+enum { STREAM_SIZE = 1 << 18 };
+
+struct stream {
+    s16 *ring;          /* STREAM_SIZE frames of `channels` samples */
+    int channels;
+    u32 step, frac;
+    u32 read, write;    /* frames, wrapping */
+    float gain;
+};
+
 static struct channel s_channels[CHANNELS];
+static struct stream s_stream;
 static struct channel s_music;
 static int s_output;
 static int s_ready;
@@ -154,6 +167,33 @@ static void mix_channel(struct channel *c, s32 *acc, int frames)
     }
 }
 
+static void mix_stream(s32 *acc, int frames)
+{
+    struct stream *st = &s_stream;
+    int i;
+
+    for (i = 0; i < frames && st->read != st->write; i++) {
+        u32 at = st->read % STREAM_SIZE, next = (st->read + 1) % STREAM_SIZE;
+        int c = st->channels - 1;
+        int l0 = st->ring[at * 2], r0 = st->ring[at * 2 + (u32)c];
+        int l1 = l0, r1 = r0, step;
+
+        if (st->read + 1 != st->write) {
+            l1 = st->ring[next * 2];
+            r1 = st->ring[next * 2 + (u32)c];
+        }
+        acc[2 * i] += (s32)((float)(l0 + (int)(((s32)(l1 - l0) * (s32)st->frac) >> 16)) * st->gain);
+        acc[2 * i + 1] += (s32)((float)(r0 + (int)(((s32)(r1 - r0) * (s32)st->frac) >> 16)) * st->gain);
+        step = (int)((st->frac + st->step) >> 16);
+        st->frac = (st->frac + st->step) & 0xFFFF;
+        if ((u32)step > st->write - st->read) {
+            st->read = st->write;
+        } else {
+            st->read += (u32)step;
+        }
+    }
+}
+
 static void mix(s16 *out, int frames, void *user)
 {
     static s32 acc[2 * 4096];
@@ -171,6 +211,9 @@ static void mix(s16 *out, int frames, void *user)
         }
         if (s_music.id != 0) {
             mix_channel(&s_music, acc, n);
+        }
+        if (s_stream.ring != NULL) {
+            mix_stream(acc, n);
         }
         for (i = 0; i < 2 * n; i++) {
             out[2 * done + i] = (s16)SAN_MIN(SAN_MAX(acc[i], -32768), 32767);
@@ -485,4 +528,53 @@ int sound_isqrt(u32 value)
         bit >>= 2;
     }
     return (int)r;
+}
+
+void sound_stream_open(int rate, int channels, float gain)
+{
+    s16 *ring = malloc(sizeof(s16) * 2 * STREAM_SIZE);
+
+    sound_stream_close();
+    if (ring == NULL || rate <= 0) {
+        free(ring);
+        return;
+    }
+    lock();
+    memset(&s_stream, 0, sizeof(s_stream));
+    s_stream.channels = channels == 2 ? 2 : 1;
+    s_stream.step = (u32)(((u64)(u32)rate << 16) / OUTPUT_RATE);
+    s_stream.gain = gain;
+    s_stream.ring = ring;
+    unlock();
+}
+
+void sound_stream_push(const s16 *samples, int count)
+{
+    struct stream *st = &s_stream;
+    int frames, i;
+
+    if (st->ring == NULL || !s_output) {
+        return;
+    }
+    frames = count / st->channels;
+    lock();
+    for (i = 0; i < frames && st->write - st->read < STREAM_SIZE; i++) {
+        u32 at = st->write % STREAM_SIZE;
+
+        st->ring[at * 2] = samples[i * st->channels];
+        st->ring[at * 2 + 1] = samples[i * st->channels + st->channels - 1];
+        st->write++;
+    }
+    unlock();
+}
+
+void sound_stream_close(void)
+{
+    s16 *ring;
+
+    lock();
+    ring = s_stream.ring;
+    memset(&s_stream, 0, sizeof(s_stream));
+    unlock();
+    free(ring);
 }

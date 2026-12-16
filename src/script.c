@@ -796,7 +796,8 @@ static void play_movie(struct run *r, u8 *cmd)
         r->yield = 1;
         if (g_world.matte == 0) {
             cursor_hide();
-            not_written("the grey palette of movies");
+            memcpy(g_world.matte_grey, g_screen.palette, sizeof(g_world.matte_grey));
+            screen_grey_of(world_scene_palette(), g_world.matte_grey);
             g_world.matte_movie = 1;
             g_world.matte = 1;
             g_world.matte_var2 = 0;
@@ -806,16 +807,7 @@ static void play_movie(struct run *r, u8 *cmd)
         }
         return;
     }
-    {
-        const u8 *area = scene_action(&g_world.file, get(actor_at(g_world.player), ACTOR_AREA));
-        resource_id pal = 0;
-
-        if (get(actor_at(g_world.player), ACTOR_AREA) >= 0
-            && get(actor_at(g_world.player), ACTOR_AREA) < scene_action_count(&g_world.file)) {
-            pal = rd_u32(area + ACTION_PALETTE);
-        }
-        screen_load_palette(pal != 0 ? pal : rd_u32(g_world.file.world + WS_PALETTE));
-    }
+    screen_load_palette(world_scene_palette());
     g_world.matte = 0;
     r->yield = 0;
     if (!g_world.matte_sound) {

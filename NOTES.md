@@ -285,7 +285,7 @@ placed by the machine code (queue at 0x543428):
   and the floor of area 49 is open (game flags 3 .. 6 clear). The chain
   was checked in SCN.009: `--flags=233,289 --place=1000,280 --script=46`
   walks, animates, runs the matte bars and enters SCN.010.
-- Not yet: movies and the matte bars (the state runs, nothing is drawn),
+- Not yet:
   encounters, puzzles, the menu, reflections (0x5D), chapter 9's player
   change, the grey palette (0x3B).
 
@@ -327,6 +327,23 @@ placed by the machine code (queue at 0x543428):
 - The speech packs RES.104 / 204 / 304 are the same file on each CD; 13
   of their offsets go back to earlier data from entry 1004 on, so an
   entry's size is up to the next larger offset.
+
+## Movies (checked)
+
+- Vids/MOVnnn.SMK, all "SMK2": 640 x 160 with interlaced lines (shown
+  640 x 320 at y 80), except mov000 (640 x 320), 66.66 ms a frame, one
+  track of 16 bit mono 22050 Hz compressed sound. All 40 files decode to
+  their last frame; sound length matches the frames (MOV004: 10.26 s
+  for 154 frames).
+- Captions: vids.cap, [MOVnnn] CAPTION = "first last index" triples; the
+  text is pack 0 entry 0x445810[movie] + index (47 entries, checked
+  against the exe), font 0x80010039, drawn from row 400.
+- The movie plays in the matte state at 85 (Encounter_drawScreen): the
+  bars grow 4 a frame with the palette moving to grey (/85), then shrink
+  from 90 to 170 with it moving back (/80). The bars cover the whole
+  wide view.
+- Volume: Utils_convertVolume makes "Cinematic Volume" (-500) linear,
+  32768 at 0.
 
 ## Draw order (checked)
 

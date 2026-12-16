@@ -179,7 +179,9 @@ void screen_fade_to_colour(int index, int steps, int ms);
 int screen_fade_running(void);
 void screen_fade_stop(void);
 
-/* sntrm.exe 0x4071D0 Screen_makeGreyPalette: the palette of `id` in grey. */
+/* sntrm.exe 0x4071D0 Screen_makeGreyPalette: the palette of `id` in
+ * grey, into `rgb`; screen_grey_palette shows it. */
+void screen_grey_of(resource_id id, u8 *rgb);
 void screen_grey_palette(resource_id id);
 
 /* Hands the frame (and the palette, if it changed) to the platform. */

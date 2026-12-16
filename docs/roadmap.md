@@ -57,7 +57,8 @@ which come with the rest of the game.
 - [x] Music (`Music/MUS.xxx`), speech (packs 3 and 4), subtitles,
       ambient and object sounds. Not yet: the other chapters' item names
       (`Reaction_chapter2` ..), the actors' own sounds.
-- [ ] Smacker decoder and `Movie_`.
+- [x] Smacker decoder and `Movie_`, the captions (vids.cap), the matte
+      bars and the grey fade around movies.
 
 ## 5. Direct control
 
@@ -81,6 +82,11 @@ See `controls.md`.
       that must stay hidden.
 - [ ] Fixed screens drawn centred, with extension art.
 - [ ] The extension art tool and format (`widescreen.md`).
+- [ ] Smoother turns: generated in-between frames for the player's
+      sprites between his 8 directions (and maybe more walk frames), as
+      optional extension art in its own pack; off by default, the
+      original frames untouched, the engine picking the in-betweens only
+      when the pack is there.
 
 ## Releases
 

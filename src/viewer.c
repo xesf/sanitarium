@@ -24,6 +24,7 @@
 #include "cursor.h"
 #include "game.h"
 #include "input.h"
+#include "movie.h"
 #include "polygon.h"
 #include "screen.h"
 #include "script.h"
@@ -352,6 +353,17 @@ int viewer_run(const struct viewer_options *opt)
         wr_s32(g_world.file.world + WS_MOTION, 0);
     }
 
+    if (opt->shot != NULL && opt->movie >= 0) {
+        int ok = movie_shot(opt->movie, opt->time_ms);
+
+        if (ok && !screen_write_ppm(opt->shot)) {
+            fprintf(stderr, "cannot write %s\n", opt->shot);
+            ok = 0;
+        }
+        world_leave();
+        sound_shutdown();
+        return ok ? 0 : 1;
+    }
     if (opt->shot != NULL) {
         u32 t;
 
@@ -448,6 +460,12 @@ int viewer_run(const struct viewer_options *opt)
         san_fatal("Unable to open the window");
     }
     input_init();
+    if (opt->movie >= 0 && !movie_play(opt->movie)) {
+        platform_video_shutdown();
+        world_leave();
+        sound_shutdown();
+        return 0;
+    }
     started = platform_ticks();
     for (;;) {
         u32 start = platform_ticks();

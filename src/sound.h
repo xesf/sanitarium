@@ -66,6 +66,13 @@ int sound_play_music(resource_id id, int volume);
 int sound_set_music_volume(int volume);
 int sound_music_volume(void);
 
+/* A stream of 16 bit samples played in the order they come, for a
+ * movie's sound (SmackSoundOnOff and the Smacker library's own
+ * DirectSound buffer). `gain` is linear, 1 as recorded. */
+void sound_stream_open(int rate, int channels, float gain);
+void sound_stream_push(const s16 *samples, int count);
+void sound_stream_close(void);
+
 /* sntrm.exe 0x432CA0 Sound_getAdjustedVolume: the integer square root. */
 int sound_isqrt(u32 value);
 

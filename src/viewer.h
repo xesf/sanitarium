@@ -27,6 +27,7 @@ struct viewer_options {
     int field_638;          /* --shot: set the player's field 0x638 */
     int flags[8];           /* --shot: game flags to set (0: none) */
     int mute;               /* --mute: no audio output */
+    int movie;              /* --movie: play this movie; -1: none */
     int items[8];           /* --shot: the player's items (0: none) */
 };
 

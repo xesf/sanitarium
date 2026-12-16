@@ -10,6 +10,7 @@
 #include "cursor.h"
 #include "game.h"
 #include "graphic.h"
+#include "movie.h"
 #include "polygon.h"
 #include "screen.h"
 #include "script.h"
@@ -627,40 +628,99 @@ void world_update_camera(void)
     world_set_camera(SAN_MAX(x, 0), SAN_MAX(y, 0));
 }
 
-/* sntrm.exe 0x406D20 Encounter_drawScreen, the state only: the bars grow
- * by 4 a frame to 84, the movie plays at 85 (not yet: skipped), then they
- * go to 170, or to 90 and grow back to 170 when the scene's sound comes
- * back. Not yet: the bars, the palette fades, the movie. */
+resource_id world_scene_palette(void)
+{
+    int area = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_AREA);
+    resource_id pal = 0;
+
+    if (area >= 0 && area < scene_action_count(&g_world.file)) {
+        pal = rd_u32(scene_action(&g_world.file, area) + ACTION_PALETTE);
+    }
+    return pal != 0 ? pal : rd_u32(g_world.file.world + WS_PALETTE);
+}
+
+/* The scene's palette moved `num` / `den` of the way from `from` to `to`
+ * (C's truncating division, as the original's). */
+static void matte_palette(const u8 *from, const u8 *to, int num, int den)
+{
+    u8 rgb[768];
+    int i;
+
+    for (i = 0; i < 768; i++) {
+        rgb[i] = (u8)(from[i] - num * (from[i] - to[i]) / den);
+    }
+    screen_set_palette(rgb);
+}
+
+static void scene_rgb(u8 *rgb)
+{
+    memcpy(rgb, g_screen.palette, 768);
+    graphic_palette(world_scene_palette(), rgb);
+}
+
+/* sntrm.exe 0x406D20 Encounter_drawScreen, each frame while the bars are
+ * up: they grow by 4 a frame to 84 with the scene fading to grey; at 85
+ * the movie plays; then they stay (170), or (with the scene's sound) go
+ * from 90 to 170 shrinking, the grey fading back. world_draw draws them
+ * (matte_bars) over the scene. */
 void world_matte_step(void)
 {
-    static int said;
+    u8 main[768];
 
-    if (!said) {
-        said = 1;
-        san_log("matte bars and movies not drawn yet\n");
-    }
     if (!g_world.matte_init) {
         g_world.matte = 85;
     }
     if (g_world.matte < 84) {
+        g_world.matte_bars = g_world.matte;
         g_world.matte += 4;
+        scene_rgb(main);
+        matte_palette(main, g_world.matte_grey, g_world.matte, 85);
     } else if (g_world.matte == 85) {
-        if (!g_world.matte_init) {
+        if (g_world.matte_init) {
+            g_world.matte_bars = 82;
+            screen_set_palette(g_world.matte_grey);
+        } else {
             g_world.matte_init = 1;
+            g_world.matte_bars = 240;
         }
         if (g_world.matte_movie) {
-            san_log("movie %d not played (no movie player yet)\n", g_world.movie);
-            g_world.matte = g_world.matte_sound ? 90 : 170;
+            if (!g_world.matte_var2) {
+                sound_play_music(0, 0);
+            }
+            if (!g_script_headless) {
+                if (!movie_play(g_world.movie)) {
+                    g_world.next_scene = -1;
+                }
+            } else {
+                san_log("movie %d (not played in a --shot)\n", g_world.movie);
+            }
+            if (g_world.matte_sound) {
+                g_world.matte_bars = 82;
+                screen_set_palette(g_world.matte_grey);
+                if (!g_world.matte_var2 && rd_s32(g_world.file.world + WS_MUSIC_CURRENT) != MUSIC_NONE
+                    && resource_pack_exists(2)) {
+                    sound_play_music(music_id(rd_s32(g_world.file.world + WS_MUSIC_CURRENT)),
+                                     g_sound_music_volume);
+                }
+                g_world.matte = 90;
+            } else {
+                g_world.matte = 170;
+                g_world.matte_bars = 240;
+            }
         } else {
             g_world.matte = 170;
         }
     } else if (g_world.matte >= 170) {
+        /* The screen is left as it was (the bars stay). */
         if (g_world.encounter) {
             g_world.matte = 0;
             cursor_show();
         }
     } else {
+        g_world.matte_bars = 172 - g_world.matte;
         g_world.matte += 4;
+        scene_rgb(main);
+        matte_palette(g_world.matte_grey, main, g_world.matte - 90, 80);
     }
 }
 
@@ -1394,6 +1454,12 @@ void world_draw(void)
         const u8 *p = scene_actor(&g_world.file, g_world.player);
 
         speech_draw(rd_s32(p + ACTOR_Y1) - world_camera_y());
+    }
+    /* Screen_drawWideScreenBars (0x407190): across the whole view, not
+     * only the 640 middle. */
+    if (g_world.matte > 0 && g_world.matte_bars > 0) {
+        screen_fill_rect(0, 0, g_screen.width, g_world.matte_bars, 0);
+        screen_fill_rect(0, g_screen.height - g_world.matte_bars, g_screen.width, g_world.matte_bars, 0);
     }
 }
 

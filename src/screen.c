@@ -835,24 +835,31 @@ void screen_fade_to_colour(int index, int steps, int ms)
 }
 
 /* sntrm.exe 0x4071D0 Screen_makeGreyPalette: each entry becomes
- * (r + g + b) * 4 / 3 of its 6 bit values. The original covers 256
- * entries from the start of the block. */
-void screen_grey_palette(resource_id id)
+ * (r + g + b) * 4 / 3 of its 6 bit values, into `rgb` (the rest of
+ * `rgb` is left). The original covers 256 entries from the start of the
+ * block. */
+void screen_grey_of(resource_id id, u8 *rgb)
 {
     int count, first, i;
     const u8 *pal = graphic_palette_data(id, &count, &first);
-    u8 rgb[256 * 3];
 
     if (pal == NULL) {
         return;
     }
-    memcpy(rgb, g_screen.palette, sizeof(rgb));
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < count && i < 256; i++) {
         const u8 *in = pal + 4 + 3 * i;
         u8 grey = (u8)((in[0] + in[1] + in[2]) * 4 / 3);
 
         rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = grey;
     }
+}
+
+void screen_grey_palette(resource_id id)
+{
+    u8 rgb[256 * 3];
+
+    memcpy(rgb, g_screen.palette, sizeof(rgb));
+    screen_grey_of(id, rgb);
     screen_fade_stop();
     screen_set_palette(rgb);
 }

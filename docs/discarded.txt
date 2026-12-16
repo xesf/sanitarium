@@ -68,3 +68,7 @@
 00431A20 DirectSound: doubles 11025 Hz sounds to 22050 Hz; the mixer steps at any rate
 00431110 DirectSound: ends the music thread
 00430F90 DirectSound: refills the streamed music buffer
+
+# Movies: the Smacker library drew into a DirectDraw surface.
+00433490 DirectDraw: blits the movie surface; movie.c draws into the frame
+004362E0 DirectDraw: clears the movie surface; movie.c clears the frame
