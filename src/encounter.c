@@ -40,6 +40,25 @@ enum {
     KEYWORD_NUMBER = 0x0FFF
 };
 
+/* The encounters with their own code here, their objects (by their
+ * names in the scene) and the flags they read. */
+enum {
+    ENCOUNTER_MARIA = 5,            /* SCN.006 */
+    ENCOUNTER_NPC_026 = 37,         /* SCN.007 */
+    ENCOUNTER_59 = 59,              /* SCN.008: its portrait by flags 353 .. 355 */
+    OBJ_MARIA_POINTS_LEFT = 1200,
+    OBJ_MARIA_POINTS_RIGHT = 1201,
+    OBJ_NPC_026_TALKING = 862,
+    OBJ_NPC_026_TALK_SQ = 1038,
+    OBJ_CAVE = 1763,                /* SCN.012 */
+    FLAG_MARIA_POINTS_LEFT = 262,
+    FLAG_353 = 353,                 /* set by SCN.008's script 150 */
+    FLAG_354 = 354,                 /* script 127 */
+    FLAG_355 = 355,                 /* script 153 */
+    FLAG_470 = 470,                 /* set by SCN.007's scripts 44 and 45: no swap of NPC 026 */
+    FLAG_IN_CAVE = 528              /* chapter8.c's FLAG_ACTORS_QUIET: drawn over the cave */
+};
+
 /* sntrm.exe 0x411CA0 Config_EncounterSubtitlesEnabled */
 int g_encounter_subtitles = 1;
 
@@ -312,43 +331,43 @@ static void setup_entities(int type)
         return;
     }
     if (type == 4) {
-        if (s.index == 37) {
+        if (s.index == ENCOUNTER_NPC_026) {
             int v = encounter_variable(3);
 
             if (v == 0) {
                 world_object_disable(s.object1);
                 world_object_start(s.object2, rd_u32(world_object_by_id(s.object2) + OBJ_FLAGS));
-            } else if (v == 1 && !game_flag_get(470)) {
-                world_object_disable(862);
-                world_object_start(1038, rd_u32(world_object_by_id(1038) + OBJ_FLAGS));
+            } else if (v == 1 && !game_flag_get(FLAG_470)) {
+                world_object_disable(OBJ_NPC_026_TALKING);
+                world_object_start(OBJ_NPC_026_TALK_SQ, rd_u32(world_object_by_id(OBJ_NPC_026_TALK_SQ) + OBJ_FLAGS));
             }
         } else {
             world_object_disable(s.object1);
             world_object_start(s.object2, rd_u32(world_object_by_id(s.object2) + OBJ_FLAGS));
         }
     } else if (type == 8) {
-        if (s.index == 37) {
+        if (s.index == ENCOUNTER_NPC_026) {
             int v = encounter_variable(3);
 
             if (v == 0) {
                 world_object_disable(s.object2);
                 world_object_start(s.object1, rd_u32(world_object_by_id(s.object1) + OBJ_FLAGS));
-            } else if (v == 1 && !game_flag_get(470)) {
-                world_object_disable(1038);
-                world_object_start(862, rd_u32(world_object_by_id(862) + OBJ_FLAGS));
+            } else if (v == 1 && !game_flag_get(FLAG_470)) {
+                world_object_disable(OBJ_NPC_026_TALK_SQ);
+                world_object_start(OBJ_NPC_026_TALKING, rd_u32(world_object_by_id(OBJ_NPC_026_TALKING) + OBJ_FLAGS));
             }
-        } else if (s.index == 5) {
-            if (!game_flag_get(262)) {
-                s.object1 = 1201;
+        } else if (s.index == ENCOUNTER_MARIA) {
+            if (!game_flag_get(FLAG_MARIA_POINTS_LEFT)) {
+                s.object1 = OBJ_MARIA_POINTS_RIGHT;
                 world_object_disable(s.object2);
-                world_object_disable(1200);
+                world_object_disable(OBJ_MARIA_POINTS_LEFT);
                 world_object_start(s.object1, rd_u32(world_object_by_id(s.object1) + OBJ_FLAGS));
                 return;
             }
             world_object_disable(s.object2);
             world_object_disable(s.object1);
-            s.object1 = 1200;
-            world_object_start(s.object1, rd_u32(world_object_by_id(1200) + OBJ_FLAGS));
+            s.object1 = OBJ_MARIA_POINTS_LEFT;
+            world_object_start(s.object1, rd_u32(world_object_by_id(OBJ_MARIA_POINTS_LEFT) + OBJ_FLAGS));
         } else {
             world_object_disable(s.object2);
             world_object_start(s.object1, rd_u32(world_object_by_id(s.object1) + OBJ_FLAGS));
@@ -772,10 +791,10 @@ static void init_portraits(void)
     init_portrait(&s.portrait[0], one, 3);
     slot = s.index >= 0 && s.index < 80 ? other[s.index] : 0;
     two = scene_graphic(slot);
-    if (s.index == 59) {
-        if (game_flag_get(353)) two = scene_graphic(16);
-        else if (game_flag_get(354)) two = scene_graphic(23);
-        else if (game_flag_get(355)) two = scene_graphic(24);
+    if (s.index == ENCOUNTER_59) {
+        if (game_flag_get(FLAG_353)) two = scene_graphic(16);
+        else if (game_flag_get(FLAG_354)) two = scene_graphic(23);
+        else if (game_flag_get(FLAG_355)) two = scene_graphic(24);
     }
     if (missing(scene_graphic(slot))) {
         if (chapter == 1) {
@@ -1239,8 +1258,8 @@ static int draw_background(void)
     o->x = s.x;
     o->y = s.y;
     o->table = 1;
-    if (game_flag_get(528)) {
-        o->under = rd_u32(world_object_by_id(1763) + OBJ_RESOURCE);
+    if (game_flag_get(FLAG_IN_CAVE)) {
+        o->under = rd_u32(world_object_by_id(OBJ_CAVE) + OBJ_RESOURCE);
         o->under_x = o->under_y = 0;
     } else {
         o->under = rd_u32(g_world.file.world + WS_BACKGROUND);

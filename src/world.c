@@ -1786,8 +1786,8 @@ void world_draw(void)
         text_load_font(rd_u32(g_world.file.world + WS_FONT1));
         text_draw_centered(view_x(s_count.x), view_y(s_count.y), s_count.width, s_count.text);
     }
-    /* Scene_update's end: rain in chapter 5 while flag 249 is set. */
-    if (rd_u32(g_world.file.world + WS_CHAPTER) == 5 && game_flag_get(249)) {
+    /* Scene_update's end: rain in chapter 5 while GAME_FLAG_RAIN is set. */
+    if (rd_u32(g_world.file.world + WS_CHAPTER) == 5 && game_flag_get(GAME_FLAG_RAIN)) {
         world_draw_rain(g_world.view_x, g_world.view_y, w, h);
     }
     {

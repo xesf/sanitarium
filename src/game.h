@@ -16,7 +16,10 @@
  * named in its file. */
 enum {
     GAME_FLAG_SCRIPT_BUSY = 183,    /* scripts run, or a line is waited on: no idle line */
-    GAME_FLAG_SPEECH_HELD = 219     /* Escape does not cut the line short */
+    GAME_FLAG_4 = 4,                /* set as a new game starts (after the intro) */
+    GAME_FLAG_12 = 12,              /* likewise */
+    GAME_FLAG_SPEECH_HELD = 219,    /* Escape does not cut the line short */
+    GAME_FLAG_RAIN = 249            /* chapter 5: rain over the scene */
 };
 
 /* sntrm.exe 0x407C90 Game_setGameFlag, 0x407CD0 Game_clearGameFlag,

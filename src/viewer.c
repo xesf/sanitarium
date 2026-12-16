@@ -621,8 +621,8 @@ static int viewer_new_game(struct viewer *v, int headless)
     }
     world_play_music();
     screen_clear(0);
-    game_flag_set(4);
-    game_flag_set(12);
+    game_flag_set(GAME_FLAG_4);
+    game_flag_set(GAME_FLAG_12);
     sound_play(SOUND_INTRO_VOICE, 0, g_sound_voice_volume, 0);
     s_intro_voice = 1;
     cursor_show();
