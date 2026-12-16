@@ -46,7 +46,6 @@ enum {
 
 /* Flags */
 enum {
-    FLAG_TALKING = 219,
     FLAG_AWAKE = 560,
     FLAG_STAGGER = 561,
     FLAG_STAGGER_BLOCK = 562,
@@ -60,7 +59,26 @@ enum {
     FLAG_SWING = 582,
     FLAG_SWING_AREA = 583,
     FLAG_FIELD = 708,
-    FLAG_ITEMS = 1099
+    FLAG_ITEMS = 1099,
+    FLAG_564 = 564,             /* set by script 4; cleared as the flicker ends */
+    FLAG_596 = 596,             /* set as OBJECT_FADE plays through */
+    FLAG_DEAD_10 = 563,         /* a rising creature struck: actors 10 .. 13 */
+    FLAG_DEAD_11 = 724,
+    FLAG_DEAD_12 = 727,
+    FLAG_DEAD_13 = 730
+};
+
+/* Actors, by their roles here */
+enum {
+    ACTOR_MAX = 0,
+    ACTOR_GETTING_UP = 1,       /* Max getting up after a fall */
+    ACTOR_DROPPER_FIRST = 2,    /* 2 .. 8, 16 and 17 drop from above */
+    ACTOR_DROPPER_LAST = 8,
+    ACTOR_ITEMS = 9,            /* holds the items */
+    ACTOR_RISER_FIRST = 10,     /* 10 .. 15 come out of the ground */
+    ACTOR_RISER_LAST = 15,
+    ACTOR_DROPPER_16 = 16,
+    ACTOR_DROPPER_17 = 17
 };
 
 /* Objects and areas */
@@ -145,7 +163,7 @@ static void bitten(void)
 {
     int n;
 
-    actor_update_status(0, ACTOR_STATUS_16);
+    actor_update_status(ACTOR_MAX, ACTOR_STATUS_16);
     ws_set(WS_HITS, ws(WS_HITS) + 1);
     for (n = SOUND_HUM_0; n < SOUND_HUM_0 + 3; n++) {
         sound_stop(scene_sound(n));
@@ -160,7 +178,7 @@ static void drift(int x, int y, int i)
     int ax = feet_x(i), ay = feet_y(i), dy = abs(ay - y), dir;
 
     (void)x;
-    if (visible(1)) {
+    if (visible(ACTOR_GETTING_UP)) {
         return;
     }
     if (dy > 5) {
@@ -234,7 +252,7 @@ static void drop(int i, int ready, int start, int fallen, int landed, const int 
         game_flag_set(landed);
         set(i, ACTOR_FRAME, 0);
         actor_update_status(i, ACTOR_STATUS_12);
-        if (i >= 8 && i <= 9) {
+        if (i >= ACTOR_DROPPER_LAST && i <= ACTOR_ITEMS) {
             set(i, ACTOR_KIND, 1);
         }
         set(i, ACTOR_Y1, 0);
@@ -310,11 +328,11 @@ static void field(void)
     };
     int k;
 
-    if (visible(0) && game_flag_get(FLAG_FIELD)) {
+    if (visible(ACTOR_MAX) && game_flag_get(FLAG_FIELD)) {
         int hits = ws(WS_HITS);
 
         if (!sound_is_playing(speech_sound())) {
-            game_flag_clear(FLAG_TALKING);
+            game_flag_clear(GAME_FLAG_SPEECH_HELD);
         }
         if (hits >= 0 && hits <= 2 && !sound_is_playing(scene_sound(SOUND_HUM_0 + hits))) {
             sound_play(scene_sound(SOUND_HUM_0 + hits), 0, g_sound_sfx_volume, 0);
@@ -322,25 +340,25 @@ static void field(void)
     }
     if (flag_clear(FLAG_ITEMS)) {
         game_flag_set(FLAG_ITEMS);
-        set(9, ACTOR_REACTIONS, 1);
-        set(9, ACTOR_REACTIONS + 4, 2);
-        set(9, ACTOR_REACTIONS + 8, 3);
+        set(ACTOR_ITEMS, ACTOR_REACTIONS, 1);
+        set(ACTOR_ITEMS, ACTOR_REACTIONS + 4, 2);
+        set(ACTOR_ITEMS, ACTOR_REACTIONS + 8, 3);
     }
     if (game_flag_get(FLAG_STAGGER) && flag_clear(FLAG_STAGGER_BLOCK)) {
         int s = player_status();
 
         if (s != ACTOR_STATUS_16 && s != ACTOR_STATUS_17 && s != ACTOR_STATUS_15
             && s != ACTOR_STATUS_13) {
-            actor_update_status(0, ACTOR_STATUS_15);
+            actor_update_status(ACTOR_MAX, ACTOR_STATUS_15);
         }
         game_flag_clear(FLAG_STAGGER);
     }
     if (s_rise_at != -1 && due(s_rise_at)) {
         s_rise_at = -1;
-        script_actor_show(1);
-        set(1, ACTOR_X1, feet_x(0) - get(1, ACTOR_X2));
-        set(1, ACTOR_Y1, feet_y(0) - get(1, ACTOR_Y2));
-        actor_update_status(1, ACTOR_STATUS_12);
+        script_actor_show(ACTOR_GETTING_UP);
+        set(ACTOR_GETTING_UP, ACTOR_X1, feet_x(ACTOR_MAX) - get(ACTOR_GETTING_UP, ACTOR_X2));
+        set(ACTOR_GETTING_UP, ACTOR_Y1, feet_y(ACTOR_MAX) - get(ACTOR_GETTING_UP, ACTOR_Y2));
+        actor_update_status(ACTOR_GETTING_UP, ACTOR_STATUS_12);
     }
     for (k = 0; k < 4; k++) {
         rise(risers[k].actor, risers[k].when, risers[k].risen, risers[k].dead,
@@ -360,16 +378,16 @@ void chapter11_spec(u8 *o, int actor)
 
     if (actor != -1) {
         /* Actor 1: Max getting up after a fall, while actor 0 is away. */
-        if (actor == 1 && !visible(0)) {
+        if (actor == ACTOR_GETTING_UP && !visible(ACTOR_MAX)) {
             if (flag_clear(FLAG_AWAKE)) {
-                set(1, ACTOR_FRAME, (get(1, ACTOR_FRAME) + 1) % get(1, ACTOR_FRAME_COUNT));
+                set(ACTOR_GETTING_UP, ACTOR_FRAME, (get(ACTOR_GETTING_UP, ACTOR_FRAME) + 1) % get(ACTOR_GETTING_UP, ACTOR_FRAME_COUNT));
             }
-            if (due(ws(WS_WAKE_AT)) && get(1, ACTOR_FRAME) == 0
+            if (due(ws(WS_WAKE_AT)) && get(ACTOR_GETTING_UP, ACTOR_FRAME) == 0
                 && flag_clear(FLAG_AWAKE)) {
                 game_flag_set(FLAG_AWAKE);
-                script_actor_hide(1);
-                actor_update_status(1, ACTOR_STATUS_ENABLED);
-                actor_update_status(0, ACTOR_STATUS_ENABLED);
+                script_actor_hide(ACTOR_GETTING_UP);
+                actor_update_status(ACTOR_GETTING_UP, ACTOR_STATUS_ENABLED);
+                actor_update_status(ACTOR_MAX, ACTOR_STATUS_ENABLED);
                 ws_set(WS_HITS, 0);
                 script_queue(rd_s32(scene_action(&g_world.file, world_action_index(AREA_WAKE))
                                     + ACTION_SCRIPT), 1);
@@ -398,16 +416,16 @@ void chapter11_spec(u8 *o, int actor)
     case OBJECT_FADE:
         if (frame == rd_s32(o + OBJ_FRAME_COUNT) - 1) {
             game_flag_clear(FLAG_LIGHT_FADE);
-            game_flag_set(596);
+            game_flag_set(FLAG_596);
         } else if (frame == 40) {
-            game_flag_set(FLAG_TALKING);
+            game_flag_set(GAME_FLAG_SPEECH_HELD);
             speech_play_player(134);
         }
         break;
     case OBJECT_FLICKER_END:
         wr_s32(o + OBJ_FRAME, ++frame);
         if (frame >= rd_s32(o + OBJ_FRAME_COUNT)) {
-            game_flag_clear(564);
+            game_flag_clear(FLAG_564);
             speech_play_player(0);
             wr_s32(o + OBJ_FRAME, 0);
             game_flag_set(FLAG_LIGHT_NEXT);
@@ -525,7 +543,7 @@ static void rise_up(int i)
         actor_update_status(i, ACTOR_STATUS_14);
         ws_set(WS_TICKS + 4 * i, now() + game_rand() % 4000);
     }
-    drift(feet_x(0), feet_y(0) - 5, i);
+    drift(feet_x(ACTOR_MAX), feet_y(ACTOR_MAX) - 5, i);
 }
 
 /* sntrm.exe 0x41E7F0 Actor_updateStatus14_Chapter11: a creature
@@ -533,7 +551,7 @@ static void rise_up(int i)
  * near, bites (15). */
 static void wait_bite(int i)
 {
-    int px = feet_x(0), py = feet_y(0) - 5;
+    int px = feet_x(ACTOR_MAX), py = feet_y(ACTOR_MAX) - 5;
 
     if (ws(WS_TICKS + 4 * i) == UNSET) {
         ws_set(WS_TICKS + 4 * i, now() + game_rand() % 4000);
@@ -544,7 +562,7 @@ static void wait_bite(int i)
         if (distance(px, py, feet_x(i), feet_y(i)) >= REACH) {
             ws_set(WS_TICKS + 4 * i, now() + game_rand() % 1000 + 2000);
         } else {
-            int s = get(0, ACTOR_STATUS);
+            int s = get(ACTOR_MAX, ACTOR_STATUS);
 
             if (s == ACTOR_STATUS_12 || s == ACTOR_STATUS_14 || s == ACTOR_STATUS_15) {
                 actor_update_status(i, ACTOR_STATUS_15);
@@ -558,7 +576,7 @@ static void wait_bite(int i)
  * lands at frame 14 if Max is still in reach. */
 static void bite(int i)
 {
-    int px = feet_x(0), py = feet_y(0) - 5, f;
+    int px = feet_x(ACTOR_MAX), py = feet_y(ACTOR_MAX) - 5, f;
 
     drift(px, py, i);
     f = get(i, ACTOR_FRAME) + 1;
@@ -594,11 +612,11 @@ static void swing(void)
                    && distance(feet_x(t), feet_y(t), feet_x(p), feet_y(p)) < REACH
                    && (get(t, ACTOR_STATUS) == ACTOR_STATUS_15
                        || get(t, ACTOR_STATUS) == ACTOR_STATUS_14)) {
-            static const int dead[4] = { 563, 724, 727, 730 };
+            static const int dead[4] = { FLAG_DEAD_10, FLAG_DEAD_11, FLAG_DEAD_12, FLAG_DEAD_13 };
 
             sfx(SOUND_SWING, 0);
-            if (t >= 10 && t <= 13) {
-                game_flag_set(dead[t - 10]);
+            if (t >= ACTOR_RISER_FIRST && t <= ACTOR_RISER_FIRST + 3) {
+                game_flag_set(dead[t - ACTOR_RISER_FIRST]);
             }
             actor_update_status(t, ACTOR_STATUS_17);
         }
@@ -626,10 +644,10 @@ static void stagger(void)
     if (get(p, ACTOR_FRAME) > get(p, ACTOR_FRAME_COUNT) - 1) {
         if (ws(WS_HITS) >= 3) {
             set(p, ACTOR_FRAME, 0);
-            actor_update_status(0, ACTOR_STATUS_17);
+            actor_update_status(ACTOR_MAX, ACTOR_STATUS_17);
             s_rise_at = now() + 2000;
         } else {
-            actor_update_status(0, ACTOR_STATUS_14);
+            actor_update_status(ACTOR_MAX, ACTOR_STATUS_14);
         }
     }
 }
@@ -639,7 +657,7 @@ static void stagger(void)
 static void fall_done(void)
 {
     cursor_hide();
-    script_actor_hide(0);
+    script_actor_hide(ACTOR_MAX);
     set(1, ACTOR_FRAME, 0);
     ws_set(WS_WAKE_AT, now() + 3000);
 }
@@ -657,7 +675,7 @@ static void die(int i)
         actor_update_status(i, ACTOR_STATUS_14);
         script_actor_hide(i);
         if (abs(game_rand()) % 2 == 1) {
-            game_flag_set(FLAG_TALKING);
+            game_flag_set(GAME_FLAG_SPEECH_HELD);
             speech_play_player(133);
         }
     }
@@ -669,21 +687,21 @@ int chapter11_update(int i)
 
     switch (s) {
     case ACTOR_STATUS_12:
-        if (i == 1) {
-            chapter11_spec(NULL, 1);
-        } else if (i >= 10 && i <= 15) {
+        if (i == ACTOR_GETTING_UP) {
+            chapter11_spec(NULL, ACTOR_GETTING_UP);
+        } else if (i >= ACTOR_RISER_FIRST && i <= ACTOR_RISER_LAST) {
             rise_up(i);
-        } else if (!(i >= 2 && i <= 8)) {
+        } else if (!(i >= ACTOR_DROPPER_FIRST && i <= ACTOR_DROPPER_LAST)) {
             return 0;   /* walks as usual */
         }
         return 1;       /* Actor_update returns: no spec, no area */
     case ACTOR_STATUS_14:
-        if (i >= 10 && i < 16) {
+        if (i >= ACTOR_RISER_FIRST && i <= ACTOR_RISER_LAST) {
             wait_bite(i);
         }
         break;
     case ACTOR_STATUS_15:
-        if (i >= 10 && i < 16) {
+        if (i >= ACTOR_RISER_FIRST && i <= ACTOR_RISER_LAST) {
             bite(i);
         }
         if (i == g_world.player) {
@@ -703,7 +721,7 @@ int chapter11_update(int i)
                 fall_done();
             }
         }
-        if (i >= 10) {
+        if (i >= ACTOR_RISER_FIRST) {
             die(i);
         }
         break;
@@ -718,12 +736,12 @@ int chapter11_update(int i)
  * in front too. */
 static void adjust_priority(int i)
 {
-    int x0 = get(0, ACTOR_X1), y0 = get(0, ACTOR_Y1), xi = get(i, ACTOR_X1), yi = get(i, ACTOR_Y1);
+    int x0 = get(ACTOR_MAX, ACTOR_X1), y0 = get(ACTOR_MAX, ACTOR_Y1), xi = get(i, ACTOR_X1), yi = get(i, ACTOR_Y1);
 
-    if (world_rects_meet(x0, y0, x0 + get(0, ACTOR_RECT + 8), y0 + get(0, ACTOR_RECT + 12) + 4,
+    if (world_rects_meet(x0, y0, x0 + get(ACTOR_MAX, ACTOR_RECT + 8), y0 + get(ACTOR_MAX, ACTOR_RECT + 12) + 4,
                          xi, yi, xi + get(i, ACTOR_RECT + 8), yi + get(i, ACTOR_RECT + 12))
-        && get(i, ACTOR_PRIORITY) < get(0, ACTOR_PRIORITY)) {
-        set(0, ACTOR_PRIORITY, get(i, ACTOR_PRIORITY));
+        && get(i, ACTOR_PRIORITY) < get(ACTOR_MAX, ACTOR_PRIORITY)) {
+        set(ACTOR_MAX, ACTOR_PRIORITY, get(i, ACTOR_PRIORITY));
     }
 }
 
@@ -733,12 +751,12 @@ void chapter11_priorities(void)
 {
     int i;
 
-    for (i = 2; i < 9; i++) {
+    for (i = ACTOR_DROPPER_FIRST; i <= ACTOR_DROPPER_LAST; i++) {
         if (visible(i)) {
             adjust_priority(i);
         }
     }
-    for (i = 16; i < 18 && i < scene_actor_count(&g_world.file); i++) {
+    for (i = ACTOR_DROPPER_16; i <= ACTOR_DROPPER_17 && i < scene_actor_count(&g_world.file); i++) {
         if (visible(i)) {
             adjust_priority(i);
         }
