@@ -68,6 +68,10 @@ enum {
     WS_ITEM_ICONS_LIT = 0xD6A48, /* resource id per item 1 .. 16 (+4 * item;
                                  * +0 holds the polygon count) */
     WS_ITEM_ICONS = 0xD6A88,    /* resource id per item 1 .. 16 */
+    WS_ITEM_CURSORS = 0xD6AC8,  /* the cursor while holding item 1 .. 16
+                                 * (cursorResourcesAlternate[31 + item]) */
+    WS_ITEM_CURSORS_ACTIVE = 0xD6B08, /* the same over something it can
+                                 * be used on ([47 + item]) */
     WS_ACTORS = 0xA6D6C,        /* ACTOR_RECORD_SIZE each */
     WS_PATHS = 0xC4F74,         /* PATH_RECORD_SIZE each, one per actor */
     WS_ACTIONS = 0xD6B4C        /* ACTION_RECORD_SIZE each */

@@ -21,6 +21,8 @@ ENGINE_SRC := \
 	src/text.c \
 	src/cursor.c \
 	src/input.c \
+	src/focus.c \
+	src/debug.c \
 	src/viewer.c
 
 # Shared by the POSIX hosts (macOS, Linux, iOS, Android).

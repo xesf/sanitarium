@@ -53,4 +53,7 @@ int script_in_queue(int script);
  * Returns 1 when a script left the scene. */
 int script_process(void);
 
+/* Print each command run (SAN_SCRIPT_TRACE, the debug menu). */
+extern int g_script_trace;
+
 #endif /* SAN_SCRIPT_H */

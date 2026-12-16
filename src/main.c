@@ -30,6 +30,15 @@
  *                        in --shot
  *   --click=<x>,<y>[,<ms>]  a left click on that background point after
  *                        ms, in --shot (up to 4)
+ *   --direct             play without a pointer (as with a pad); in
+ *                        --shot, the focus runs and is drawn
+ *   --press=<action>[@<ms>]  press an action after ms, in --shot (up to
+ *                        8): confirm, cancel, inventory, next, prev, up,
+ *                        down, left, right, hotspots (held that frame)
+ *   --debug              the debug menu can open (F1, Select + Start)
+ *   --debug-menu         ... and starts open
+ *   --overlay=<list>     areas, actors, hotspots, fps
+ *   --free-camera        the debug menu's free camera
  */
 
 #include <stdarg.h>
@@ -37,6 +46,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "debug.h"
 #include "movie.h"
 #include "platform.h"
 #include "resource.h"
@@ -107,6 +117,11 @@ int main(int argc, char **argv)
     opt.movie = -1;
     opt.field_638 = -1;
 
+    {
+        const char *env = getenv("SAN_DEBUG");
+
+        g_debug.enabled = env != NULL && env[0] != 0 && env[0] != '0';
+    }
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
             setenv("SANITARIUM_DATA_DIR", value, 1);
@@ -156,6 +171,35 @@ int main(int argc, char **argv)
         } else if ((value = option(argv[i], "--items")) != NULL) {
             sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.items[0], &opt.items[1], &opt.items[2],
                    &opt.items[3], &opt.items[4], &opt.items[5], &opt.items[6], &opt.items[7]);
+        } else if (strcmp(argv[i], "--direct") == 0) {
+            opt.direct = 1;
+        } else if ((value = option(argv[i], "--press")) != NULL) {
+            const char *at = strchr(value, '@');
+            char name[32];
+            size_t n = at != NULL ? (size_t)(at - value) : strlen(value);
+            int action;
+
+            snprintf(name, sizeof(name), "%.*s", (int)SAN_MIN(n, sizeof(name) - 1), value);
+            action = viewer_action_from_name(name);
+            if (action < 0 || opt.presses >= 8) {
+                fprintf(stderr, "--press: confirm, cancel, inventory, next, prev, up, down, left, right, hotspots (8 at most)\n");
+                return 1;
+            }
+            opt.press_action[opt.presses] = action;
+            opt.press_ms[opt.presses] = at != NULL ? atoi(at + 1) : 0;
+            opt.presses++;
+        } else if (strcmp(argv[i], "--debug") == 0) {
+            g_debug.enabled = 1;
+        } else if (strcmp(argv[i], "--debug-menu") == 0) {
+            g_debug.enabled = 1;
+            g_debug.open = 1;
+        } else if ((value = option(argv[i], "--overlay")) != NULL) {
+            if (!debug_overlays(value)) {
+                fprintf(stderr, "--overlay: areas, actors, hotspots, fps\n");
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--free-camera") == 0) {
+            g_debug.camera = DEBUG_CAMERA_FREE;
         } else if ((value = option(argv[i], "--movie-view")) != NULL) {
             if (movie_view_from_name(value) < 0) {
                 fprintf(stderr, "--movie-view: original, lines, fit or fill\n");
@@ -177,7 +221,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-view=original|lines|fit|fill] [--script=n,v]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v]\n", argv[0]);
             return 2;
         }
     }

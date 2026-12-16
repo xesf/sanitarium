@@ -66,25 +66,27 @@ which come with the rest of the game.
 
 ## 5. Direct control
 
-- [ ] Walk Max with the stick.
-- [ ] Hotspot collection and focus, the outline and the prompt.
-- [ ] Inventory ring, dialogue and menus with the d-pad.
+- [x] Walk Max with the stick, the d-pad or the arrows (8 directions).
+- [x] Hotspot focus: what a click could use (only what takes the held
+      item while one is held), chosen by distance and facing, L1 / R1
+      through those in reach, X held to mark all of them and move
+      between them with the d-pad; the outline, the cursor the pointer
+      would show, and the button. Not yet: the nearest walkable point
+      of hotspots out of reach, rumble.
+- [x] Inventory ring with the directions; A takes, B or Y puts away; B
+      puts a held item away.
+- [x] `Scene_updateCursor`: the pointer's shape over hotspots, items and
+      while walking.
+- [ ] Dialogue and menus with the d-pad (with milestone 6).
 - [ ] A pad layout for each puzzle.
-- [ ] A debug menu, drawn over the game in the engine's own font and
-      run with actions only (keyboard, pad), opened with F1 or Select +
-      Start, and there only with `--debug` or SAN_DEBUG. Each option
-      also has a command line flag, so `--shot` runs can use it:
-  - camera: follow (as the original) or free (WASD, right stick), and
-    scrolling at the screen's edges on or off;
-  - draw the action areas, the walkable polygons, the hotspot outlines,
-    the actors' rects and the mask lines;
-  - the game flags: list, set and clear; the player's items;
-  - jump to a scene, queue a script, trace the scripts (now
-    SAN_SCRIPT_TRACE);
-  - pause and step one frame; the frame rate;
-  - sound: mute, the music, the playing channels;
-  - the movie view (original, lines, fit, fill) and play a movie;
-  - the aspect (4:3, 16:10, 16:9).
+- [x] A debug menu (`--debug` or SAN_DEBUG; F1, or Select held with
+      Start), each line also a flag: camera follow or free (WASD, right
+      stick, edges on or off), the action areas, actors and hotspots
+      drawn, the frame rate, pause and step, go to a scene, a game flag,
+      run a script, trace the scripts, mute, the movie view, play a
+      movie, the view.
+- [ ] Debug menu, still to come: the player's items, the mask lines,
+      the music and the playing channels.
 
 See `controls.md`.
 

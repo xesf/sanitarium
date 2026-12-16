@@ -25,6 +25,7 @@ enum {
 int g_sound_music_volume = -1500;
 int g_sound_ambient_volume = -2000;
 int g_sound_sfx_volume = -1000;
+int g_sound_muted;
 int g_sound_voice_volume = -750;
 
 struct channel {
@@ -216,7 +217,7 @@ static void mix(s16 *out, int frames, void *user)
             mix_stream(acc, n);
         }
         for (i = 0; i < 2 * n; i++) {
-            out[2 * done + i] = (s16)SAN_MIN(SAN_MAX(acc[i], -32768), 32767);
+            out[2 * done + i] = g_sound_muted ? 0 : (s16)SAN_MIN(SAN_MAX(acc[i], -32768), 32767);
         }
         done += n;
     }

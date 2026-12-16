@@ -44,6 +44,7 @@ struct world {
     int music_volume;               /* g_scene_music_volume (0x44E1D8) */
     int pointer_x, pointer_y;   /* the pointer on the background, for the
                                  * inventory's highlight; -1: none */
+    int item_focus;             /* without a pointer, the lit item, or -1 */
     int object_x, object_y;     /* g_object_x / g_object_y: centre of the
                                  * tracked object's frame, or -1 */
 };
@@ -175,6 +176,33 @@ void world_handle_hit(int index, int type);
 /* sntrm.exe 0x40F8A0 Scene_event_clickDown, the left button, at a
  * background point. Returns what was hit and its type, or -1. */
 int world_click(int x, int y, int walking, int *type);
+
+/* The inventory: open (player status 6 or 10); open or close it as a
+ * click on the player does (0 when it cannot); take item i (-1: none)
+ * into the hand and close it; put the held item away. */
+int world_inventory_open(void);
+int world_toggle_inventory(void);
+void world_pick_item(int i);
+void world_drop_item(void);
+
+/* sntrm.exe 0x40D580 Scene_updateCursor: the cursor's shape for the
+ * pointer at background (x, y); `walking`: the right button is held. */
+void world_update_cursor(int x, int y, int walking);
+/* The cursor slot (WS_CURSORS) for a hotspot's action flags, or -1. */
+int world_hotspot_cursor(u32 action_type);
+
+/* Hotspots for the direct controls: what a click could use now, with a
+ * background point on screen where it lies. */
+struct world_hotspot {
+    int index, type;    /* as world_hit_test gives */
+    int x, y;
+    u32 action;         /* its action flags */
+};
+int world_hotspots(struct world_hotspot *out, int max);
+/* The background box of an actor's frame, when it is visible. */
+int world_actor_box(int index, int *l, int *t, int *r, int *b);
+/* What a click on the hotspot does. */
+void world_use_hotspot(int index, int type);
 
 /* Outlines action area `index` in colour `colour`, for debugging. */
 void world_outline_action(int index, u8 colour);

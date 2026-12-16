@@ -1384,13 +1384,14 @@ static int command(struct run *r, u8 *cmd, int *guard)
 
 /* sntrm.exe 0x402120 Script_process. SAN_SCRIPT_TRACE=1 prints each
  * command run. */
+int g_script_trace = -1;
+
 int script_process(void)
 {
-    static int trace = -1;
     int i, next;
 
-    if (trace < 0) {
-        trace = getenv("SAN_SCRIPT_TRACE") != NULL;
+    if (g_script_trace < 0) {
+        g_script_trace = getenv("SAN_SCRIPT_TRACE") != NULL;
     }
     game_flag_set(183);
     i = g_scripts.first;
@@ -1424,7 +1425,7 @@ int script_process(void)
                 break;
             }
             cmd = r.rec + (u32)r.e->line * SCRIPT_COMMAND_SIZE;
-            if (trace) {
+            if (g_script_trace) {
                 fprintf(stderr, "frame %u script %d line %d: %02X %d %d %d %d %d %d\n",
                         (unsigned)g_world.frames, r.e->script, r.e->line, (unsigned)rd_s32(cmd + 4),
                         param(cmd, 1), param(cmd, 2), param(cmd, 3), param(cmd, 4),

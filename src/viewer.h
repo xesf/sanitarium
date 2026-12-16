@@ -20,6 +20,9 @@ struct viewer_options {
     int walk_x, walk_y;     /* --shot: the player walks there; -1: no */
     int steer;              /* --shot: walks by hand that way; -1: no */
     int place_x, place_y;   /* --shot: the player's feet start there */
+    int direct;             /* --direct: play without a pointer */
+    int presses;            /* --press: actions pressed, in --shot */
+    int press_action[8], press_ms[8];
     int clicks;             /* --shot: left clicks on background points */
     int click_x[4], click_y[4], click_ms[4];
     int hits;               /* --shot: list what can be clicked */
@@ -33,5 +36,8 @@ struct viewer_options {
 
 /* Returns the exit status. */
 int viewer_run(const struct viewer_options *opt);
+
+/* An action's name for --press (input.h), or -1. */
+int viewer_action_from_name(const char *name);
 
 #endif /* SAN_VIEWER_H */

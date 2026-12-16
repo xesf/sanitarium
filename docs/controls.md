@@ -20,7 +20,6 @@ The same as the original:
 | Use, look, talk | left click | tap |
 | Walk towards the pointer | right button, hold | (planned: hold) |
 | Inventory ring | left click on Max, right click to close | tap Max |
-| Scroll the scene | pointer at the edge | drag (planned) |
 | Show every hotspot (new) | middle click, hold | (planned: long press) |
 
 ## Direct mode (gamepad, keyboard)
@@ -36,10 +35,14 @@ he can act on.
 | Inventory ring | Y | I |
 | Back, put away the held item, skip a line | B | Backspace, Escape |
 | Show every hotspot | X or L2, hold | H, hold |
-| Look around (pan the camera; walking brings it back) | right stick | WASD |
 | Menu | Start | Escape |
-| Wide / 4:3 with bars | Select (for now) | F2 |
+| Wide / 4:3 with bars | Select (when let go) | F2 |
 | Full screen | | F11, Alt+Return |
+| Debug menu (only with `--debug`) | Select held, then Start | F1 |
+
+The camera follows Max, as in the original. The debug menu has a free
+camera (WASD, the right stick and, when asked, the pointer at an edge);
+walking brings back the follow camera.
 
 ### How focus works
 
@@ -47,29 +50,33 @@ The scene data already holds everything needed: each hotspot is a polygon
 (the "Game Polies" of the scene file) or an actor, with an action list to
 run.
 
-1. Every frame, the game collects the hotspots that are enabled and
-   visible, using the original hit test rules (`Scene_hitTest` and the
-   functions it calls: `Scene_hitTestActionArea`, `Scene_hitTestObject`,
-   `Scene_hitTestActor`, `Scene_hitTestPlayer`).
-2. Each one gets a score from its distance to Max and from how well it
-   lines up with the direction Max faces or walks. Hotspots that are
-   further than a set reach are not counted, unless no other hotspot is
-   in reach.
-3. The best one has the focus. It is drawn with an outline, with the icon
-   that the cursor would show (look, use, talk, grab) and the button to
-   press.
-4. R1 and L1 step through the others in reach, in screen order from left
-   to right. A choice that you make with R1 or L1 stays until Max moves
-   away from it.
-5. A pressed on a hotspot does what a click on it does: Max walks there
-   and the action runs.
+1. Every frame, the game collects what a click could use now: objects,
+   then action areas, then actors, as `Scene_hitTest` (0x40EA50) tries
+   them, each with a point on screen where a click hits it. While Max
+   holds an item, only what takes items (action flag 8) is collected, as
+   `Scene_hitTestScene` (0x40E8A0) does.
+2. Each one gets a score from its distance to Max (the floor is drawn at
+   half height, so up and down count twice) and from how well it lines
+   up with the way he faces. Those further than 260 pixels count only
+   when nothing is nearer. The focus changes only when another hotspot
+   is clearly better, so it does not flicker.
+3. The hotspot in focus is drawn with its outline (action areas), the
+   cursor the pointer would show over it (look, use, talk, grab, or the
+   held item), and the button to press.
+4. R1 and L1 step through the others in reach, in screen order from
+   left to right. A choice made with R1 or L1 stays until Max walks
+   away from where he was.
+5. A does what a left click on the hotspot does: its script runs, and
+   the script walks Max there.
 
-Some hotspots cannot be reached on foot: things on walls and ceilings,
-distant scenery, exits at the edge of the screen.
-They take part in focus with their nearest walkable point as their
-position, so stepping close to them works. With X held, every hotspot on
-screen is marked, and the d-pad moves between them without walking, so
-you can reach any of them from where you stand.
+With X held, every hotspot on screen is marked, Max stops, and the
+d-pad moves the focus between them, so any of them can be reached from
+where Max stands. Not yet: hotspots out of reach taking part from their
+nearest walkable point.
+
+The inventory ring: Y opens it (as a click on Max), the directions move
+between the items, A takes one into Max's hand, B or Y puts the ring
+away. B puts a held item away.
 
 Menus, the inventory ring, dialogue choices and puzzles use the d-pad or
 stick to move between their elements and A to choose. Each puzzle gets a

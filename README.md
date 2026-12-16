@@ -68,17 +68,23 @@ folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
 make shots                   # every scene, 4:3 view, 16:10 and 16:9, in build/shots
 ```
 
-Viewer controls:
+Controls (the whole list is in `docs/controls.md`):
 
 | Action | Keyboard | Mouse | Gamepad |
 |---|---|---|---|
 | Walk Max | arrows | right button, held | left stick, d-pad |
-| Free camera (walking brings back the follow camera) | WASD | pointer at the edge | right stick |
-| Next / previous scene | Page Down / Page Up | | R1 / L1 |
+| Use the focused hotspot / what is under the pointer | E, Return, Space | left click | A |
+| Next / previous hotspot | R / Q, Tab | | R1 / L1 |
+| Inventory | I | left click on Max | Y |
+| Put away, back | Backspace, Escape | right click | B |
 | Wide / 4:3 with bars | F2 | | Select |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
-| Quit | Escape | | Start, B |
+| Debug menu (with `--debug`) | F1 | | Select + Start |
+| Quit (until the game's menu exists) | Escape | | Start |
+
+`--debug` also gives the free camera (WASD, right stick) and Page Up /
+Page Down for the previous and next scene.
 
 `SAN_DEBUG=1` prints what the engine loads.
 

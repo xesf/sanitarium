@@ -24,7 +24,8 @@ enum { SOUND_SILENCE = -10000 };
 extern int g_sound_music_volume;    /* "Music Volume", -1500 */
 extern int g_sound_ambient_volume;  /* "Ambient Volume", -2000 */
 extern int g_sound_sfx_volume;      /* "SFX Volume", -1000 */
-extern int g_sound_voice_volume;    /* "Voice Volume", -750 */
+extern int g_sound_voice_volume;
+extern int g_sound_muted;          /* the debug menu: silence, time runs */    /* "Voice Volume", -750 */
 
 /* sntrm.exe 0x4311F0 Sound_init. With `output` 0 nothing is heard. */
 void sound_init(int output);

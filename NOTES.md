@@ -328,6 +328,20 @@ placed by the machine code (queue at 0x543428):
   of their offsets go back to earlier data from entry 1004 on, so an
   entry's size is up to the next larger offset.
 
+## Cursor (checked)
+
+- WorldStats 0x20 holds 13 cursors: 0 .. 7 the walking directions, 8
+  the inventory, 9 the arrow (still) or use (bouncing, action flag 1),
+  10 talk (flag 2) and encounters, 11 over the player with items, 12
+  flag 16 (and chapter 2's other player).
+- 0xD6AC8 and 0xD6B08: the cursor while holding item 1 .. 16 (+4 per
+  item), still and over something it can be used on
+  (cursorResourcesAlternate[31 + item] and [47 + item] in Scene_updateCursor,
+  0x5315E8 and 0x531628 in the exe). Checked in SCN.005: items 1 and 2
+  only, 0x80050096 .. 0x80050099, after the icons at 0xD6A48 / 0xD6A88.
+- Cursor_set takes the old cursor's frame count as the last frame;
+  kept.
+
 ## Movies (checked)
 
 - Vids/MOVnnn.SMK, all "SMK2": 640 x 160 with interlaced lines (shown

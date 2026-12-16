@@ -52,6 +52,7 @@ static const struct {
     { KEY_DOWN, BIT(INPUT_DOWN) },
     { KEY_LEFT, BIT(INPUT_LEFT) },
     { KEY_RIGHT, BIT(INPUT_RIGHT) },
+    { KEY_F1, BIT(INPUT_DEBUG) },
     { KEY_F1 + 1, BIT(INPUT_TOGGLE_ASPECT) },      /* F2 */
     { KEY_F1 + 10, BIT(INPUT_TOGGLE_FULLSCREEN) }, /* F11 */
     { KEY_F1 + 11, BIT(INPUT_SCREENSHOT) },        /* F12 */
@@ -64,14 +65,14 @@ static const u32 s_pad_bindings[PAD_BUTTON_COUNT] = {
     [PAD_B] = BIT(INPUT_CANCEL) | BIT(INPUT_SKIP),
     [PAD_X] = BIT(INPUT_SHOW_HOTSPOTS),
     [PAD_Y] = BIT(INPUT_INVENTORY),
-    [PAD_L1] = BIT(INPUT_PREV_TARGET) | BIT(INPUT_PAGE_PREV),
-    [PAD_R1] = BIT(INPUT_NEXT_TARGET) | BIT(INPUT_PAGE_NEXT),
+    [PAD_L1] = BIT(INPUT_PREV_TARGET),
+    [PAD_R1] = BIT(INPUT_NEXT_TARGET),
     [PAD_L2] = BIT(INPUT_SHOW_HOTSPOTS),
     [PAD_R2] = 0,
     [PAD_L3] = 0,
     [PAD_R3] = 0,
     [PAD_START] = BIT(INPUT_MENU),
-    [PAD_SELECT] = BIT(INPUT_TOGGLE_ASPECT),
+    [PAD_SELECT] = 0,   /* pad_select */
     [PAD_UP] = BIT(INPUT_UP),
     [PAD_DOWN] = BIT(INPUT_DOWN),
     [PAD_LEFT] = BIT(INPUT_LEFT),
@@ -147,6 +148,32 @@ static float stick(s16 value)
     return v < 0.0f ? -m : m;
 }
 
+/* Select alone switches the view when it is let go; held with Start it
+ * opens the debug menu instead (and Start does not open the menu). */
+static u32 pad_select(int pad, u32 buttons, u32 mask)
+{
+    static int chord[PAD_MAX];
+    int select = (buttons >> PAD_SELECT) & 1, was = (s_pad_buttons[pad] >> PAD_SELECT) & 1;
+
+    if (select && !was) {
+        chord[pad] = 0;
+    }
+    if (select && (buttons & (1u << PAD_START))) {
+        chord[pad] = 1;
+        mask |= BIT(INPUT_DEBUG);
+    }
+    if (chord[pad] && (buttons & (1u << PAD_START))) {
+        mask &= ~BIT(INPUT_MENU);   /* until Start is let go */
+    }
+    if (!select && was && !chord[pad] && !(buttons & (1u << PAD_START))) {
+        mask |= BIT(INPUT_TOGGLE_ASPECT);   /* down for this frame only */
+    }
+    if (!(buttons & (1u << PAD_START)) && !select) {
+        chord[pad] = 0;
+    }
+    return mask;
+}
+
 static u32 pad_mask(float *move_x, float *move_y, float *look_x, float *look_y)
 {
     u32 mask = 0;
@@ -171,6 +198,7 @@ static u32 pad_mask(float *move_x, float *move_y, float *look_x, float *look_y)
         ly = stick(pad.axes[PAD_AXIS_LY]);
         rx = stick(pad.axes[PAD_AXIS_RX]);
         ry = stick(pad.axes[PAD_AXIS_RY]);
+        mask = pad_select(i, pad.buttons, mask);
         if (pad.buttons & (1u << PAD_LEFT)) lx = -1.0f;
         if (pad.buttons & (1u << PAD_RIGHT)) lx = 1.0f;
         if (pad.buttons & (1u << PAD_UP)) ly = -1.0f;

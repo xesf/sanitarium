@@ -1,0 +1,377 @@
+/*
+ * focus.c - play without a pointer (see focus.h and docs/controls.md).
+ */
+
+#include <math.h>
+#include <stdlib.h>
+
+#include "actor.h"
+#include "focus.h"
+#include "graphic.h"
+#include "input.h"
+#include "screen.h"
+#include "text.h"
+#include "walk.h"
+#include "world.h"
+
+#define MAX_HOTSPOTS 128
+#define REACH 260.0f        /* background pixels, y counted twice */
+#define KEEP 0.8f           /* a new best must beat the focus by this */
+#define LEAVE_MANUAL 90     /* walking this far ends a choice by L1 / R1 */
+#define PROMPT_FONT RESOURCE_ID(1, 0x20)
+
+static struct {
+    int index, type;        /* in focus, or -1 */
+    int manual;             /* chosen with L1 / R1 or the d-pad */
+    int anchor_x, anchor_y; /* where the player stood then */
+    int marking;            /* the hotspots are shown */
+    int scene;
+} s_focus = { -1, 0, 0, 0, 0, 0, 0 };
+
+static struct world_hotspot s_spots[MAX_HOTSPOTS];
+static int s_count;
+
+void focus_reset(void)
+{
+    s_focus.index = -1;
+    s_focus.manual = 0;
+    s_focus.marking = 0;
+}
+
+int focus_current(int *type)
+{
+    *type = s_focus.type;
+    return s_focus.index;
+}
+
+static void player_feet(int *x, int *y)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+    *x = rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2);
+    *y = rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2);
+}
+
+/* The distance in the scene's plane: the floor is drawn at half height. */
+static float distance(int dx, int dy)
+{
+    return sqrtf((float)dx * (float)dx + 4.0f * (float)dy * (float)dy);
+}
+
+/* Lower is better: near, and ahead of where the player faces. */
+static float score(const struct world_hotspot *h, int px, int py, int dir)
+{
+    int dx = h->x - px, dy = h->y - py;
+    float d = distance(dx, dy), sx = (float)walk_delta[dir & 7][0], sy = (float)walk_delta[dir & 7][1];
+    float dot = 0.0f;
+
+    if (d > 0.5f) {
+        dot = ((float)dx * sx + 2.0f * (float)dy * sy) / (d * sqrtf(sx * sx + sy * sy));
+    }
+    return d * (1.25f - 0.5f * dot);
+}
+
+static int find(int index, int type)
+{
+    int i;
+
+    for (i = 0; i < s_count; i++) {
+        if (s_spots[i].index == index && s_spots[i].type == type) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void set_focus(int i, int manual)
+{
+    s_focus.index = i >= 0 ? s_spots[i].index : -1;
+    s_focus.type = i >= 0 ? s_spots[i].type : 0;
+    s_focus.manual = manual && i >= 0;
+    player_feet(&s_focus.anchor_x, &s_focus.anchor_y);
+}
+
+/* The best hotspot in reach, or the nearest one on screen. */
+static void choose(int px, int py, int dir)
+{
+    int i, best = -1, cur = find(s_focus.index, s_focus.type);
+    float best_score = 0.0f;
+
+    if (s_focus.manual && cur >= 0
+        && distance(px - s_focus.anchor_x, py - s_focus.anchor_y) < LEAVE_MANUAL) {
+        return;
+    }
+    for (i = 0; i < s_count; i++) {
+        float sc = score(&s_spots[i], px, py, dir);
+
+        if (distance(s_spots[i].x - px, s_spots[i].y - py) > REACH) {
+            sc += 100000.0f;    /* only when nothing is in reach */
+        }
+        if (best < 0 || sc < best_score) {
+            best = i;
+            best_score = sc;
+        }
+    }
+    if (cur >= 0 && best != cur) {
+        float keep = score(&s_spots[cur], px, py, dir);
+
+        if (distance(s_spots[cur].x - px, s_spots[cur].y - py) > REACH) {
+            keep += 100000.0f;
+        }
+        if (best_score > keep * KEEP) {
+            best = cur;
+        }
+    }
+    set_focus(best, 0);
+}
+
+/* L1 / R1: the next one to the left or right on screen, among those in
+ * reach (all of them when none is). */
+static void cycle(int px, int py, int step)
+{
+    int i, cur = find(s_focus.index, s_focus.type), any = 0, pick = -1;
+
+    for (i = 0; i < s_count; i++) {
+        any |= distance(s_spots[i].x - px, s_spots[i].y - py) <= REACH;
+    }
+    for (i = 0; i < s_count; i++) {
+        const struct world_hotspot *h = &s_spots[i];
+        int key, best_key, cur_key;
+
+        if (any && distance(h->x - px, h->y - py) > REACH) {
+            continue;
+        }
+        key = h->x * 4096 + h->y;
+        cur_key = cur >= 0 ? s_spots[cur].x * 4096 + s_spots[cur].y : (step > 0 ? -1 : 1 << 30);
+        best_key = pick >= 0 ? s_spots[pick].x * 4096 + s_spots[pick].y : 0;
+        if (i == cur || (step > 0 ? key <= cur_key : key >= cur_key)) {
+            continue;
+        }
+        if (pick < 0 || (step > 0 ? key < best_key : key > best_key)) {
+            pick = i;
+        }
+    }
+    if (pick < 0) {
+        /* Wrap around: the first (or last) of them. */
+        for (i = 0; i < s_count; i++) {
+            const struct world_hotspot *h = &s_spots[i];
+
+            if (any && distance(h->x - px, h->y - py) > REACH) {
+                continue;
+            }
+            if (pick < 0 || (step > 0 ? h->x * 4096 + h->y < s_spots[pick].x * 4096 + s_spots[pick].y
+                                      : h->x * 4096 + h->y > s_spots[pick].x * 4096 + s_spots[pick].y)) {
+                pick = i;
+            }
+        }
+    }
+    if (pick >= 0) {
+        set_focus(pick, 1);
+    }
+}
+
+/* Of n points, the one that lies most in direction (dx, dy) from (x, y),
+ * within 60 degrees of it; -1 if none. */
+static int towards(const int (*points)[2], int n, int from, int x, int y, int dx, int dy)
+{
+    int i, best = -1;
+    float best_d = 0.0f;
+
+    for (i = 0; i < n; i++) {
+        float ox = (float)(points[i][0] - x), oy = (float)(points[i][1] - y);
+        float d = sqrtf(ox * ox + oy * oy), along = ox * (float)dx + oy * (float)dy;
+
+        if (i == from || d < 1.0f || along < 0.5f * d * sqrtf((float)(dx * dx + dy * dy))) {
+            continue;
+        }
+        /* Nearer, and closer to the line, is better. */
+        d = d * (2.0f - along / (d * sqrtf((float)(dx * dx + dy * dy))));
+        if (best < 0 || d < best_d) {
+            best = i;
+            best_d = d;
+        }
+    }
+    return best;
+}
+
+static int pressed_direction(int *dx, int *dy)
+{
+    *dx = input_pressed(INPUT_RIGHT) - input_pressed(INPUT_LEFT);
+    *dy = input_pressed(INPUT_DOWN) - input_pressed(INPUT_UP);
+    if (*dx == 0 && *dy == 0) {
+        /* The stick, once it leaves the middle. */
+        static int was;
+        float mx = g_input.move_x, my = g_input.move_y;
+        int now = mx * mx + my * my > 0.5f;
+
+        if (now && !was) {
+            *dx = mx > 0.38f ? 1 : mx < -0.38f ? -1 : 0;
+            *dy = my > 0.38f ? 1 : my < -0.38f ? -1 : 0;
+        }
+        was = now;
+    }
+    return *dx != 0 || *dy != 0;
+}
+
+/* The ring: the directions move between the items, A takes one, B or Y
+ * puts them away. */
+static void update_inventory(void)
+{
+    int n = world_item_count(), i, dx, dy, points[8][2];
+
+    if (n == 0) {
+        return;
+    }
+    if (g_world.item_focus < 0 || g_world.item_focus >= n) {
+        g_world.item_focus = 0;
+    }
+    for (i = 0; i < n; i++) {
+        world_item_place(i, n, &points[i][0], &points[i][1]);
+    }
+    if (pressed_direction(&dx, &dy)) {
+        int k = towards((const int (*)[2])points, n, g_world.item_focus,
+                        points[g_world.item_focus][0], points[g_world.item_focus][1], dx, dy);
+
+        if (k >= 0) {
+            g_world.item_focus = k;
+        }
+    }
+    if (input_pressed(INPUT_CONFIRM)) {
+        world_pick_item(g_world.item_focus);
+    } else if (input_pressed(INPUT_CANCEL) || input_pressed(INPUT_INVENTORY)) {
+        world_toggle_inventory();
+    }
+}
+
+int focus_update(void)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS), px, py, dx, dy;
+
+    if (s_focus.scene != g_world.scene) {
+        s_focus.scene = g_world.scene;
+        focus_reset();
+    }
+    g_world.pointer_x = g_world.pointer_y = -1;
+    if (world_inventory_open()) {
+        s_focus.index = -1;
+        update_inventory();
+        return 1;
+    }
+    g_world.item_focus = -1;
+    s_count = 0;
+    if (status == ACTOR_STATUS_DISABLED || g_world.matte > 0) {
+        s_focus.index = -1;
+        return 0;
+    }
+    if (input_pressed(INPUT_INVENTORY) && world_toggle_inventory()) {
+        g_world.item_focus = 0;
+        return 1;
+    }
+    if (input_pressed(INPUT_CANCEL) && rd_s32(p + ACTOR_FIELD_638) != 0) {
+        world_drop_item();
+    }
+    s_count = world_hotspots(s_spots, MAX_HOTSPOTS);
+    player_feet(&px, &py);
+    s_focus.marking = input_down(INPUT_SHOW_HOTSPOTS);
+    if (s_focus.marking) {
+        if (pressed_direction(&dx, &dy)) {
+            int points[MAX_HOTSPOTS][2], i, cur = find(s_focus.index, s_focus.type), k;
+
+            for (i = 0; i < s_count; i++) {
+                points[i][0] = s_spots[i].x;
+                points[i][1] = s_spots[i].y;
+            }
+            k = towards((const int (*)[2])points, s_count, cur, cur >= 0 ? s_spots[cur].x : px,
+                        cur >= 0 ? s_spots[cur].y : py, dx, dy);
+            if (k >= 0) {
+                set_focus(k, 1);
+            }
+        }
+    } else if (input_pressed(INPUT_NEXT_TARGET) || input_pressed(INPUT_PREV_TARGET)) {
+        cycle(px, py, input_pressed(INPUT_NEXT_TARGET) ? 1 : -1);
+    } else {
+        choose(px, py, rd_s32(p + ACTOR_DIRECTION));
+    }
+    if (find(s_focus.index, s_focus.type) < 0) {
+        s_focus.index = -1;
+    }
+    if (input_pressed(INPUT_CONFIRM) && s_focus.index >= 0) {
+        world_use_hotspot(s_focus.index, s_focus.type);
+    }
+    return s_focus.marking;
+}
+
+static u8 bright(void)
+{
+    int i, best = 0, best_v = -1;
+
+    for (i = 1; i < 256; i++) {
+        int v = g_screen.palette[3 * i] + g_screen.palette[3 * i + 1] + g_screen.palette[3 * i + 2];
+
+        if (v > best_v) {
+            best_v = v;
+            best = i;
+        }
+    }
+    return (u8)best;
+}
+
+/* The cursor the pointer would show over it, animated, at its point. */
+static void draw_marker(const struct world_hotspot *h, int lit)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int held = rd_s32(p + ACTOR_FIELD_638), slot = world_hotspot_cursor(h->action);
+    resource_id id;
+    int count, frame, hx, hy, x, y;
+
+    if (held > 0 && held <= 16) {
+        id = rd_u32(g_world.file.world + WS_ITEM_CURSORS_ACTIVE + 4 * (u32)held);
+    } else {
+        id = rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)(slot >= 0 ? slot : 9));
+    }
+    x = h->x - world_camera_x() + g_world.view_x;
+    y = h->y - world_camera_y() + g_world.view_y;
+    count = id != 0 ? graphic_frame_count(id) : 0;
+    if (count <= 0) {
+        return;
+    }
+    /* Bouncing, one frame each 100 ms, as the cursor; the others still. */
+    frame = lit ? (int)(g_world.frames / 6) % (2 * count) : 0;
+    if (frame >= count) {
+        frame = 2 * count - 1 - frame;
+    }
+    graphic_hotspot(id, frame, &hx, &hy);
+    screen_draw(id, frame, x - hx, y - hy, 0);
+    if (lit) {
+        struct graphic_frame f;
+        int right = x + 18;
+
+        if (graphic_frame(id, frame, &f)) {
+            right = x - hx + f.x + f.width + 4;
+        }
+        text_load_font(PROMPT_FONT);
+        text_set_position(right, y - hy + f.y + f.height / 2 - 6);
+        text_draw(g_input.last_device == INPUT_DEVICE_PAD ? "A" : "E");
+    }
+}
+
+void focus_draw(void)
+{
+    int i, cur = find(s_focus.index, s_focus.type);
+
+    if (s_focus.marking) {
+        for (i = 0; i < s_count; i++) {
+            if (i != cur) {
+                draw_marker(&s_spots[i], 0);
+            }
+        }
+    }
+    if (cur < 0) {
+        return;
+    }
+    if (s_spots[cur].type == WORLD_HIT_AREA) {
+        world_outline_action(s_spots[cur].index, bright());
+    }
+    draw_marker(&s_spots[cur], 1);
+}

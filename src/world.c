@@ -85,6 +85,7 @@ int world_enter(int scene)
     g_world.scene = scene;
     g_world.object_x = g_world.object_y = -1;
     g_world.pointer_x = g_world.pointer_y = -1;
+    g_world.item_focus = -1;
     g_world.frames = 0;
     g_world.next_frame = 0;
     g_world.steer = 0;
@@ -453,26 +454,34 @@ void world_walk_stop(void)
 
 /* sntrm.exe 0x40D190 Scene_updateMouse: the direction from the player's
  * box to the point, in background pixels. Near the box's edges it keeps
- * the direction it has, so that it does not flicker. Not yet: the cursor
- * that shows the direction (Scene_updateCursor). */
+ * the direction it has, so that it does not flicker. world_update_cursor
+ * shows the direction with the cursor. */
+static void player_rect(int *l, int *t, int *r, int *b)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int x = rd_s32(p + ACTOR_X1), y = rd_s32(p + ACTOR_Y1);
+    int x2 = rd_s32(p + ACTOR_X2), y2 = rd_s32(p + ACTOR_Y2);
+
+    if (scene_world_u32(&g_world.file, WS_CHAPTER) != 2 || g_world.player != 10) {
+        *l = x + 20;
+        *t = y;
+        *r = x + 2 * x2;
+        *b = y + y2;
+    } else {
+        *l = x + 50;
+        *t = y + 60;
+        *r = x + x2 + 10;
+        *b = y + y2 - 20;
+    }
+}
+
 static int pointer_direction(int mx, int my)
 {
     const u8 *p = scene_actor(&g_world.file, g_world.player);
-    int dir = rd_s32(p + ACTOR_DIRECTION), x = rd_s32(p + ACTOR_X1), y = rd_s32(p + ACTOR_Y1);
-    int x2 = rd_s32(p + ACTOR_X2), y2 = rd_s32(p + ACTOR_Y2);
+    int dir = rd_s32(p + ACTOR_DIRECTION);
     int l, t, r, b, d = -1;
 
-    if (scene_world_u32(&g_world.file, WS_CHAPTER) != 2 || g_world.player != 10) {
-        l = x + 20;
-        t = y;
-        r = x + 2 * x2;
-        b = y + y2;
-    } else {
-        l = x + 50;
-        t = y + 60;
-        r = x + x2 + 10;
-        b = y + y2 - 20;
-    }
+    player_rect(&l, &t, &r, &b);
     if (mx < l) {
         if (my < t) {
             d = dir == 0 ? (l - mx > 10 ? 1 : -1) : dir == 2 ? (t - my > 10 ? 1 : -1) : 1;
@@ -1812,7 +1821,8 @@ static void draw_items(void)
             continue;
         }
         world_item_place(i, n, &x, &y);
-        if (g_world.pointer_x >= 0 && item_at(i, n, g_world.pointer_x, g_world.pointer_y)) {
+        if (g_world.pointer_x >= 0 ? item_at(i, n, g_world.pointer_x, g_world.pointer_y)
+                                   : g_world.item_focus == i) {
             if (rd_s32(w + WS_ITEM_HOVER) != i + 1) {
                 sound_play(0x80120003u, 0, g_sound_sfx_volume, 0);
                 item_reaction(item - 1);
@@ -1836,16 +1846,23 @@ static void draw_items(void)
  * go away either way. Chapter 9's first three run scripts instead. */
 static void pick_item(int x, int y)
 {
-    u8 *p = scene_actor(&g_world.file, g_world.player);
     int n = world_item_count(), i;
 
-    wr_s32(p + ACTOR_FIELD_638, 0);
     for (i = 0; i < n; i++) {
         if (item_at(i, n, x, y)) {
             break;
         }
     }
-    if (i < n) {
+    world_pick_item(i < n ? i : -1);
+}
+
+void world_pick_item(int i)
+{
+    u8 *p = scene_actor(&g_world.file, g_world.player);
+    int n = world_item_count();
+
+    wr_s32(p + ACTOR_FIELD_638, 0);
+    if (i >= 0 && i < n) {
         static const int chapter9[3] = { 2206, 2207, 2208 };
 
         sound_play(0x80120004u, 0, g_sound_sfx_volume, 0);
@@ -2146,6 +2163,14 @@ void world_handle_hit(int index, int type)
     }
 }
 
+static void toggle_inventory(int status)
+{
+    int open = status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10;
+
+    sound_play(open ? 0x80120002u : 0x80120005u, 0, g_sound_sfx_volume, 0);
+    actor_update_status(g_world.player, open ? ACTOR_STATUS_ENABLED : ACTOR_STATUS_6);
+}
+
 /* sntrm.exe 0x40F8A0 Scene_event_clickDown, the left button: a click on
  * something runs its script; a click on the player (who carries items)
  * opens the inventory, and a click while it is open (status 6 or 10)
@@ -2185,11 +2210,314 @@ int world_click(int x, int y, int walking, int *type)
         }
         return i;
     }
-    /* The inventory opens or closes. */
-    sound_play(status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10 ? 0x80120002u : 0x80120005u, 0,
-               g_sound_sfx_volume, 0);
-    actor_update_status(g_world.player, status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10
-                                            ? ACTOR_STATUS_ENABLED
-                                            : ACTOR_STATUS_6);
+    toggle_inventory(status);
     return -1;
+}
+
+int world_inventory_open(void)
+{
+    int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+    return status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10;
+}
+
+int world_toggle_inventory(void)
+{
+    u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS);
+
+    /* As a click on the player in Scene_event_clickDown. */
+    wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
+    if (status == ACTOR_STATUS_DISABLED || rd_s32(p + ACTOR_FIELD_638) != 0) {
+        return 0;
+    }
+    if (!world_inventory_open() && (status >= 11 || rd_s32(p + ACTOR_REACTIONS) == 0)) {
+        return 0;
+    }
+    toggle_inventory(status);
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The cursor                                                          */
+
+static void set_cursor(int slot, resource_id id, enum cursor_anim anim, int always)
+{
+    struct cursor_info c;
+
+    cursor_get_info(&c);
+    if (id == 0) {
+        id = rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)slot);
+    }
+    if (always || c.id != id || (anim == CURSOR_ANIM_BOUNCE && slot >= 9 && c.anim != anim)) {
+        /* The last frame is the old cursor's frame count, as in the
+         * original (cursor_set keeps it in the new one's frames). */
+        cursor_set(id, 0, c.id != 0 ? graphic_frame_count(c.id) : 0, 0, anim);
+    }
+}
+
+int world_hotspot_cursor(u32 action_type)
+{
+    if (action_type & 1) return 9;
+    if (action_type & 4) return 8;
+    if (action_type & 2) return 10;
+    if (action_type & 16) return 12;
+    return -1;
+}
+
+static u32 hit_action_type(int index, int type)
+{
+    switch (type) {
+    case WORLD_HIT_AREA: return rd_u32(scene_action(&g_world.file, index) + ACTION_TYPE);
+    case WORLD_HIT_OBJECT: return rd_u32(scene_object(&g_world.file, index) + OBJ_ACTION_FLAGS);
+    case WORLD_HIT_ACTOR: return rd_u32(scene_actor(&g_world.file, index) + ACTOR_ACTION_FLAGS);
+    default: return 0;
+    }
+}
+
+/* sntrm.exe 0x40D580 Scene_updateCursor, with the direction that
+ * Scene_updateMouse (0x40D190) works out: the cursor's shape for what
+ * is under the pointer at background (x, y). `walking`: the right
+ * button is held (Cursor_getState() & 2). */
+void world_update_cursor(int x, int y, int walking)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS), held = rd_s32(p + ACTOR_FIELD_638);
+    int l, t, r, b, on_player, hit, type = 0, other;
+
+    player_rect(&l, &t, &r, &b);
+    on_player = x >= l && x <= r - 10 && y >= t && y <= b && world_hit_player(x, y);
+    other = rd_u32(g_world.file.world + WS_CHAPTER) == 2 && g_world.player == 10;
+    if (g_world.encounter) {
+        set_cursor(10, 0, CURSOR_ANIM_BOUNCE, 0);
+        return;
+    }
+    if (walking) {
+        int dir = pointer_direction(x, y);
+
+        if ((status == ACTOR_STATUS_WALKING || status == ACTOR_STATUS_12) && dir >= 0) {
+            set_cursor(dir, 0, CURSOR_ANIM_BOUNCE, 0);
+        }
+        return;
+    }
+    if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
+        set_cursor(8, 0, CURSOR_ANIM_BOUNCE, 0);
+        return;
+    }
+    if (held > 0 && held <= 16) {
+        if (on_player || hit_scene(x, y, &type) == -1) {
+            set_cursor(0, rd_u32(g_world.file.world + WS_ITEM_CURSORS + 4 * (u32)held), CURSOR_ANIM_NONE, 0);
+        } else {
+            resource_id id = rd_u32(g_world.file.world + WS_ITEM_CURSORS_ACTIVE + 4 * (u32)held);
+            int count = graphic_frame_count(id);
+            struct cursor_info c;
+
+            cursor_get_info(&c);
+            if (c.id != id) {
+                cursor_set(id, 0, count, 0, count > 1 ? CURSOR_ANIM_BOUNCE : CURSOR_ANIM_NONE);
+            }
+        }
+        return;
+    }
+    hit = world_hit_test(x, y, &type);
+    if (on_player && rd_s32(p + ACTOR_REACTIONS) != 0) {
+        set_cursor(11, 0, CURSOR_ANIM_BOUNCE, 0);
+        return;
+    }
+    {
+        int slot = hit == -1 ? -1 : world_hotspot_cursor(hit_action_type(hit, type));
+        struct cursor_info c;
+
+        if (slot >= 0) {
+            set_cursor(slot, 0, CURSOR_ANIM_BOUNCE, 0);
+            return;
+        }
+        /* Nothing: the still arrow (or chapter 2's other player's). */
+        slot = other ? 12 : 9;
+        cursor_get_info(&c);
+        if (c.id != rd_u32(g_world.file.world + WS_CURSORS + 4 * (u32)slot) || c.anim != CURSOR_ANIM_NONE) {
+            set_cursor(slot, 0, CURSOR_ANIM_NONE, 1);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Hotspots for the direct controls (not in the original)              */
+
+static int area_enabled(const u8 *a)
+{
+    int k;
+
+    for (k = 0; k < 10; k++) {
+        s32 flag = rd_s32(a + ACTION_GAME_FLAGS + 4 * k);
+
+        if (flag != 0 && (flag > 0 ? !game_flag_get(flag) : game_flag_get(-flag))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* A point of action area i that the hit test gives to it, as near the
+ * middle of its polygon's rect as can be; cached for the scene. */
+static struct {
+    int scene, frames;
+    short x[512], y[512];
+    u8 done[512];
+} s_area_points;
+
+static int area_point(int i, int *out_x, int *out_y)
+{
+    const u8 *poly;
+    int l, t, r, b, cx, cy, best = -1, x, y, step;
+
+    if (i < 0 || i >= 512) {
+        return 0;
+    }
+    if (s_area_points.scene != g_world.scene || s_area_points.frames > (int)g_world.frames) {
+        memset(&s_area_points, 0, sizeof(s_area_points));
+        s_area_points.scene = g_world.scene;
+    }
+    s_area_points.frames = (int)g_world.frames;
+    if (s_area_points.done[i]) {
+        *out_x = s_area_points.x[i];
+        *out_y = s_area_points.y[i];
+        return s_area_points.done[i] == 1;
+    }
+    poly = scene_polygon(&g_world.file, rd_s32(scene_action(&g_world.file, i) + ACTION_POLYGON));
+    s_area_points.done[i] = 2;
+    if (poly == NULL) {
+        return 0;
+    }
+    l = rd_s32(poly + POLYGON_RECT);
+    t = rd_s32(poly + POLYGON_RECT + 4);
+    r = rd_s32(poly + POLYGON_RECT + 8);
+    b = rd_s32(poly + POLYGON_RECT + 12);
+    cx = (l + r) / 2;
+    cy = (t + b) / 2;
+    step = SAN_MAX(2, SAN_MAX(r - l, b - t) / 48);
+    for (y = t; y <= b; y += step) {
+        for (x = l; x <= r; x += step) {
+            int d = abs(x - cx) + abs(y - cy);
+
+            if ((best < 0 || d < best) && polygon_contains(poly, x, y)) {
+                best = d;
+                s_area_points.x[i] = (short)x;
+                s_area_points.y[i] = (short)y;
+            }
+        }
+    }
+    if (best < 0) {
+        return 0;
+    }
+    s_area_points.done[i] = 1;
+    *out_x = s_area_points.x[i];
+    *out_y = s_area_points.y[i];
+    return 1;
+}
+
+static int on_view(int x, int y)
+{
+    return x >= world_camera_x() && x < world_camera_x() + g_screen.width && y >= world_camera_y()
+           && y < world_camera_y() + g_screen.height;
+}
+
+/* What a click could use now, in the order Scene_hitTest tries them (or
+ * Scene_hitTestScene while the player holds an item: only flag 8), with
+ * a point on screen where it lies. */
+int world_hotspots(struct world_hotspot *out, int max)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    u32 need = rd_s32(p + ACTOR_FIELD_638) != 0 ? 8 : 0x17;
+    int n = 0, i, count;
+
+    count = scene_object_count(&g_world.file);
+    for (i = count - 1; i >= 0 && n < max; i--) {
+        const u8 *o = scene_object(&g_world.file, i);
+        u32 flags = rd_u32(o + OBJ_ACTION_FLAGS);
+        int x, y;
+
+        if (object_on_screen(o) && (need == 8 ? (flags & 8) : flags != 0)
+            && world_object_point(i, &x, &y) && on_view(x, y)) {
+            out[n].index = i;
+            out[n].type = WORLD_HIT_OBJECT;
+            out[n].x = x;
+            out[n].y = y;
+            out[n].action = flags;
+            n++;
+        }
+    }
+    count = scene_action_count(&g_world.file);
+    for (i = count - 1; i >= 0 && n < max; i--) {
+        const u8 *a = scene_action(&g_world.file, i);
+        u32 type = rd_u32(a + ACTION_TYPE);
+        int x, y;
+
+        if ((type & need) && area_enabled(a) && area_point(i, &x, &y) && on_view(x, y)) {
+            out[n].index = i;
+            out[n].type = WORLD_HIT_AREA;
+            out[n].x = x;
+            out[n].y = y;
+            out[n].action = type;
+            n++;
+        }
+    }
+    count = scene_actor_count(&g_world.file);
+    for (i = count - 1; i >= 0 && n < max; i--) {
+        const u8 *a = scene_actor(&g_world.file, i);
+        u32 flags = rd_u32(a + ACTOR_ACTION_FLAGS);
+        struct graphic_frame f;
+        int x, y;
+
+        if (i == g_world.player || !actor_on_screen(i, 1) || !(need == 8 ? (flags & 8) : flags != 0)
+            || !graphic_frame(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a), &f)) {
+            continue;
+        }
+        x = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X) + f.x + f.width / 2;
+        y = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y) + f.y + f.height / 2;
+        if (on_view(x, y)) {
+            out[n].index = i;
+            out[n].type = WORLD_HIT_ACTOR;
+            out[n].x = x;
+            out[n].y = y;
+            out[n].action = flags;
+            n++;
+        }
+    }
+    return n;
+}
+
+/* A on a hotspot: what a left click on it does (Scene_event_clickDown),
+ * without the hit test. */
+void world_use_hotspot(int index, int type)
+{
+    u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS);
+
+    wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
+    if (status == ACTOR_STATUS_DISABLED || world_inventory_open()) {
+        return;
+    }
+    world_handle_hit(index, type);
+}
+
+int world_actor_box(int index, int *l, int *t, int *r, int *b)
+{
+    const u8 *a = scene_actor(&g_world.file, index);
+    struct graphic_frame f;
+
+    if (!(rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE)
+        || !graphic_frame(rd_u32(a + ACTOR_RESOURCE), actor_frame_shown(a), &f)) {
+        return 0;
+    }
+    *l = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X) + f.x;
+    *t = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y) + f.y;
+    *r = *l + f.width;
+    *b = *t + f.height;
+    return 1;
+}
+
+void world_drop_item(void)
+{
+    wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_FIELD_638, 0);
 }

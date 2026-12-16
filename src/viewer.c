@@ -2,26 +2,28 @@
  * viewer.c - the scene viewer (see viewer.h): enters a scene as the game
  * does, and lets you look around it until the game loop exists.
  *
- *   Click, tap                         walk there (a test: the game
- *                                      walks only to what you click)
+ *   Click, tap                         use what is under the pointer
  *   Right button held                  walk towards the pointer
- *   Arrows, WASD, left stick, d-pad   walk that way
- *   Mouse at the window's edge         scroll
- *   Right stick                        scroll
- *   Page Up / Page Down, L1 / R1       previous / next scene
+ *   Arrows, left stick, d-pad          walk that way
+ *   E, Return, A; Q / R, L1 / R1; I, Y the hotspot in focus (focus.c)
  *   F2, Select                         wide <-> 4:3 with bars
  *   F11, Alt+Return, Cmd+Ctrl+F        full screen
  *   F12                                screenshot to the save folder
- *   Escape, Start, B                   quit
+ *   F1, Select + Start                 the debug menu (--debug)
+ *   Page Up / Page Down                previous / next scene (--debug)
+ *   Escape, Start                      quit
  *
- * The action area under the pointer is outlined. The camera follows the
- * player as in the game, until you scroll.
+ * With --debug, the action area under the pointer is outlined. The
+ * camera follows the player as in the game (the debug menu frees it).
  */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "actor.h"
 #include "cursor.h"
+#include "debug.h"
+#include "focus.h"
 #include "game.h"
 #include "input.h"
 #include "movie.h"
@@ -108,9 +110,13 @@ static void viewer_center(struct viewer *v)
 static void viewer_draw(const struct viewer *v)
 {
     world_draw();
-    if (v->hover >= 0) {
+    if (v->hover >= 0 && g_debug.enabled) {
         world_outline_action(v->hover, 255);
     }
+    if (!input_pointer_mode() && !g_debug.open) {
+        focus_draw();
+    }
+    debug_draw();
     if (v->label) {
         char label[64];
 
@@ -244,19 +250,19 @@ static void viewer_click(int x, int y, int walking)
 /* Walking by hand, as the original's right mouse button: held, the
  * player walks towards the pointer. The stick, d-pad or keys do the same
  * in one of the 8 directions; the original has no such control. */
-static void viewer_steer(struct viewer *v)
+static void viewer_steer(struct viewer *v, int blocked)
 {
     const float dead = 0.38f;
     int sx = g_input.move_x > dead ? 1 : g_input.move_x < -dead ? -1 : 0;
     int sy = g_input.move_y > dead ? 1 : g_input.move_y < -dead ? -1 : 0;
     int dir = -1, k, held;
 
-    for (k = 0; k < 8 && (sx != 0 || sy != 0); k++) {
+    for (k = 0; k < 8 && (sx != 0 || sy != 0) && !blocked; k++) {
         if (walk_delta[k][0] == sx && walk_delta[k][1] == sy) {
             dir = k;
         }
     }
-    held = dir != -1 || (input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
+    held = dir != -1 || (!blocked && input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
     if (held && !v->steer) {
         wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
         world_walk_start();
@@ -274,21 +280,23 @@ static void viewer_steer(struct viewer *v)
     }
 }
 
-static void viewer_update(struct viewer *v)
+/* The free camera of the debug menu: WASD, the right stick and (when
+ * asked) the pointer at an edge. Walking brings back the follow camera. */
+static void viewer_camera(struct viewer *v)
 {
-    /* The free camera: WASD, the right stick or the pointer at an edge.
-     * Walking (arrows, left stick, d-pad) brings back the follow camera. */
-    float dx = 2.0f * g_input.look_x;
-    float dy = 2.0f * g_input.look_y;
+    float dx = 0.0f, dy = 0.0f;
 
-    if (input_pointer_mode() && g_input.pointer_inside) {
-        if (g_input.pointer_x < EDGE) dx -= 1.0f;
-        if (g_input.pointer_x >= g_screen.width - EDGE) dx += 1.0f;
-        if (g_input.pointer_y < EDGE) dy -= 1.0f;
-        if (g_input.pointer_y >= g_screen.height - EDGE) dy += 1.0f;
+    if (g_debug.camera == DEBUG_CAMERA_FREE && !g_debug.open) {
+        dx = 2.0f * g_input.look_x;
+        dy = 2.0f * g_input.look_y;
+        if (g_debug.edge_scroll && input_pointer_mode() && g_input.pointer_inside) {
+            if (g_input.pointer_x < EDGE) dx -= 1.0f;
+            if (g_input.pointer_x >= g_screen.width - EDGE) dx += 1.0f;
+            if (g_input.pointer_y < EDGE) dy -= 1.0f;
+            if (g_input.pointer_y >= g_screen.height - EDGE) dy += 1.0f;
+        }
     }
     if (dx != 0.0f || dy != 0.0f) {
-        /* Scrolling frees the camera until the player walks again. */
         wr_s32(g_world.file.world + WS_MOTION, 0);
         v->camera_x += dx * SCROLL_SPEED;
         v->camera_y += dy * SCROLL_SPEED;
@@ -296,14 +304,28 @@ static void viewer_update(struct viewer *v)
         v->camera_x = (float)world_camera_x();
         v->camera_y = (float)world_camera_y();
     }
-    viewer_steer(v);
-    if (input_pointer_mode() && g_input.pointer_inside && input_pressed(INPUT_POINTER_PRIMARY)) {
+}
+
+static void viewer_update(struct viewer *v)
+{
+    int menu = debug_update(), blocked = menu;
+
+    viewer_camera(v);
+    if (!menu && !input_pointer_mode()) {
+        blocked = focus_update();
+    } else if (input_pointer_mode()) {
+        focus_reset();
+    }
+    viewer_steer(v, blocked);
+    if (!menu && input_pointer_mode() && g_input.pointer_inside && input_pressed(INPUT_POINTER_PRIMARY)) {
         viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
                      g_input.pointer_y - g_world.view_y + world_camera_y(), v->steer != 0);
     }
 
-    if (input_pressed(INPUT_PAGE_NEXT)) viewer_step_scene(v, 1);
-    if (input_pressed(INPUT_PAGE_PREV)) viewer_step_scene(v, -1);
+    if (g_debug.enabled && !menu) {
+        if (input_pressed(INPUT_PAGE_NEXT)) viewer_step_scene(v, 1);
+        if (input_pressed(INPUT_PAGE_PREV)) viewer_step_scene(v, -1);
+    }
     if (input_pressed(INPUT_TOGGLE_ASPECT)) {
         /* Keep the centre of the view where it was. */
         float cx = v->camera_x + g_screen.width / 2.0f;
@@ -327,12 +349,68 @@ static void viewer_update(struct viewer *v)
     }
     viewer_clamp(v);
     v->hover = -1;
-    g_world.pointer_x = g_world.pointer_y = -1;
+    if (input_pointer_mode()) {
+        g_world.pointer_x = g_world.pointer_y = -1;
+        g_world.item_focus = -1;
+    }
     if (input_pointer_mode() && g_input.pointer_inside) {
         g_world.pointer_x = g_input.pointer_x - g_world.view_x + world_camera_x();
         g_world.pointer_y = g_input.pointer_y - g_world.view_y + world_camera_y();
         v->hover = viewer_hover(g_input.pointer_x, g_input.pointer_y);
+        world_update_cursor(g_world.pointer_x, g_world.pointer_y, v->steer != 0);
     }
+}
+
+int viewer_action_from_name(const char *name)
+{
+    static const struct {
+        const char *name;
+        int action;
+    } names[] = {
+        { "confirm", INPUT_CONFIRM }, { "cancel", INPUT_CANCEL }, { "inventory", INPUT_INVENTORY },
+        { "next", INPUT_NEXT_TARGET }, { "prev", INPUT_PREV_TARGET }, { "up", INPUT_UP },
+        { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT },
+        { "hotspots", INPUT_SHOW_HOTSPOTS },
+    };
+    size_t i;
+
+    for (i = 0; i < SAN_ARRAY_SIZE(names); i++) {
+        if (strcmp(names[i].name, name) == 0) {
+            return names[i].action;
+        }
+    }
+    return -1;
+}
+
+/* --shot: the actions pressed in the frame that ends at t. */
+static void shot_input(const struct viewer_options *opt, u32 t)
+{
+    int k;
+
+    g_input.pressed = g_input.down = 0;
+    for (k = 0; k < opt->presses; k++) {
+        if (t - FRAME_MS < (u32)opt->press_ms[k] && t >= (u32)opt->press_ms[k]) {
+            g_input.pressed |= 1u << opt->press_action[k];
+            g_input.down |= 1u << opt->press_action[k];
+            printf("frame %u: action %d pressed\n", (unsigned)g_world.frames, opt->press_action[k]);
+        }
+    }
+}
+
+/* Escape is also Cancel: it quits only when there is nothing to put
+ * away. Start and Escape will open the game's menu once it exists. */
+static int viewer_quit(void)
+{
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+
+    if (input_down(INPUT_QUIT)) {
+        return 1;
+    }
+    if (!input_pressed(INPUT_MENU) || g_debug.open) {
+        return 0;
+    }
+    return !(input_pressed(INPUT_CANCEL)
+             && (world_inventory_open() || rd_s32(p + ACTOR_FIELD_638) != 0));
 }
 
 int viewer_run(const struct viewer_options *opt)
@@ -394,6 +472,9 @@ int viewer_run(const struct viewer_options *opt)
                    actor_walk_to(g_world.player, opt->walk_x, opt->walk_y, 0) ? "path found"
                                                                              : "no way");
         }
+        if (opt->direct) {
+            g_input.last_device = INPUT_DEVICE_PAD;
+        }
         if (opt->steer >= 0) {
             world_walk_start();
             g_world.steer = 2;
@@ -401,6 +482,11 @@ int viewer_run(const struct viewer_options *opt)
         }
         /* Run the scene for --time ms at 60 frames a second. */
         for (t = FRAME_MS; t <= (u32)opt->time_ms; t += FRAME_MS) {
+            shot_input(opt, t);
+            if (opt->direct) {
+                world_draw();   /* the camera and view the focus works in */
+                focus_update();
+            }
             world_update(t);
             if (opt->script >= 0 && script_in_queue(1) == 0 && g_world.scene == opt->scene) {
                 if (opt->field_638 >= 0) {
@@ -474,11 +560,13 @@ int viewer_run(const struct viewer_options *opt)
         u32 spent;
 
         input_update();
-        if (input_down(INPUT_QUIT) || input_pressed(INPUT_MENU) || input_pressed(INPUT_CANCEL)) {
+        if (viewer_quit()) {
             break;
         }
         viewer_update(&v);
-        world_update(platform_ticks() - started);
+        if (debug_run_frame()) {
+            world_update(platform_ticks() - started);
+        }
         if (!viewer_follow_world(&v, 0)) {
             break;
         }

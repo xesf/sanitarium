@@ -56,6 +56,7 @@ enum input_action {
     INPUT_QUIT,                 /* the window was closed */
 
     /* Debug and viewer. */
+    INPUT_DEBUG,                /* the debug menu (F1, Select + Start) */
     INPUT_PAGE_NEXT,
     INPUT_PAGE_PREV,
     INPUT_SCREENSHOT,
