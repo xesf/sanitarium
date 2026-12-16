@@ -294,6 +294,15 @@ static void viewer_steer(struct viewer *v, int blocked)
     if (held && !v->steer) {
         wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
         world_walk_start();
+    } else if (held && v->steer) {
+        /* Still held after a script or an animation stopped the player:
+         * once he is standing and his again (the cursor back), walk on. */
+        int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+        if ((status == ACTOR_STATUS_ENABLED || status == ACTOR_STATUS_IDLE) && !cursor_hidden()
+            && !g_world.busy) {
+            world_walk_start();
+        }
     } else if (!held && v->steer) {
         world_walk_stop();
     }
