@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "actor.h"
+#include "cursor.h"
 #include "chapters/chapter.h"
 #include "chapters/chapter2.h"
 #include "chapters/chapter9.h"
@@ -451,11 +452,57 @@ void actor_stop(int index)
     walk_path_set(index, rd_s32(scene_path(&g_world.file, index) + PATH_COUNT), 0);
 }
 
+/* Not in the original: a script that takes the player over often walks
+ * him a few pixels back first (to the foot of a stair he walked into),
+ * and the path's direction turns him to face the other way for those
+ * few frames. Such a short walk back keeps his facing: he steps back,
+ * the walk frames playing backwards. `move` is the path's direction. */
+#define BACK_STEP_MAX 32    /* pixels, the path's length */
+
+#define BACK_STEP_FRAMES 10  /* since the player walked by himself */
+
+static struct {
+    int on, move;
+    int face;           /* while he last walked by himself */
+    u32 walked;         /* the frame of that */
+} s_back;
+
+static int path_length(int index)
+{
+    const u8 *a = scene_actor(&g_world.file, index);
+    int x = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2), y = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2);
+    int n = rd_s32(scene_path(&g_world.file, index) + PATH_COUNT), i, length = 0;
+
+    for (i = 0; i < n; i++) {
+        int px, py, d;
+
+        walk_path_point(index, i, &px, &py, &d);
+        length += SAN_MAX(abs(px - x), abs(py - y));
+        x = px;
+        y = py;
+    }
+    return length;
+}
+
 /* sntrm.exe 0x408910 Actor_processStatus: walks to (x, y). The original
- * says a line (Speech_playIndexed(1)) when `say_no` and there is no way. */
+ * says a line (Speech_playIndexed(1)) when `say_no` and there is no way.
+ * For the player only scripts call it (clicks walk through world.c). */
 int actor_walk_to(int index, int x, int y, int say_no)
 {
+    int face = s_back.face;
+    int recent = index == g_world.player && g_world.frames - s_back.walked <= BACK_STEP_FRAMES;
+
+    if (index == g_world.player) {
+        s_back.on = 0;
+    }
     if (walk_find_path(index, x, y)) {
+        int move = get(index, ACTOR_DIRECTION), turn = (move - face + 8) % 8;
+
+        if (recent && turn >= 3 && turn <= 5 && path_length(index) <= BACK_STEP_MAX) {
+            s_back.on = 1;
+            s_back.move = move;
+            actor_update_from_direction(index, face);
+        }
         actor_update_status(index, get(index, ACTOR_STATUS) <= 11 ? ACTOR_STATUS_WALKING_PATH
                                                                   : ACTOR_STATUS_13);
         return 1;
@@ -649,7 +696,8 @@ static void walk_straight(int index)
 /* Status 2 and 13: along the path from walk_find_path. */
 static void walk_path(int index)
 {
-    int step = frame_step(index), slack = step + 1, dir = get(index, ACTOR_DIRECTION);
+    int back = index == g_world.player && s_back.on;
+    int step = frame_step(index), slack = step + 1, dir = back ? s_back.move : get(index, ACTOR_DIRECTION);
     int x = get(index, ACTOR_X1) + get(index, ACTOR_X2);
     int y = get(index, ACTOR_Y1) + get(index, ACTOR_Y2);
     const u8 *p = scene_path(&g_world.file, index);
@@ -660,6 +708,12 @@ static void walk_path(int index)
     if (x < tx - slack || x > tx + slack || y < ty - slack || y > ty + slack) {
         if (actor_can_move(index, x, y, dir, step, 0)) {
             actor_move(index, dir, step);
+            if (back) {
+                /* The frame actor_move took forward, and one more back. */
+                int n = SAN_MAX(get(index, ACTOR_FRAME_COUNT), 1);
+
+                set(index, ACTOR_FRAME, (get(index, ACTOR_FRAME) + 2 * n - 2) % n);
+            }
         } else {
             actor_stop(index);
         }
@@ -686,7 +740,11 @@ static void walk_path(int index)
 
             wr_s32(scene_path(&g_world.file, index) + PATH_CURRENT, ++current);
             walk_path_point(index, current, &nx, &ny, &ndir);
-            actor_update_from_direction(index, ndir);
+            if (back) {
+                s_back.move = ndir;
+            } else {
+                actor_update_from_direction(index, ndir);
+            }
             return;
         }
     }
@@ -739,6 +797,22 @@ static void update_area(int index)
 void actor_update(int index)
 {
     int status;
+
+    if (index == g_world.player) {
+        int st = get(index, ACTOR_STATUS);
+
+        /* His own walks only: the cursor is shown while he has control. */
+        if (!cursor_hidden() && !s_back.on
+            && (st == ACTOR_STATUS_WALKING || st == ACTOR_STATUS_12 || st == ACTOR_STATUS_WALKING_PATH
+                || st == ACTOR_STATUS_13)) {
+            s_back.face = get(index, ACTOR_DIRECTION);
+            s_back.walked = g_world.frames;
+        }
+        if (s_back.on && st != ACTOR_STATUS_WALKING_PATH && st != ACTOR_STATUS_13) {
+            s_back.on = 0;
+        }
+    }
+
 
     if (!(get(index, ACTOR_FLAGS) & ACTOR_VISIBLE)) {
         return;
