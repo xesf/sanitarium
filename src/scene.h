@@ -37,7 +37,40 @@ enum {
     WS_CURSORS = 0x20,          /* resource ids of the cursors (scroll, hand,
                                  * look, talk, grab ...) up to WS_PALETTE */
     WS_PALETTE = 0x60,          /* resource id of the palette graphic */
-    WS_SHADE_TABLES = 0x64      /* 3 resource ids of 64 KB colour tables */
+    WS_SHADE_TABLES = 0x64,     /* 3 resource ids of 64 KB colour tables */
+    WS_ACTION_COUNT = 0x90,     /* u32, action areas */
+    WS_OBJECT_COUNT = 0x94,     /* u32, objects ("barriers" in 2010) */
+    WS_ACTOR_COUNT = 0xB4,      /* u32 */
+    WS_OBJECTS = 0x6EC          /* OBJECT_RECORD_SIZE each */
+};
+
+/* An object record, from WS_OBJECTS. Checked against SCN.005 .. SCN.017:
+ * every resource id lies in the scene's own pack; the priority offset is
+ * the one Actor_updateAndDraw reads (flags + 35 dwords), and the
+ * translucency field the one Object_draw reads (0x40E1A0). */
+#define OBJECT_RECORD_SIZE 0x6A8
+#define OBJECT_FLAG_COUNT 10
+enum {
+    OBJ_ID = 0x00,
+    OBJ_RESOURCE = 0x04,
+    OBJ_X = 0x08,
+    OBJ_Y = 0x0C,
+    OBJ_RECT = 0x10,            /* 4 x s32, relative to x, y */
+    OBJ_FRAME = 0x24,
+    OBJ_FRAME_COUNT = 0x28,
+    OBJ_FLAGS = 0x38,
+    OBJ_NAME = 0x40,            /* 52 bytes */
+    OBJ_GAME_FLAGS = 0x8C,      /* OBJECT_FLAG_COUNT x s32, see game.h */
+    OBJ_PRIORITY = 0xC4,
+    OBJ_TRANSPARENCY = 0x67C    /* 1..3 crossfade, 4.. translucent */
+};
+
+/* Object flags, as Object_draw and Object_isVisible test them. */
+enum {
+    OBJECT_VISIBLE = 0x1,
+    OBJECT_MASKS_ACTORS = 0x4,  /* not drawn: a mask for actors behind it */
+    OBJECT_MIRROR = 0x1000,     /* drawn with SCREEN_FLAG_MIRROR */
+    OBJECT_HIDDEN = 0x4000
 };
 
 struct scene_file {
@@ -56,6 +89,16 @@ void scene_file_free(struct scene_file *scene);
 static inline u32 scene_world_u32(const struct scene_file *scene, u32 offset)
 {
     return rd_u32(scene->world + offset);
+}
+
+static inline const u8 *scene_object(const struct scene_file *scene, int index)
+{
+    return scene->world + WS_OBJECTS + (u32)index * OBJECT_RECORD_SIZE;
+}
+
+static inline int scene_object_count(const struct scene_file *scene)
+{
+    return (int)scene_world_u32(scene, WS_OBJECT_COUNT);
 }
 
 #endif /* SAN_SCENE_H */

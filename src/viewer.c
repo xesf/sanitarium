@@ -14,6 +14,7 @@
 #include <stdio.h>
 
 #include "cursor.h"
+#include "game.h"
 #include "input.h"
 #include "scene.h"
 #include "screen.h"
@@ -32,6 +33,7 @@ struct viewer {
     struct graphic_frame frame;
     float camera_x, camera_y;
     int label;      /* draw the scene number */
+    int objects;    /* draw the objects */
 };
 
 static int viewer_load(struct viewer *v, int scene)
@@ -51,6 +53,15 @@ static int viewer_load(struct viewer *v, int scene)
     v->scene = scene;
     v->background = scene_world_u32(&file, WS_BACKGROUND);
     cursor_set(scene_world_u32(&file, WS_CURSORS), 0, 0x7FFF, -1, CURSOR_ANIM_LOOP);
+    {
+        resource_id tables[3];
+        int i;
+
+        for (i = 0; i < 3; i++) {
+            tables[i] = scene_world_u32(&file, WS_SHADE_TABLES + 4 * i);
+        }
+        screen_setup_trans_tables(3, tables);
+    }
     palette = scene_world_u32(&file, WS_PALETTE);
     if (!screen_load_palette(palette)) {
         fprintf(stderr, "scene %d: resource %08X has no palette\n", scene, (unsigned)palette);
@@ -75,6 +86,60 @@ static void viewer_clamp(struct viewer *v)
     if (v->camera_y < 0) v->camera_y = 0;
 }
 
+/* sntrm.exe 0x40AC60 Object_isOnScreen. The original tests the object
+ * against a 640 x 480 view; here the view is the whole frame. */
+static int object_on_screen(const struct viewer *v, const u8 *o)
+{
+    int x = rd_s32(o + OBJ_X), y = rd_s32(o + OBJ_Y);
+    int left = rd_s32(o + OBJ_RECT) + x, top = rd_s32(o + OBJ_RECT + 4) + y;
+    int right = rd_s32(o + OBJ_RECT + 8) + x, bottom = rd_s32(o + OBJ_RECT + 12) + y;
+    int view_x = (int)v->camera_x, view_y = (int)v->camera_y;
+    s32 flags[OBJECT_FLAG_COUNT];
+    int i;
+
+    for (i = 0; i < OBJECT_FLAG_COUNT; i++) {
+        flags[i] = rd_s32(o + OBJ_GAME_FLAGS + 4 * i);
+    }
+    if (!(rd_u32(o + OBJ_FLAGS) & OBJECT_VISIBLE) || !game_flags_match(flags, OBJECT_FLAG_COUNT)) {
+        return 0;
+    }
+    /* Utils_IntersectRect: a non empty intersection. */
+    return SAN_MAX(left, view_x) < SAN_MIN(right, view_x + g_screen.width)
+           && SAN_MAX(top, view_y) < SAN_MIN(bottom, view_y + g_screen.height);
+}
+
+/* sntrm.exe 0x40E1A0 Object_draw, with the scene's objects in their
+ * initial state. Positions are relative to the view, which is placed at
+ * (ox, oy) on the screen. */
+static void viewer_draw_objects(const struct viewer *v, int ox, int oy)
+{
+    int i, n = scene_object_count(&v->file);
+
+    for (i = 0; i < n; i++) {
+        const u8 *o = scene_object(&v->file, i);
+        u32 flags = rd_u32(o + OBJ_FLAGS);
+        int x, y, trans;
+
+        if ((flags & OBJECT_MASKS_ACTORS) || (flags & OBJECT_HIDDEN) || !object_on_screen(v, o)) {
+            continue;
+        }
+        /* Object_adjustCoordinates (0x40AC10) */
+        x = rd_s32(o + OBJ_X) - (int)v->camera_x + ox;
+        y = rd_s32(o + OBJ_Y) - (int)v->camera_y + oy;
+        trans = rd_s32(o + OBJ_TRANSPARENCY);
+        if (trans <= 0 || trans >= 4) {
+            screen_queue_add(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x, y,
+                             (flags >> 11) & SCREEN_FLAG_MIRROR, trans - 3,
+                             rd_s32(o + OBJ_PRIORITY));
+        } else {
+            /* Drawn at once, before the queue, as in the original. */
+            screen_draw_crossfade(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), x, y,
+                                  v->background, (int)v->camera_x - ox, (int)v->camera_y - oy,
+                                  0, trans - 1);
+        }
+    }
+}
+
 static void viewer_draw(const struct viewer *v)
 {
     /* A background smaller than the frame (the last chapter is exactly
@@ -86,6 +151,11 @@ static void viewer_draw(const struct viewer *v)
     screen_clear(0);
     screen_draw_frame_region(&v->frame, (int)v->camera_x, (int)v->camera_y, g_screen.width,
                              g_screen.height, x, y);
+    if (v->objects) {
+        screen_queue_clear();
+        viewer_draw_objects(v, x, y);
+        screen_queue_draw();
+    }
     if (v->label) {
         char label[64];
 
@@ -172,6 +242,7 @@ int viewer_run(const struct viewer_options *opt)
     viewer_clamp(&v);
 
     v.label = opt->label;
+    v.objects = !opt->no_objects;
     if (opt->shot != NULL) {
         viewer_draw(&v);
         if (opt->cursor_x >= 0) {

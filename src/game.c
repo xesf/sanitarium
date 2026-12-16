@@ -1,0 +1,70 @@
+/*
+ * game.c - the game state (see game.h).
+ */
+
+#include <string.h>
+
+#include "game.h"
+
+static u32 s_flags[GAME_FLAG_COUNT / 32];
+
+static int flag_ok(int flag)
+{
+    if (flag < 0 || flag >= GAME_FLAG_COUNT) {
+        san_log("game flag %d out of range", flag);
+        return 0;
+    }
+    return 1;
+}
+
+/* sntrm.exe 0x407C90 Game_setGameFlag */
+void game_flag_set(int flag)
+{
+    if (flag_ok(flag)) {
+        s_flags[flag / 32] |= 1u << (flag % 32);
+    }
+}
+
+/* sntrm.exe 0x407CD0 Game_clearGameFlag */
+void game_flag_clear(int flag)
+{
+    if (flag_ok(flag)) {
+        s_flags[flag / 32] &= ~(1u << (flag % 32));
+    }
+}
+
+/* sntrm.exe 0x407D10 Game_toggleGameFlag */
+void game_flag_toggle(int flag)
+{
+    if (flag_ok(flag)) {
+        s_flags[flag / 32] ^= 1u << (flag % 32);
+    }
+}
+
+/* sntrm.exe 0x407D50 Game_isGameFlagSet */
+int game_flag_get(int flag)
+{
+    return flag_ok(flag) ? (int)((s_flags[flag / 32] >> (flag % 32)) & 1) : 0;
+}
+
+void game_flags_reset(void)
+{
+    memset(s_flags, 0, sizeof(s_flags));
+}
+
+/* The loop of sntrm.exe 0x40AD10 Object_isVisible. The negative case calls
+ * code at 0x407D90, inside Game_isGameFlagSet's range in the export, that
+ * tests the flag is clear. */
+int game_flags_match(const s32 *flags, int count)
+{
+    int i;
+
+    for (i = 0; i < count && flags[i] != 0; i++) {
+        int set = flags[i] > 0 ? game_flag_get(flags[i]) : !game_flag_get(-flags[i]);
+
+        if (!set) {
+            return 0;
+        }
+    }
+    return 1;
+}

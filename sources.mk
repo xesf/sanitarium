@@ -7,6 +7,7 @@ ENGINE_SRC := \
 	src/resource.c \
 	src/graphic.c \
 	src/screen.c \
+	src/game.c \
 	src/scene.c \
 	src/text.c \
 	src/cursor.c \

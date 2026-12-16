@@ -17,7 +17,7 @@ logged at the same point.
 - [x] Input actions from every device (`input.h`).
 - [x] Scene viewer, and `--shot` for checks without a window.
 
-## 2. Drawing and text
+## 2. Drawing and text (done)
 
 - [x] The rest of `Screen_`: the draw queue sorted by priority
       (`Screen_addGraphicToQueue`, `Screen_drawGraphicsInQueue`), masked
@@ -25,7 +25,8 @@ logged at the same point.
       (`Screen_setupTransTables`), crossfade, palette fades and gamma.
 - [x] `Text_`: fonts from the resources, the strings in RES.000.
 - [x] `Cursor_`: the animated cursor.
-- [ ] Draw a scene's objects ("barriers") from the WorldStats.
+- [x] Draw a scene's objects ("barriers") from the WorldStats, in their
+      initial state (no game flags set).
 
 ## 3. The scene
 
@@ -69,6 +70,17 @@ See `controls.md`.
       that must stay hidden.
 - [ ] Fixed screens drawn centred, with extension art.
 - [ ] The extension art tool and format (`widescreen.md`).
+
+## Releases
+
+The engine plays the data of every release, given by its owner: the
+original Windows CD release (big box), and the GOG and Steam releases. They
+share the file formats but can differ in layout and extra content. One
+detection layer finds the files and records what differs; engine modules
+never assume one release's layout.
+
+- [ ] Detect the release from the data folder (file names, sizes, the
+      executable when present), and read each layout.
 
 ## 8. Other platforms
 

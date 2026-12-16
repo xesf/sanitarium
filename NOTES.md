@@ -110,6 +110,14 @@ Checked against the data (milestone 2):
 
 ### SCN.xxx (scenes)
 
+Objects (milestone 2), checked against all 13 files: the count is at
+WorldStats +0x94, the records start at +0x6EC and are 0x6A8 bytes, and
+every record's resource id lies in the scene's own pack. Flags at +0x38,
+priority at +0xC4 (Actor_updateAndDraw reads it as flags + 35 dwords),
+translucency at +0x67C (Object_draw, 0x40E1A0), ten condition flags at
++0x8C. Condition flag numbers go up to 9999; the flags live in the 1512 byte
+"Game Stats" block that the saves write.
+
 See `src/scene.h`. All 13 files parse to their exact end with the block
 sizes 0xE8678, 1620 and 7096.
 

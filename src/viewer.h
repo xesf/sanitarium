@@ -16,6 +16,7 @@ struct viewer_options {
     int camera_x, camera_y; /* -1: centred */
     int cursor_x, cursor_y; /* --shot: draw the cursor here; -1: none */
     int label;              /* draw the scene number and aspect */
+    int no_objects;         /* the background only */
 };
 
 /* Returns the exit status. */

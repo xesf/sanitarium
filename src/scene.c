@@ -68,6 +68,10 @@ int scene_file_load(int number, struct scene_file *out)
     out->polygons = read_block(f, path, "Game Polies", POLYGON_RECORD_SIZE, &out->polygon_count, 0);
     out->scripts = read_block(f, path, "Action Lists", SCRIPT_RECORD_SIZE, &out->script_count, 0);
     fclose(f);
+    if (scene_world_u32(out, WS_OBJECT_COUNT)
+        > (WORLD_STATS_SIZE - WS_OBJECTS) / OBJECT_RECORD_SIZE) {
+        san_fatal("%s: too many objects", path);
+    }
 
     san_log("scene: %s chapter %u, %u polygons, %u scripts\n", path,
             (unsigned)scene_world_u32(out, WS_CHAPTER), (unsigned)out->polygon_count,
