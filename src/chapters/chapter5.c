@@ -15,6 +15,30 @@
 #include "speech.h"
 #include "world.h"
 
+/* SCN.009's objects in the chain (their names in the scene). */
+enum {
+    OBJ_BUBBLES = 1185,
+    OBJ_GLOW = 1186,
+    OBJ_DOME = 1187,
+    OBJ_RED_LIGHT = 1188,
+    OBJ_RING = 1189,
+    OBJ_BALL_MOVES_UPRIGHT = 1190,
+    OBJ_GEARS_LIGHT_UP = 1191
+};
+
+/* The flags that pass along the chain: each is the turn of the object
+ * it is named for. */
+enum {
+    FLAG_GEARS_LIT = 243,
+    FLAG_BUBBLES_TURN = 244,
+    FLAG_GLOW_TURN = 245,
+    FLAG_DOME_TURN = 246,
+    FLAG_RED_LIGHT_TURN = 247,
+    FLAG_RING_TURN = 248
+};
+
+#define PALETTE_LIGHTNING 0x8001003Bu   /* the scene in the flash */
+
 /* g_special_palette_flag (0x456960), g_special_chapter5_counter
  * (0x456964), g_special_paletteTick2 (0x456968) and _Tick1 (0x45696C),
  * all 0 in the exe. */
@@ -107,59 +131,59 @@ static void silence_first_frame(u8 *o)
  * 1191's last frame sets flag 243. */
 void chapter5_spec(u8 *o, int actor)
 {
-    lightning(0x8001003Bu, rd_u32(g_world.file.world + WS_PALETTE));
+    lightning(PALETTE_LIGHTNING, rd_u32(g_world.file.world + WS_PALETTE));
     if (actor != -1) {
         return;
     }
     switch (rd_s32(o + OBJ_ID)) {
-    case 1185:
-        if (game_flag_get(244) && at_last_frame(o)) {
-            game_flag_clear(244);
-            game_flag_set(245);
-            start(1186);
+    case OBJ_BUBBLES:
+        if (game_flag_get(FLAG_BUBBLES_TURN) && at_last_frame(o)) {
+            game_flag_clear(FLAG_BUBBLES_TURN);
+            game_flag_set(FLAG_GLOW_TURN);
+            start(OBJ_GLOW);
         }
         break;
-    case 1186:
-        if (!game_flag_get(245)) {
+    case OBJ_GLOW:
+        if (!game_flag_get(FLAG_GLOW_TURN)) {
             if (rd_s32(o + OBJ_FRAME) == 1) {
                 silence_first_frame(o);
             }
         } else if (at_last_frame(o)) {
-            game_flag_clear(245);
-            game_flag_set(246);
-            start(1187);
+            game_flag_clear(FLAG_GLOW_TURN);
+            game_flag_set(FLAG_DOME_TURN);
+            start(OBJ_DOME);
         }
         break;
-    case 1187:
-        if (game_flag_get(246) && at_last_frame(o)) {
-            game_flag_clear(246);
-            game_flag_set(247);
-            start(1188);
+    case OBJ_DOME:
+        if (game_flag_get(FLAG_DOME_TURN) && at_last_frame(o)) {
+            game_flag_clear(FLAG_DOME_TURN);
+            game_flag_set(FLAG_RED_LIGHT_TURN);
+            start(OBJ_RED_LIGHT);
         }
         break;
-    case 1188:
-        if (game_flag_get(247) && at_last_frame(o)) {
-            game_flag_clear(247);
-            game_flag_set(248);
-            start(1189);
+    case OBJ_RED_LIGHT:
+        if (game_flag_get(FLAG_RED_LIGHT_TURN) && at_last_frame(o)) {
+            game_flag_clear(FLAG_RED_LIGHT_TURN);
+            game_flag_set(FLAG_RING_TURN);
+            start(OBJ_RING);
         }
         break;
-    case 1189:
-        if (game_flag_get(248) && at_last_frame(o)) {
-            game_flag_clear(248);
-            start(1190);
+    case OBJ_RING:
+        if (game_flag_get(FLAG_RING_TURN) && at_last_frame(o)) {
+            game_flag_clear(FLAG_RING_TURN);
+            start(OBJ_BALL_MOVES_UPRIGHT);
         }
         break;
-    case 1190:
+    case OBJ_BALL_MOVES_UPRIGHT:
         if (rd_s32(o + OBJ_FRAME) == 7) {
-            start(1191);
+            start(OBJ_GEARS_LIGHT_UP);
         } else if (rd_s32(o + OBJ_FRAME) == 1) {
             silence_first_frame(o);
         }
         break;
-    case 1191:
+    case OBJ_GEARS_LIGHT_UP:
         if (at_last_frame(o)) {
-            game_flag_set(243);
+            game_flag_set(FLAG_GEARS_LIT);
         }
         break;
     default:

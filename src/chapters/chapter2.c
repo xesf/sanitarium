@@ -57,37 +57,37 @@ enum {
 /* Chapter 2's game flags. Where only the scripts give them meaning, the
  * name keeps the number and the comment says who sets them. */
 enum {
-    FLAG_CH2_169 = 169,             /* set by script 153: the player's blood 80 lower */
-    FLAG_CH2_186 = 186,             /* set by script 72: item 4 has another line */
-    FLAG_CH2_ATTACK = 235,          /* set with each attack (scripts 137 .. 141) */
-    FLAG_CH2_238 = 238,             /* set when Armed Max is down */
-    FLAG_CH2_239 = 239,             /* cleared then */
-    FLAG_CH2_EGG_STRUCK = 263,      /* 263 .. 269: egg k struck */
-    FLAG_CH2_EGG_STRUCK_LAST = 269,
-    FLAG_CH2_EGG_BROKEN = 270,      /* 270 .. 276: egg k broken */
-    FLAG_CH2_BACK_TO_MAX = 279,     /* the fight is won: Max again */
-    FLAG_CH2_CROW_1_DEAD = 319,     /* the last of each group killed */
-    FLAG_CH2_CROW_2_DEAD = 320,
-    FLAG_CH2_CROWS_3_4_DEAD = 321,
-    FLAG_CH2_CROWS_5_9_DEAD = 322,
-    FLAG_CH2_CROWS_6_7_8_DEAD = 323,
-    FLAG_CH2_368 = 368,             /* set by script 143 */
-    FLAG_CH2_HIT_ONCE = 369,
-    FLAG_CH2_HIT_TWICE = 370,
-    FLAG_CH2_CROWS_OFF = 371,       /* set by script 142: every crow thrown off */
-    FLAG_CH2_ATTACK_1 = 438,        /* 438 .. 442: which attack, with FLAG_CH2_ATTACK */
-    FLAG_CH2_ATTACK_5 = 442,
-    FLAG_CH2_HEAD_1_STILL = 447,    /* the villagers' heads: still or turning */
-    FLAG_CH2_HEAD_1_TURNING = 448,
-    FLAG_CH2_HEAD_2_STILL = 450,
-    FLAG_CH2_HEAD_2_TURNING = 451,
-    FLAG_CH2_HEAD_3_STILL = 452,
-    FLAG_CH2_HEAD_3_TURNING = 453,
-    FLAG_CH2_HEAD_4_STILL = 454,
-    FLAG_CH2_HEAD_4_TURNING = 455,
-    FLAG_CH2_SCARECROW_FELL = 556,  /* it fell once; the second time it stays down */
-    FLAG_CH2_1131 = 1131,           /* set when the scarecrow is beaten */
-    FLAG_CH2_1137 = 1137            /* set by script 144: the crows go home */
+    FLAG_169 = 169,             /* set by script 153: the player's blood 80 lower */
+    FLAG_186 = 186,             /* set by script 72: item 4 has another line */
+    FLAG_ATTACK = 235,          /* set with each attack (scripts 137 .. 141) */
+    FLAG_238 = 238,             /* set when Armed Max is down */
+    FLAG_239 = 239,             /* cleared then */
+    FLAG_EGG_STRUCK = 263,      /* 263 .. 269: egg k struck */
+    FLAG_EGG_STRUCK_LAST = 269,
+    FLAG_EGG_BROKEN = 270,      /* 270 .. 276: egg k broken */
+    FLAG_BACK_TO_MAX = 279,     /* the fight is won: Max again */
+    FLAG_CROW_1_DEAD = 319,     /* the last of each group killed */
+    FLAG_CROW_2_DEAD = 320,
+    FLAG_CROWS_3_4_DEAD = 321,
+    FLAG_CROWS_5_9_DEAD = 322,
+    FLAG_CROWS_6_7_8_DEAD = 323,
+    FLAG_368 = 368,             /* set by script 143 */
+    FLAG_HIT_ONCE = 369,
+    FLAG_HIT_TWICE = 370,
+    FLAG_CROWS_OFF = 371,       /* set by script 142: every crow thrown off */
+    FLAG_ATTACK_1 = 438,        /* 438 .. 442: which attack, with FLAG_ATTACK */
+    FLAG_ATTACK_5 = 442,
+    FLAG_HEAD_1_STILL = 447,    /* the villagers' heads: still or turning */
+    FLAG_HEAD_1_TURNING = 448,
+    FLAG_HEAD_2_STILL = 450,
+    FLAG_HEAD_2_TURNING = 451,
+    FLAG_HEAD_3_STILL = 452,
+    FLAG_HEAD_3_TURNING = 453,
+    FLAG_HEAD_4_STILL = 454,
+    FLAG_HEAD_4_TURNING = 455,
+    FLAG_SCARECROW_FELL = 556,  /* it fell once; the second time it stays down */
+    FLAG_1131 = 1131,           /* set when the scarecrow is beaten */
+    FLAG_1137 = 1137            /* set by script 144: the crows go home */
 };
 
 static int s_mem[128];          /* 0x543540 .. */
@@ -175,7 +175,7 @@ static void enable_actors(void)
     };
     int i;
 
-    for (i = FLAG_CH2_ATTACK_1; i <= FLAG_CH2_ATTACK_5; i++) {
+    for (i = FLAG_ATTACK_1; i <= FLAG_ATTACK_5; i++) {
         game_flag_clear(i);
     }
     for (i = 18; i < 27; i++) {
@@ -271,17 +271,17 @@ static void player_hit(int amount)
     set(ACTOR_MAX_BLOOD, ACTOR_FRAME, 0);
     set(ACTOR_MAX_BLOOD, ACTOR_X1, get(player(), ACTOR_X1));
     set(ACTOR_MAX_BLOOD, ACTOR_Y1, get(player(), ACTOR_Y1));
-    if (game_flag_get(FLAG_CH2_169)) {
+    if (game_flag_get(FLAG_169)) {
         set(ACTOR_MAX_BLOOD, ACTOR_Y1, get(ACTOR_MAX_BLOOD, ACTOR_Y1) + 80);
     }
     if (DATA(40) == 0) {
-        game_flag_set(FLAG_CH2_HIT_ONCE);
+        game_flag_set(FLAG_HIT_ONCE);
         sfx_stop(SFX_HIT_0);
         if (!sound_is_playing(scene_sound(SFX_HIT_1))) {
             sfx_loop(SFX_HIT_1);
         }
     } else if (DATA(40) == 1) {
-        game_flag_set(FLAG_CH2_HIT_TWICE);
+        game_flag_set(FLAG_HIT_TWICE);
         sfx_stop(SFX_HIT_1);
         if (!sound_is_playing(scene_sound(SFX_HIT_2))) {
             sfx_loop(SFX_HIT_2);
@@ -295,9 +295,9 @@ static void player_hit(int amount)
         cursor_hide();
     }
     if (DATA(40) == 1) {
-        game_flag_set(FLAG_CH2_HIT_ONCE);
+        game_flag_set(FLAG_HIT_ONCE);
     } else if (DATA(40) == 2) {
-        game_flag_set(FLAG_CH2_HIT_TWICE);
+        game_flag_set(FLAG_HIT_TWICE);
     }
 }
 
@@ -348,20 +348,20 @@ static void update15_player(int i)
             set(ACTOR_CROW_BLOOD, ACTOR_X1, get(t, ACTOR_X1));
             set(ACTOR_CROW_BLOOD, ACTOR_Y1, get(t, ACTOR_Y1));
             switch (t) {
-            case ACTOR_CROW_9: flag = gone(ACTOR_CROW_5) ? FLAG_CH2_CROWS_5_9_DEAD : 0; break;
-            case ACTOR_CROW_5: flag = gone(ACTOR_CROW_9) ? FLAG_CH2_CROWS_5_9_DEAD : 0; break;
-            case ACTOR_CROW_2: flag = FLAG_CH2_CROW_2_DEAD; break;
-            case ACTOR_CROW_1: flag = FLAG_CH2_CROW_1_DEAD; break;
-            case ACTOR_CROW_3: flag = gone(ACTOR_CROW_4) ? FLAG_CH2_CROWS_3_4_DEAD : 0; break;
-            case ACTOR_CROW_4: flag = gone(ACTOR_CROW_3) ? FLAG_CH2_CROWS_3_4_DEAD : 0; break;
-            case ACTOR_CROW_6: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_8) ? FLAG_CH2_CROWS_6_7_8_DEAD : 0; break;
-            case ACTOR_CROW_7: flag = gone(ACTOR_CROW_6) && gone(ACTOR_CROW_8) ? FLAG_CH2_CROWS_6_7_8_DEAD : 0; break;
-            case ACTOR_CROW_8: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_6) ? FLAG_CH2_CROWS_6_7_8_DEAD : 0; break;
+            case ACTOR_CROW_9: flag = gone(ACTOR_CROW_5) ? FLAG_CROWS_5_9_DEAD : 0; break;
+            case ACTOR_CROW_5: flag = gone(ACTOR_CROW_9) ? FLAG_CROWS_5_9_DEAD : 0; break;
+            case ACTOR_CROW_2: flag = FLAG_CROW_2_DEAD; break;
+            case ACTOR_CROW_1: flag = FLAG_CROW_1_DEAD; break;
+            case ACTOR_CROW_3: flag = gone(ACTOR_CROW_4) ? FLAG_CROWS_3_4_DEAD : 0; break;
+            case ACTOR_CROW_4: flag = gone(ACTOR_CROW_3) ? FLAG_CROWS_3_4_DEAD : 0; break;
+            case ACTOR_CROW_6: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_8) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
+            case ACTOR_CROW_7: flag = gone(ACTOR_CROW_6) && gone(ACTOR_CROW_8) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
+            case ACTOR_CROW_8: flag = gone(ACTOR_CROW_7) && gone(ACTOR_CROW_6) ? FLAG_CROWS_6_7_8_DEAD : 0; break;
             default: break;
             }
             if (flag) {
                 game_flag_set(flag);
-                game_flag_clear(FLAG_CH2_ATTACK);
+                game_flag_clear(FLAG_ATTACK);
             }
             actor_update_status(t, ACTOR_STATUS_17);
             sfx(SFX_CROW_DIES);
@@ -391,21 +391,21 @@ static void update16(void)
         actor_update_status(p, ACTOR_STATUS_14);
         return;
     }
-    for (frame = FLAG_CH2_ATTACK_1; frame <= FLAG_CH2_ATTACK_5; frame++) {
+    for (frame = FLAG_ATTACK_1; frame <= FLAG_ATTACK_5; frame++) {
         game_flag_clear(frame);
     }
     speech_play_player(53);
     game_flag_set(GAME_FLAG_SPEECH_HELD);
     set(p, ACTOR_FRAME, 0);
     actor_update_status(p, ACTOR_STATUS_17);
-    game_flag_clear(FLAG_CH2_HIT_ONCE);
-    game_flag_clear(FLAG_CH2_HIT_TWICE);
+    game_flag_clear(FLAG_HIT_ONCE);
+    game_flag_clear(FLAG_HIT_TWICE);
     sfx_stop(SFX_HIT_0);
     sfx_stop(SFX_HIT_1);
     sfx_stop(SFX_HIT_2);
-    if (game_flag_get(FLAG_CH2_ATTACK)) {
+    if (game_flag_get(FLAG_ATTACK)) {
         enable_actors();
-        game_flag_clear(FLAG_CH2_ATTACK);
+        game_flag_clear(FLAG_ATTACK);
     }
 }
 
@@ -682,7 +682,7 @@ static void update15_big(int i, int p)
             }
         }
     } else if (in_box(l, t, r, b, px, py)) {
-        for (l = FLAG_CH2_EGG_STRUCK; l <= FLAG_CH2_EGG_STRUCK_LAST; l++) {
+        for (l = FLAG_EGG_STRUCK; l <= FLAG_EGG_STRUCK_LAST; l++) {
             game_flag_clear(l);
         }
         actor_stop(p);
@@ -728,7 +728,7 @@ static void update17_big(void)
         }
         return;
     }
-    if (game_flag_get(FLAG_CH2_SCARECROW_FELL)) {
+    if (game_flag_get(FLAG_SCARECROW_FELL)) {
         int p = player(), area;
 
         speech_play_player(453);
@@ -743,8 +743,8 @@ static void update17_big(void)
         if (area >= 0) {
             script_queue(rd_s32(scene_action(&g_world.file, area) + ACTION_SCRIPT), player());
         }
-        game_flag_set(FLAG_CH2_BACK_TO_MAX);
-        game_flag_clear(FLAG_CH2_368);
+        game_flag_set(FLAG_BACK_TO_MAX);
+        game_flag_clear(FLAG_368);
         set(player(), ACTOR_FRAME, 0);
         set(0, ACTOR_LAST_UPDATE, (int)g_world.tick);
         if (resource_pack_exists(2)) {
@@ -754,14 +754,14 @@ static void update17_big(void)
         sfx_stop(SFX_HIT_2);
         sfx_stop(SFX_HIT_1);
         sfx_stop(SFX_HIT_0);
-        game_flag_set(FLAG_CH2_1131);
+        game_flag_set(FLAG_1131);
     } else {
         int dir = fold(get(ACTOR_SCARECROW, ACTOR_DIRECTION));
 
         set(ACTOR_SCARECROW, ACTOR_RESOURCE, get(ACTOR_SCARECROW, ACTOR_GRAPHICS + 4 * (dir + 25)));
         set(ACTOR_SCARECROW, ACTOR_FRAME_COUNT, graphic_frame_count((resource_id)get(ACTOR_SCARECROW, ACTOR_RESOURCE)));
         set(ACTOR_SCARECROW, ACTOR_FRAME, 0);
-        game_flag_set(FLAG_CH2_SCARECROW_FELL);
+        game_flag_set(FLAG_SCARECROW_FELL);
     }
 }
 
@@ -815,10 +815,10 @@ int chapter2_update(int i)
             } else {
                 int area;
 
-                game_flag_clear(FLAG_CH2_239);
+                game_flag_clear(FLAG_239);
                 actor_update_status(ACTOR_ARMED_MAX, ACTOR_STATUS_14);
                 script_actor_hide(i);
-                game_flag_set(FLAG_CH2_238);
+                game_flag_set(FLAG_238);
                 area = world_action_index(1000);
                 if (area >= 0) {
                     script_queue(rd_s32(scene_action(&g_world.file, area) + ACTION_SCRIPT), player());
@@ -859,14 +859,14 @@ int chapter2_no_walk(int i)
 /* Actor_updateStatus, status 7: back to Max once the fight is over. */
 void chapter2_status7(int i)
 {
-    if (i == ACTOR_ARMED_MAX && game_flag_get(FLAG_CH2_BACK_TO_MAX)) {
+    if (i == ACTOR_ARMED_MAX && game_flag_get(FLAG_BACK_TO_MAX)) {
         set(0, ACTOR_X1, feet_x(ACTOR_ARMED_MAX) - get(0, ACTOR_X2));
         set(0, ACTOR_Y1, feet_y(ACTOR_ARMED_MAX) - get(0, ACTOR_Y2));
         set(0, ACTOR_DIRECTION, 4);
         g_world.player = 0;
         script_actor_hide(ACTOR_ARMED_MAX);
         script_actor_show(0);
-        game_flag_clear(FLAG_CH2_BACK_TO_MAX);
+        game_flag_clear(FLAG_BACK_TO_MAX);
         cursor_show();
     }
 }
@@ -880,10 +880,10 @@ void chapter2_status19_player(void)
     int k;
 
     for (k = 0; k < 7; k++) {
-        if (game_flag_get(FLAG_CH2_EGG_STRUCK + k)) {
-            game_flag_set(FLAG_CH2_EGG_BROKEN + k);
+        if (game_flag_get(FLAG_EGG_STRUCK + k)) {
+            game_flag_set(FLAG_EGG_BROKEN + k);
             DATA(36)++;
-            game_flag_clear(FLAG_CH2_EGG_STRUCK + k);
+            game_flag_clear(FLAG_EGG_STRUCK + k);
             world_object_start(egg[k], 8);
             sfx(SFX_EGG);
             {
@@ -990,7 +990,7 @@ void chapter2_reaction(int n)
 {
     static const int line[11] = { 107, 134, 104, 113, 110, 112, 117, 109, 108, 111, 106 };
 
-    if (n == 4 && game_flag_get(FLAG_CH2_186)) {
+    if (n == 4 && game_flag_get(FLAG_186)) {
         speech_reaction(362);
     } else {
         speech_reaction(n >= 0 && n < 11 ? line[n] : 0);
@@ -1074,49 +1074,49 @@ void chapter2_spec(u8 *o, int actor)
         int id = rd_s32(o + OBJ_ID);
 
         if (id == 485) {
-            if (game_flag_get(FLAG_CH2_1137)) {
-                game_flag_clear(FLAG_CH2_1137);
+            if (game_flag_get(FLAG_1137)) {
+                game_flag_clear(FLAG_1137);
                 enable_actors();
             }
-            if (game_flag_get(FLAG_CH2_1131) && !sound_is_playing(speech_sound())) {
+            if (game_flag_get(FLAG_1131) && !sound_is_playing(speech_sound())) {
                 game_flag_clear(GAME_FLAG_SPEECH_HELD);
-                game_flag_set(FLAG_CH2_1131);
+                game_flag_set(FLAG_1131);
             }
         }
-        heads(o, id, 1485, 1486, 75, FLAG_CH2_HEAD_1_STILL, FLAG_CH2_HEAD_1_TURNING);
+        heads(o, id, 1485, 1486, 75, FLAG_HEAD_1_STILL, FLAG_HEAD_1_TURNING);
         if (id == 1486 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_CH2_HEAD_1_STILL);
-            game_flag_clear(FLAG_CH2_HEAD_1_TURNING);
+            game_flag_set(FLAG_HEAD_1_STILL);
+            game_flag_clear(FLAG_HEAD_1_TURNING);
             /* sic: object 0's frame, not this one's */
             wr_s32(scene_object(&g_world.file, 0) + OBJ_FRAME, 0);
         }
         if (id == 1500 && game_rand() % 50 < 3 && rd_s32(o + OBJ_FRAME) == 0 && frame_of(1495) == 0) {
-            game_flag_clear(FLAG_CH2_HEAD_2_STILL);
-            game_flag_set(FLAG_CH2_HEAD_2_TURNING);
+            game_flag_clear(FLAG_HEAD_2_STILL);
+            game_flag_set(FLAG_HEAD_2_TURNING);
             world_object_start(1495, 8);
         }
         if (id == 1495 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_CH2_HEAD_2_STILL);
-            game_flag_clear(FLAG_CH2_HEAD_2_TURNING);
+            game_flag_set(FLAG_HEAD_2_STILL);
+            game_flag_clear(FLAG_HEAD_2_TURNING);
             wr_s32(o + OBJ_FRAME, 0);
         }
-        heads(o, id, 1502, 1503, 50, FLAG_CH2_HEAD_3_STILL, FLAG_CH2_HEAD_3_TURNING);
+        heads(o, id, 1502, 1503, 50, FLAG_HEAD_3_STILL, FLAG_HEAD_3_TURNING);
         if (id == 1503 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_CH2_HEAD_3_STILL);
-            game_flag_clear(FLAG_CH2_HEAD_3_TURNING);
+            game_flag_set(FLAG_HEAD_3_STILL);
+            game_flag_clear(FLAG_HEAD_3_TURNING);
             wr_s32(o + OBJ_FRAME, 0);
         }
-        heads(o, id, 1506, 1507, 50, FLAG_CH2_HEAD_4_STILL, FLAG_CH2_HEAD_4_TURNING);
+        heads(o, id, 1506, 1507, 50, FLAG_HEAD_4_STILL, FLAG_HEAD_4_TURNING);
         if (id == 1507 && rd_s32(o + OBJ_FRAME) == 15) {
-            game_flag_set(FLAG_CH2_HEAD_4_STILL);
-            game_flag_clear(FLAG_CH2_HEAD_4_TURNING);
+            game_flag_set(FLAG_HEAD_4_STILL);
+            game_flag_clear(FLAG_HEAD_4_TURNING);
             wr_s32(o + OBJ_FRAME, 0);
         }
     }
-    if (game_flag_get(FLAG_CH2_CROWS_OFF)) {
+    if (game_flag_get(FLAG_CROWS_OFF)) {
         int k;
 
-        game_flag_clear(FLAG_CH2_CROWS_OFF);
+        game_flag_clear(FLAG_CROWS_OFF);
         for (k = ACTOR_CROW_1; k <= ACTOR_CROW_9; k++) {
             if (visible(k)) {
                 DATA(40) = 2;
