@@ -63,11 +63,20 @@ enum {
     ACTOR_X1 = 0x18,            /* position in the background */
     ACTOR_Y1 = 0x1C,
     ACTOR_RECT = 0x28,          /* 4 x s32, relative to x1, y1 */
+    ACTOR_X2 = 0x20,            /* the feet, from the top left */
+    ACTOR_Y2 = 0x24,
     ACTOR_DIRECTION = 0x38,     /* 0..7; 5 and up are drawn mirrored */
+    ACTOR_STATUS = 0x40,
     ACTOR_PRIORITY = 0x48,
     ACTOR_FLAGS = 0x4C,
+    ACTOR_GRAPHICS = 0x654,     /* 55 resource ids, see actor.h */
     ACTOR_TRANSPARENCY = 0x96C  /* table + 1 for the draw queue, or 0 */
 };
+/* Direction +0x38: `cmp [edi+0x38], 5` in Actor_getGraphicsFlags
+ * (0x40A191). Status +0x40: the last store of Actor_updateStatus
+ * (0x4075E9). Graphics +0x654: with it, all 3070 non-zero ids of the 13
+ * files are resource ids, and Actor_updateStatus reads slot 15 at actor
+ * base + 0x690 (0x4072FC). */
 
 enum {
     ACTOR_VISIBLE = 0x1,
@@ -138,17 +147,17 @@ static inline u32 scene_world_u32(const struct scene_file *scene, u32 offset)
     return rd_u32(scene->world + offset);
 }
 
-static inline const u8 *scene_object(const struct scene_file *scene, int index)
+static inline u8 *scene_object(const struct scene_file *scene, int index)
 {
     return scene->world + WS_OBJECTS + (u32)index * OBJECT_RECORD_SIZE;
 }
 
-static inline const u8 *scene_actor(const struct scene_file *scene, int index)
+static inline u8 *scene_actor(const struct scene_file *scene, int index)
 {
     return scene->world + WS_ACTORS + (u32)index * ACTOR_RECORD_SIZE;
 }
 
-static inline const u8 *scene_action(const struct scene_file *scene, int index)
+static inline u8 *scene_action(const struct scene_file *scene, int index)
 {
     return scene->world + WS_ACTIONS + (u32)index * ACTION_RECORD_SIZE;
 }

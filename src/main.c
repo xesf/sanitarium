@@ -14,7 +14,6 @@
  *   --camera=<x>,<y>     the camera position for --shot
  *   --cursor=<x>,<y>     draw the cursor there in --shot
  *   --label              draw the scene number and aspect
- *   --no-objects         draw the background only
  */
 
 #include <stdarg.h>
@@ -111,8 +110,6 @@ int main(int argc, char **argv)
             sscanf(value, "%d,%d", &opt.cursor_x, &opt.cursor_y);
         } else if (strcmp(argv[i], "--label") == 0) {
             opt.label = 1;
-        } else if (strcmp(argv[i], "--no-objects") == 0) {
-            opt.no_objects = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
             printf("sanitarium %s\n", SAN_VERSION);
             return 0;
@@ -120,7 +117,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--no-objects]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label]\n", argv[0]);
             return 2;
         }
     }

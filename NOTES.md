@@ -131,6 +131,15 @@ flags at +0x4C: drawing offset +0x00/+0x04, resource +0x08, mask object
 direction +0x38, priority +0x48, translucency +0x96C. In all 13 files every
 actor's flags are 0: actors become visible only when Scene_enter and the
 scripts set them up.
+Scene_enter (0x40E460), checked in the machine code with llvm-objdump
+(IDA MCP was not reachable): for every actor after the player it sets the
+visible flag, writes 1 to the direction (+0x38), sets status 4 (enabled),
+moves the position (+0x18/+0x1C) by -(x2, y2) (+0x20/+0x24), and sets the
+rect's right to 2 * x2 and bottom to y2. Status is at +0x40 (the last store
+of Actor_updateStatus). Status numbers come from its jump table at
+0x407838 (index status - 1): 1/12 walking (slot 0), 4/6/14 standing
+(slot 5), 15 (slot 10), 16 (slot 15), 8/10/17 (slot 20). The 55 entry
+graphics table is at +0x654: all 3070 non-zero entries are resource ids.
 Condition flag numbers go up to 9999; the flags live in the 1512 byte
 "Game Stats" block that the saves write.
 

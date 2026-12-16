@@ -10,6 +10,8 @@ ENGINE_SRC := \
 	src/game.c \
 	src/scene.c \
 	src/polygon.c \
+	src/world.c \
+	src/actor.c \
 	src/text.c \
 	src/cursor.c \
 	src/input.c \

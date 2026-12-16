@@ -58,6 +58,19 @@ static inline s32 rd_s32(const u8 *p)
     return (s32)rd_u32(p);
 }
 
+static inline void wr_u32(u8 *p, u32 v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+    p[2] = (u8)(v >> 16);
+    p[3] = (u8)(v >> 24);
+}
+
+static inline void wr_s32(u8 *p, s32 v)
+{
+    wr_u32(p, (u32)v);
+}
+
 /* x86 `sar`: arithmetic shift right, rounding toward minus infinity, for
  * values that can be negative (C leaves >> on them to the compiler). */
 static inline int san_sar(int v, int n)
