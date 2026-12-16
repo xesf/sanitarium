@@ -64,8 +64,15 @@ enum {
 #define ACTION_RECORD_SIZE 180
 enum {
     ACTION_NAME = 0x00,         /* 52 bytes */
-    ACTION_ID = 0x34
+    ACTION_ID = 0x34,
+    ACTION_TYPE = 0x54,
+    ACTION_GAME_FLAGS = 0x58,   /* 10 x s32, see game.h */
+    ACTION_POLYGON = 0x84       /* index into the scene's polygons */
 };
+/* The flags end one dword before the polygon index: Scene_findActionArea
+ * walks &actions[i].polyIndex and reads the flags at polyIndex - 44. Both
+ * +0x80 and +0x84 hold valid polygon indexes in the data; +0x54 holds the
+ * type, so the flags cannot start there, which leaves +0x84. */
 
 /* An object record, from WS_OBJECTS. Checked against SCN.005 .. SCN.017:
  * every resource id lies in the scene's own pack; the priority offset is
@@ -127,6 +134,19 @@ static inline const u8 *scene_actor(const struct scene_file *scene, int index)
 static inline const u8 *scene_action(const struct scene_file *scene, int index)
 {
     return scene->world + WS_ACTIONS + (u32)index * ACTION_RECORD_SIZE;
+}
+
+static inline const u8 *scene_polygon(const struct scene_file *scene, int index)
+{
+    if (index < 0 || (u32)index >= scene->polygon_count) {
+        return NULL;
+    }
+    return scene->polygons + (u32)index * POLYGON_RECORD_SIZE;
+}
+
+static inline int scene_action_count(const struct scene_file *scene)
+{
+    return (int)scene_world_u32(scene, WS_ACTION_COUNT);
 }
 
 static inline int scene_object_count(const struct scene_file *scene)

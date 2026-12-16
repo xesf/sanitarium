@@ -121,6 +121,9 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
 void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int src_y,
                               int w, int h, int x, int y);
 
+/* A one pixel line, clipped; for debug views. Not in the original. */
+void screen_draw_line(int x0, int y0, int x1, int y1, u8 colour);
+
 /* sntrm.exe 0x436320 Screen_fillRect */
 void screen_fill_rect(int x, int y, int w, int h, u8 colour);
 

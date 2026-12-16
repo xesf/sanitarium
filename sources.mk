@@ -9,6 +9,7 @@ ENGINE_SRC := \
 	src/screen.c \
 	src/game.c \
 	src/scene.c \
+	src/polygon.c \
 	src/text.c \
 	src/cursor.c \
 	src/input.c \

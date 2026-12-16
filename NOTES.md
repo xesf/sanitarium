@@ -120,6 +120,11 @@ each (the export indexes `2468 * actorIndex`; the 2010 script read 0x9A0
 and drifted). Action areas: count at +0x90, records at +0xD6B4C, 180 bytes
 each (`Scene_world_getActionAreaIndexById`, 0x407970); every scene's
 records end at the count, followed by zeros.
+Action areas: type at +0x54, ten condition flags at +0x58, polygon index at
++0x84 (Scene_findActionArea reads the flags at polyIndex - 44).
+Polygons ("Game Polies"): 1620 byte records, a u32 count, 200 s32 x,y
+points, and the bounding rect at +0x644; in all 1756 polygons the rect is
+the points' bounding box (0 for the 13 empty ones), at most 108 points.
 Condition flag numbers go up to 9999; the flags live in the 1512 byte
 "Game Stats" block that the saves write.
 

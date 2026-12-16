@@ -457,6 +457,32 @@ void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int 
     blit(frame->pixels, frame->width, src, dst, 0, 0);
 }
 
+void screen_draw_line(int x0, int y0, int x1, int y1, u8 colour)
+{
+    int dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
+    int dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy, e2;
+
+    for (;;) {
+        if (x0 >= g_screen.clip.left && x0 <= g_screen.clip.right && y0 >= g_screen.clip.top
+            && y0 <= g_screen.clip.bottom) {
+            g_screen.pixels[(size_t)y0 * g_screen.pitch + x0] = colour;
+        }
+        if (x0 == x1 && y0 == y1) {
+            break;
+        }
+        e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
+
 /* sntrm.exe 0x436320 Screen_fillRect */
 void screen_fill_rect(int x, int y, int w, int h, u8 colour)
 {

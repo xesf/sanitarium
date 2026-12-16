@@ -16,6 +16,7 @@
 #include "cursor.h"
 #include "game.h"
 #include "input.h"
+#include "polygon.h"
 #include "scene.h"
 #include "screen.h"
 #include "text.h"
@@ -34,6 +35,7 @@ struct viewer {
     float camera_x, camera_y;
     int label;      /* draw the scene number */
     int objects;    /* draw the objects */
+    int hover;      /* the action area under the pointer, or -1 */
 };
 
 static int viewer_load(struct viewer *v, int scene)
@@ -140,6 +142,42 @@ static void viewer_draw_objects(const struct viewer *v, int ox, int oy)
     }
 }
 
+/* The last action area whose polygon holds (x, y) in background pixels,
+ * and whose flags match, as Scene_findActionArea type 2 searches; -1. */
+static int viewer_action_at(const struct viewer *v, int x, int y)
+{
+    int i;
+
+    for (i = scene_action_count(&v->file) - 1; i >= 0; i--) {
+        const u8 *a = scene_action(&v->file, i);
+        const u8 *poly = scene_polygon(&v->file, rd_s32(a + ACTION_POLYGON));
+        s32 flags[10];
+        int k;
+
+        for (k = 0; k < 10; k++) {
+            flags[k] = rd_s32(a + ACTION_GAME_FLAGS + 4 * k);
+        }
+        if (poly != NULL && game_flags_match(flags, 10) && polygon_contains(poly, x, y)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void viewer_outline(const struct viewer *v, int action, int ox, int oy)
+{
+    const u8 *poly = scene_polygon(&v->file, rd_s32(scene_action(&v->file, action) + ACTION_POLYGON));
+    int n = (int)(rd_u32(poly) & 0xFFFF), i;
+    int cx = (int)v->camera_x - ox, cy = (int)v->camera_y - oy;
+
+    for (i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+
+        screen_draw_line(rd_s32(poly + 4 + 8 * i) - cx, rd_s32(poly + 8 + 8 * i) - cy,
+                         rd_s32(poly + 4 + 8 * j) - cx, rd_s32(poly + 8 + 8 * j) - cy, 255);
+    }
+}
+
 static void viewer_draw(const struct viewer *v)
 {
     /* A background smaller than the frame (the last chapter is exactly
@@ -155,6 +193,9 @@ static void viewer_draw(const struct viewer *v)
         screen_queue_clear();
         viewer_draw_objects(v, x, y);
         screen_queue_draw();
+    }
+    if (v->hover >= 0) {
+        viewer_outline(v, v->hover, x, y);
     }
     if (v->label) {
         char label[64];
@@ -227,6 +268,11 @@ static void viewer_update(struct viewer *v)
         }
     }
     viewer_clamp(v);
+    v->hover = -1;
+    if (input_pointer_mode() && g_input.pointer_inside) {
+        v->hover = viewer_action_at(v, g_input.pointer_x + (int)v->camera_x,
+                                    g_input.pointer_y + (int)v->camera_y);
+    }
 }
 
 int viewer_run(const struct viewer_options *opt)
@@ -243,7 +289,13 @@ int viewer_run(const struct viewer_options *opt)
 
     v.label = opt->label;
     v.objects = !opt->no_objects;
+    v.hover = -1;
     if (opt->shot != NULL) {
+        if (opt->cursor_x >= 0) {
+            v.hover = viewer_action_at(&v, opt->cursor_x + (int)v.camera_x,
+                                       opt->cursor_y + (int)v.camera_y);
+            printf("action area at the cursor: %d\n", v.hover);
+        }
         viewer_draw(&v);
         if (opt->cursor_x >= 0) {
             cursor_show();
