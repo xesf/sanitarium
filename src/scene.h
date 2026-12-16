@@ -41,7 +41,30 @@ enum {
     WS_ACTION_COUNT = 0x90,     /* u32, action areas */
     WS_OBJECT_COUNT = 0x94,     /* u32, objects ("barriers" in 2010) */
     WS_ACTOR_COUNT = 0xB4,      /* u32 */
-    WS_OBJECTS = 0x6EC          /* OBJECT_RECORD_SIZE each */
+    WS_OBJECTS = 0x6EC,         /* OBJECT_RECORD_SIZE each */
+    WS_ACTORS = 0xA6D6C,        /* ACTOR_RECORD_SIZE each */
+    WS_ACTIONS = 0xD6B4C        /* ACTION_RECORD_SIZE each */
+};
+
+/* An actor record, from WS_ACTORS. 0x9A4 bytes: the stride of
+ * g_scene.actors in the export (2468 * index); the 2010 script read
+ * 0x9A0 and drifted. With 0x9A4, every actor's resource id at +0x08 lies in
+ * the scene's pack or a shared one, in all 13 files. */
+#define ACTOR_RECORD_SIZE 0x9A4
+enum {
+    ACTOR_X = 0x00,
+    ACTOR_Y = 0x04,
+    ACTOR_RESOURCE = 0x08
+};
+
+/* An action area record, from WS_ACTIONS. 180 bytes: the stride of
+ * Scene_world_getActionAreaIndexById (0x407970). In all 13 files the
+ * records end at the count, followed by zero bytes. Ids repeat in some
+ * scenes; lookups go from the last record down, as in the original. */
+#define ACTION_RECORD_SIZE 180
+enum {
+    ACTION_NAME = 0x00,         /* 52 bytes */
+    ACTION_ID = 0x34
 };
 
 /* An object record, from WS_OBJECTS. Checked against SCN.005 .. SCN.017:
@@ -94,6 +117,16 @@ static inline u32 scene_world_u32(const struct scene_file *scene, u32 offset)
 static inline const u8 *scene_object(const struct scene_file *scene, int index)
 {
     return scene->world + WS_OBJECTS + (u32)index * OBJECT_RECORD_SIZE;
+}
+
+static inline const u8 *scene_actor(const struct scene_file *scene, int index)
+{
+    return scene->world + WS_ACTORS + (u32)index * ACTOR_RECORD_SIZE;
+}
+
+static inline const u8 *scene_action(const struct scene_file *scene, int index)
+{
+    return scene->world + WS_ACTIONS + (u32)index * ACTION_RECORD_SIZE;
 }
 
 static inline int scene_object_count(const struct scene_file *scene)

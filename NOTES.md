@@ -115,7 +115,12 @@ WorldStats +0x94, the records start at +0x6EC and are 0x6A8 bytes, and
 every record's resource id lies in the scene's own pack. Flags at +0x38,
 priority at +0xC4 (Actor_updateAndDraw reads it as flags + 35 dwords),
 translucency at +0x67C (Object_draw, 0x40E1A0), ten condition flags at
-+0x8C. Condition flag numbers go up to 9999; the flags live in the 1512 byte
++0x8C. Actors (milestone 3): count at +0xB4, records at +0xA6D6C, 0x9A4 bytes
+each (the export indexes `2468 * actorIndex`; the 2010 script read 0x9A0
+and drifted). Action areas: count at +0x90, records at +0xD6B4C, 180 bytes
+each (`Scene_world_getActionAreaIndexById`, 0x407970); every scene's
+records end at the count, followed by zeros.
+Condition flag numbers go up to 9999; the flags live in the 1512 byte
 "Game Stats" block that the saves write.
 
 See `src/scene.h`. All 13 files parse to their exact end with the block
