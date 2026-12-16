@@ -12,6 +12,13 @@
  * Flag numbers in the scene files go up to 9999. */
 #define GAME_FLAG_COUNT (1512 * 8)
 
+/* The flags the engine itself reads or writes. A chapter's own flags are
+ * named in its file. */
+enum {
+    GAME_FLAG_SCRIPT_BUSY = 183,    /* scripts run, or a line is waited on: no idle line */
+    GAME_FLAG_SPEECH_HELD = 219     /* Escape does not cut the line short */
+};
+
 /* sntrm.exe 0x407C90 Game_setGameFlag, 0x407CD0 Game_clearGameFlag,
  * 0x407D10 Game_toggleGameFlag and 0x407D50 Game_isGameFlagSet. The
  * original indexes with flag / 32 and |flag| % 32, so a negative flag

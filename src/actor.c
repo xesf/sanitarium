@@ -548,7 +548,7 @@ static void update_enabled(int index)
     }
     if (index == g_world.player) {
         if (g_world.last_idle_line != 0 && g_world.frames - g_world.last_idle_line > 500) {
-            if (!game_flag_get(183) && (get(index, ACTOR_FLAGS) & ACTOR_VISIBLE)
+            if (!game_flag_get(GAME_FLAG_SCRIPT_BUSY) && (get(index, ACTOR_FLAGS) & ACTOR_VISIBLE)
                 && !g_world.encounter && !g_world.speech && game_rand() % 100 < 50) {
                 /* A line of Max's own while he idles. */
                 if (chapter() == 13) {

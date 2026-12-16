@@ -856,14 +856,14 @@ static void speech(struct run *r, u8 *cmd, int base)
             r->yield = 1;
             return;
         }
-        game_flag_clear(183);
+        game_flag_clear(GAME_FLAG_SCRIPT_BUSY);
         set_param(cmd, state, 0);
         if (param(cmd, hold)) {
             if (param(cmd, held)) {
                 g_world.busy = 0;
                 return;
             }
-            game_flag_clear(219);
+            game_flag_clear(GAME_FLAG_SPEECH_HELD);
         }
         if (!param(cmd, held)) {
             set_param(cmd, held, 1);
@@ -878,7 +878,7 @@ static void speech(struct run *r, u8 *cmd, int base)
     default: set_param(cmd, sound, (int)speech_play_scene(param(cmd, 1), param(cmd, 2))); break;
     }
     if (param(cmd, wait)) {
-        game_flag_set(183);
+        game_flag_set(GAME_FLAG_SCRIPT_BUSY);
         set_param(cmd, state, 2);
         if (param(cmd, held)) {
             g_world.busy = 1;
@@ -886,7 +886,7 @@ static void speech(struct run *r, u8 *cmd, int base)
         r->yield = 1;
     }
     if (param(cmd, hold) && !param(cmd, held)) {
-        game_flag_set(219);
+        game_flag_set(GAME_FLAG_SPEECH_HELD);
     }
 }
 
@@ -1197,10 +1197,10 @@ static int command(struct run *r, u8 *cmd, int *guard)
                     world_object_start(param(cmd, 4), rd_u32(world_object_by_id(param(cmd, 4)) + OBJ_FLAGS));
                 }
             }
-            game_flag_clear(183);
+            game_flag_clear(GAME_FLAG_SCRIPT_BUSY);
             speech_reset();
         } else {
-            game_flag_set(183);
+            game_flag_set(GAME_FLAG_SCRIPT_BUSY);
             speech_play_proxy(param(cmd, 1));
             if (param(cmd, 2)) {
                 actor_update_status(param(cmd, 5), ACTOR_STATUS_8);
@@ -1422,7 +1422,7 @@ int script_process(void)
     if (g_script_trace < 0) {
         g_script_trace = getenv("SAN_SCRIPT_TRACE") != NULL;
     }
-    game_flag_set(183);
+    game_flag_set(GAME_FLAG_SCRIPT_BUSY);
     i = g_scripts.first;
     while (i != 0 && g_scripts.entries[i].script != -1) {
         struct run r;
@@ -1473,6 +1473,6 @@ int script_process(void)
         }
         i = next;
     }
-    game_flag_clear(183);
+    game_flag_clear(GAME_FLAG_SCRIPT_BUSY);
     return 0;
 }

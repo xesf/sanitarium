@@ -97,7 +97,7 @@ int world_enter(int scene)
     g_world.next_frame = 0;
     g_world.steer = 0;
     script_reset();
-    game_flag_set(183);
+    game_flag_set(GAME_FLAG_SCRIPT_BUSY);
     g_world.player = 0;
 
     /* Objects: priorities 4091, 4087, ... in file order, and the flags
@@ -213,7 +213,7 @@ int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_
     g_world.next_player = -1;
     script_reset();
 
-    game_flag_set(183);
+    game_flag_set(GAME_FLAG_SCRIPT_BUSY);
     screen_queue_clear();
     for (i = 0; i < 3; i++) {
         tables[i] = rd_u32(g_world.file.world + WS_SHADE_TABLES + 4 * i);

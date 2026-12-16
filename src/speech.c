@@ -152,14 +152,14 @@ resource_id speech_sound(void)
 }
 
 /* sntrm.exe 0x414470 Scene_stopSpeech: Escape cuts the line short,
- * unless game flag 219 is set. Lines without a sound wait for their
+ * unless GAME_FLAG_SPEECH_HELD is set. Lines without a sound wait for their
  * time, which this engine does not keep (g_speech_tick). */
 int speech_stop(void)
 {
     if (s_sound == 0 || !sound_is_playing(s_sound)) {
         return 0;
     }
-    if (!game_flag_get(219)) {
+    if (!game_flag_get(GAME_FLAG_SPEECH_HELD)) {
         sound_stop_every(s_sound);
     }
     return 1;
