@@ -23,6 +23,7 @@
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
  *                        frame at --time
+ *   --movie-view=<v>     original (scan lines), lines, fit, fill
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
  *   --script=<n>[,<v>]   queue script n for the player after the scene
  *                        script, with the player's field 0x638 set to v,
@@ -36,6 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "movie.h"
 #include "platform.h"
 #include "resource.h"
 #include "screen.h"
@@ -154,6 +156,12 @@ int main(int argc, char **argv)
         } else if ((value = option(argv[i], "--items")) != NULL) {
             sscanf(value, "%d,%d,%d,%d,%d,%d,%d,%d", &opt.items[0], &opt.items[1], &opt.items[2],
                    &opt.items[3], &opt.items[4], &opt.items[5], &opt.items[6], &opt.items[7]);
+        } else if ((value = option(argv[i], "--movie-view")) != NULL) {
+            if (movie_view_from_name(value) < 0) {
+                fprintf(stderr, "--movie-view: original, lines, fit or fill\n");
+                return 1;
+            }
+            g_movie_view = (enum movie_view)movie_view_from_name(value);
         } else if ((value = option(argv[i], "--movie")) != NULL) {
             opt.movie = atoi(value);
         } else if (strcmp(argv[i], "--mute") == 0) {
@@ -169,7 +177,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--script=n,v]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-view=original|lines|fit|fill] [--script=n,v]\n", argv[0]);
             return 2;
         }
     }

@@ -29,6 +29,20 @@
 
 int g_movie_subtitles = 1;
 int g_movie_volume = -500;
+enum movie_view g_movie_view = MOVIE_VIEW_ORIGINAL;
+
+int movie_view_from_name(const char *name)
+{
+    static const char *names[4] = { "original", "lines", "fit", "fill" };
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
 
 enum { CAPTIONS_MAX = 64 };
 
@@ -137,30 +151,75 @@ static int open_player(struct player *pl, int number)
     return 1;
 }
 
-/* sntrm.exe 0x433390 Movie_decodeFrame with 0x433350 Movie_setupPalette:
- * the picture, centred; interlaced movies on every other line. */
-static void draw_picture(const struct smk *s)
+/* Where the picture goes on the view, as g_movie_view asks. The caption
+ * rows (400 .. 480) stay free unless the view fills the height. */
+static void picture_rect(const struct smk *s, int captions, int *x, int *y, int *w, int *h)
 {
-    int w = smk_width(s), h = smk_height(s), step = smk_interlaced(s) || smk_doubled(s) ? 2 : 1;
-    int x0 = g_screen.origin_x + (SCREEN_BASE_WIDTH - w) / 2, y0 = (g_screen.height - h * step) / 2;
+    int sw = smk_width(s), sh = smk_height(s) * (smk_interlaced(s) || smk_doubled(s) ? 2 : 1);
+    int room = g_screen.height - (captions ? 80 : 0);
+
+    if (g_movie_view == MOVIE_VIEW_FIT) {
+        /* The larger scale that keeps both sides in, in 1/1000. */
+        int by_w = g_screen.width * 1000 / sw, by_h = room * 1000 / sh;
+        int k = SAN_MIN(by_w, by_h);
+
+        *w = sw * k / 1000;
+        *h = sh * k / 1000;
+    } else if (g_movie_view == MOVIE_VIEW_FILL) {
+        *h = g_screen.height;
+        *w = sw * g_screen.height / sh;
+    } else {
+        *w = sw;
+        *h = sh;
+    }
+    *x = (g_screen.width - *w) / 2;
+    *y = (g_screen.height - *h) / 2;
+    if (captions && *h <= room) {
+        *y = SAN_MIN(*y, room - *h);
+    }
+}
+
+/* sntrm.exe 0x433390 Movie_decodeFrame with 0x433350 Movie_setupPalette:
+ * the picture, placed by picture_rect; in the original view interlaced
+ * movies keep every other line black. */
+static void draw_picture(const struct smk *s, int captions)
+{
+    int sw = smk_width(s), sh = smk_height(s);
+    int lines = smk_interlaced(s) || smk_doubled(s) ? 2 : 1;
+    int x0, y0, dw, dh, dy, dx;
     const u8 *src = smk_pixels(s);
-    int y;
+    static int cols[4096];
 
     if (smk_palette_changed(s)) {
         screen_set_palette(smk_palette(s));
     }
-    for (y = 0; y < h; y++) {
-        u8 *dst = g_screen.pixels + (size_t)(y0 + y * step) * (size_t)g_screen.pitch + x0;
+    picture_rect(s, captions, &x0, &y0, &dw, &dh);
+    if (dw <= 0 || dh <= 0 || dw > 4096) {
+        return;
+    }
+    for (dx = 0; dx < dw; dx++) {
+        cols[dx] = dx * sw / dw;
+    }
+    for (dy = 0; dy < dh; dy++) {
+        int y = y0 + dy, shown = dy * sh * lines / dh;     /* line of the 2:1 picture */
+        u8 *dst;
+        const u8 *row;
+        int from = SAN_MAX(0, -x0), to = SAN_MIN(dw, g_screen.width - x0);
 
-        if (y0 + y * step < 0 || y0 + y * step + step > g_screen.height || x0 < 0) {
+        if (y < 0 || y >= g_screen.height) {
             continue;
         }
-        memcpy(dst, src + (size_t)y * (size_t)w, (size_t)w);
-        if (step == 2) {
-            if (smk_doubled(s)) {
-                memcpy(dst + g_screen.pitch, dst, (size_t)w);
-            } else {
-                memset(dst + g_screen.pitch, 0, (size_t)w);
+        dst = g_screen.pixels + (size_t)y * (size_t)g_screen.pitch + x0;
+        if (g_movie_view == MOVIE_VIEW_ORIGINAL && smk_interlaced(s) && (shown & 1)) {
+            memset(dst + from, 0, (size_t)(to - from));
+            continue;
+        }
+        row = src + (size_t)(shown / lines) * (size_t)sw;
+        if (dw == sw) {
+            memcpy(dst + from, row + from, (size_t)(to - from));
+        } else {
+            for (dx = from; dx < to; dx++) {
+                dst[dx] = row[cols[dx]];
             }
         }
     }
@@ -186,8 +245,14 @@ static void draw_caption(struct player *pl)
         pl->shown = index;
         pl->redraw = 2;
     }
+    if (g_movie_view == MOVIE_VIEW_FILL) {
+        /* Over the picture, drawn again on each frame. */
+        pl->redraw = 1;
+    }
     if (pl->redraw > 0) {
-        screen_fill_rect(g_screen.origin_x, 400, SCREEN_BASE_WIDTH, 80, 0);
+        if (g_movie_view != MOVIE_VIEW_FILL) {
+            screen_fill_rect(g_screen.origin_x, 400, SCREEN_BASE_WIDTH, 80, 0);
+        }
         if (pl->shown >= 0) {
             const char *t = text_get(s_caption_texts[pl->number] + (u32)pl->shown);
             int lines = text_draw_wrapped(0, 99, TEXT_ALIGN_NONE, g_screen.origin_x + 10, 400, 20, 620, t);
@@ -237,7 +302,7 @@ int movie_play(int number)
         while ((s32)(platform_ticks() - due) < 0) {
             platform_delay(1);
         }
-        draw_picture(pl.smk);
+        draw_picture(pl.smk, pl.caption_count > 0);
         draw_caption(&pl);
         screen_present();
         input_update();
@@ -272,7 +337,7 @@ int movie_shot(int number, int ms)
     screen_clear(0);
     last = (int)((u64)(u32)ms * 1000u / smk_frame_us(pl.smk));
     while (smk_frame(pl.smk) < last && smk_next(pl.smk)) {
-        draw_picture(pl.smk);
+        draw_picture(pl.smk, pl.caption_count > 0);
         draw_caption(&pl);
     }
     smk_close(pl.smk);

@@ -342,6 +342,10 @@ placed by the machine code (queue at 0x543428):
   bars grow 4 a frame with the palette moving to grey (/85), then shrink
   from 90 to 170 with it moving back (/80). The bars cover the whole
   wide view.
+- Views (not in the original): the picture is 2:1, so "fit" keeping the
+  80 caption rows is 768 x 384 in 16:10 (x1.2, width bound) and 800 x 400
+  in 16:9 (x1.25, height bound); "fill" is 960 x 480, cropping 96 / 53
+  pixels a side. Pixels are repeated, not blended (8 bit colour).
 - Volume: Utils_convertVolume makes "Cinematic Volume" (-500) linear,
   32768 at 0.
 
