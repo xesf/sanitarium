@@ -12,7 +12,17 @@ static u32 s_flags[GAME_FLAG_COUNT / 32];
 static int flag_ok(int flag)
 {
     if (flag < 0 || flag >= GAME_FLAG_COUNT) {
-        san_log("game flag %d out of range\n", flag);
+        /* SCN.012's ambient sound 1 asks for flag 99999 each frame: told
+         * once per flag, read as clear. */
+        static int told[8], count;
+        int i;
+
+        for (i = 0; i < count && told[i] != flag; i++) {
+        }
+        if (i == count && count < 8) {
+            told[count++] = flag;
+            san_log("game flag %d out of range (read as clear)\n", flag);
+        }
         return 0;
     }
     return 1;
