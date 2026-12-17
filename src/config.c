@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "encounter.h"
+#include "input.h"
 #include "movie.h"
 #include "platform.h"
 #include "sound.h"
@@ -129,6 +130,13 @@ static void set(const char *section, const char *key, const char *value)
             }
         }
         return;
+    } else if (same(section, "Keys")) {
+        for (i = 0; i < input_rebindable_count(); i++) {
+            if (same(key, input_rebindable_name(i))) {
+                input_set_key(input_rebindable_action(i), input_key_from_name(value));
+            }
+        }
+        return;
     }
 }
 
@@ -201,6 +209,12 @@ int config_save(void)
     fprintf(f, "Aspect=%s\n", screen_aspect_name(g_config.aspect));
     fprintf(f, "Letterbox=%s\n", g_config.letterbox ? "TRUE" : "FALSE");
     fprintf(f, "Movie View=%s\n", s_views[g_movie_view & 3]);
+    /* Not in the original: the rebound keys (input.c). */
+    fprintf(f, "\n[Keys]\n");
+    for (i = 0; i < input_rebindable_count(); i++) {
+        fprintf(f, "%s=%s\n", input_rebindable_name(i),
+                input_key_name(input_key_of(input_rebindable_action(i))));
+    }
     if (fclose(f) != 0) {
         san_log("cannot write %s\n", name);
         return 0;

@@ -108,6 +108,7 @@ enum {
     ACT_NEXT,
     ACT_BACK,               /* Main Menu */
     ACT_TEST,
+    ACT_RESET,              /* Restore Defaults (the keys) */
     ACT_ROW = 32,           /* + list row, 0 .. 11 */
     ACT_MINUS = 64,         /* + setting row */
     ACT_PLUS = 80,
@@ -140,6 +141,7 @@ static struct {
     int typing;             /* g_menu_dword_455DD8: a save's name */
     int osk_x, osk_y;       /* the on-screen keyboard's focused key */
     int osk_lower;          /* its letters in lower case */
+    int rebinding;          /* Keyboard Config: 1 + the action waiting for a key */
     int blink;              /* g_menu_dword_4562C0 */
     int slot;               /* g_savegame_index */
     int prefix_width;       /* g_menu_savegame_prefix_width */
@@ -482,7 +484,7 @@ static void choose_icon(int i)
     s.screen = i;
     set_cursor(MENU_CURSOR_EYE);
     text_load_font(MENU_FONT);
-    s.confirm = s.message = s.message_ticks = 0;
+    s.confirm = s.message = s.message_ticks = s.rebinding = 0;
     s.start = 0;
     s.focus = FOCUS_NONE;
     switch (i) {
@@ -1249,37 +1251,65 @@ static void settings_choose(int action)
 }
 
 /* sntrm.exe 0x419CB0 Menu_update_keyboardconfig, 0x419ED0
- * Menu_click_keyboardconfig. The keys are input.c's and cannot be
- * changed here: the screen shows the two the original let you choose
- * that this game has (docs/discarded.txt). */
+ * Menu_click_keyboardconfig. The original chose its quick save and
+ * quick load keys here. Ours lists every action that has a key of its
+ * own (input.c), in two columns: choosing one waits for a key (Escape or
+ * Cancel leaves it), a key another action has swaps the two. The pad's
+ * buttons are fixed (controls.md). Restore Defaults is new. */
+#define KEYS_PER_COLUMN 6
+
 static void keyboard_screen(void)
 {
-    static const struct {
-        resource_id name;
-        const char *key;
-    } keys[2] = {
-        { TEXT(0x5A0), "F9" },  /* Quick Load Key */
-        { TEXT(0x5A1), "F5" },  /* Quick Save Key */
-    };
-    int i;
+    int i, n = input_rebindable_count();
 
     title(TEXT(0x59E));
-    for (i = 0; i < 2; i++) {
-        int y = LIST_TOP + ROW_STEP * i;
+    for (i = 0; i < n; i++) {
+        int column = i / KEYS_PER_COLUMN, y = LIST_TOP + ROW_STEP * (i % KEYS_PER_COLUMN);
+        int right = column ? 500 : 200;     /* the labels' right edge */
+        const char *key = s.rebinding == i + 1
+                              ? "Press a key"
+                              : input_key_name(input_key_of(input_rebindable_action(i)));
 
-        label(y, keys[i].name);
         text_load_font(MENU_FONT);
-        at(VALUE_X, y);
-        text_draw(keys[i].key);
+        text_draw_right(ox(right), y, input_rebindable_name(i));
+        button_text(right + 12, y, key, ACT_ROW + i);
     }
+    button_text(30, 340, "Restore Defaults", ACT_RESET);
     button(300, 340, TEXT(0x5A6), ACT_BACK);
 }
 
 static void keyboard_choose(int action)
 {
-    if (action == ACT_BACK) {
-        menu_leave();
+    if (s.rebinding) {
+        return;
     }
+    if (action == ACT_BACK) {
+        config_save();
+        menu_leave();
+    } else if (action == ACT_RESET) {
+        input_reset_keys();
+    } else if (action >= ACT_ROW && action < ACT_ROW + input_rebindable_count()) {
+        s.rebinding = action - ACT_ROW + 1;
+    }
+}
+
+/* Waiting for a key: it binds the action; Escape, or the pad's Cancel,
+ * leaves it as it was. Returns 1 while waiting. */
+static int keyboard_rebind_input(void)
+{
+    int key;
+
+    if (!s.rebinding) {
+        return 0;
+    }
+    key = input_last_key();
+    if (key == KEY_ESCAPE || (key == KEY_NONE && input_pressed(INPUT_CANCEL))) {
+        s.rebinding = 0;
+    } else if (key != KEY_NONE) {
+        input_set_key(input_rebindable_action(s.rebinding - 1), key);
+        s.rebinding = 0;
+    }
+    return 1;
 }
 
 /* sntrm.exe 0x41A120 Menu_update_returntogame, 0x41A1C0
@@ -1469,6 +1499,9 @@ static void input(void)
     }
     if (s.typing) {
         typing_input();
+        return;
+    }
+    if (keyboard_rebind_input()) {
         return;
     }
     if (input_pointer_mode()) {

@@ -123,4 +123,19 @@ static inline int input_pointer_mode(void)
     return g_input.last_device == INPUT_DEVICE_MOUSE || g_input.last_device == INPUT_DEVICE_TOUCH;
 }
 
+/* Rebinding the keyboard (the Keyboard Config screen, config.ini): the
+ * actions that have a key of their own, by index; a key's name. Setting
+ * a key another of them has swaps the two; fixed keys are refused (0).
+ * input_last_key is the key that went down this frame, for the screen
+ * that waits for one. */
+int input_rebindable_count(void);
+int input_rebindable_action(int i);
+const char *input_rebindable_name(int i);
+int input_key_of(int action);
+int input_set_key(int action, int key);
+void input_reset_keys(void);
+int input_last_key(void);
+const char *input_key_name(int key);
+int input_key_from_name(const char *name);
+
 #endif /* SAN_INPUT_H */
