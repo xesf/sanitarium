@@ -80,17 +80,25 @@ the words (flags 284 .. 288 start over): each later talk shows all seven
 words and the right order sets 289. A save between the third board and
 the microphone, loaded, shows the words too.
 
-### Chapter 9: the angel statue (open)
+### Chapter 9: the angel statue (not reproduced)
 
 In the players' numbering this is chapter 8; the statue is in SCN.013,
 the gauntlet, which is our chapter 9.
-
 
 Max sometimes does not put the angel statue together although every part
 is held. Saving and loading on the spot makes it work, so some state
 outside the save file is stale. Check what the statue's script tests.
 
-### The cinematics list (open)
+`--walkthrough=9` assembled it in four orders, by Sarah, Olmec and
+Grimwall: it always completed; a part before the torso is refused with
+a remark and the player stays free. The scripts test the held item
+before and after the walk to (890, 643), a flag on the torso's area
+2176, and flags 928 .. 930. A guess at the cause: with no path to
+(890, 643) the scripts end silently, and after the walk a held item that
+is neither the head nor the left wing counts as the right wing; the held
+item is not in the save, which fits "a load fixes it".
+
+### The cinematics list (open, checked in the code)
 
 The menu's cinematics screen counts 49 movies, but there are only 40
 files (no Mov011, 014, 018, 024, 030 .. 032, 038, 040 in our data). Our
@@ -100,12 +108,20 @@ never playable from the menu: check that the "seen" mark is set for the
 movie that played, under the number the menu uses. Movies 31 .. 33 are
 parts of Mov029.
 
-### Saving after the end (open)
+In our code a movie is marked seen under its own number, and the menu
+lists and plays it under that number. Autoplay plays no movies, so this
+is not checked in play, nor the church entrance itself.
+
+### Saving after the end (not reproduced)
 
 After the end credits the menu still offered Save, and that save loads
 as a black screen. Our menu saves only while a game runs (`s.game`), and
 the end credits leave no game: check it at the end of the walkthrough's
 last chapter.
+
+`--walkthrough=9` ends on the end credits: the end-of-game opcode opens
+the menu with no game, where the save rows and "return to game" do
+nothing (menu.c).
 
 ## From ScummVM's tracker
 
