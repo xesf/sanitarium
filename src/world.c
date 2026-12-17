@@ -752,7 +752,11 @@ static int room_width(void)
  * Motion 1 (WORLD_MOTION_FOLLOW) keeps the player's top left inside the
  * scroll rect (WS_BOUNDING_RECT). Motions 2 and 5 pan towards
  * WS_COORDS, one step a frame along the longer axis and pan_add along
- * the other, then stop at motion 3. */
+ * the other, then stop at motion 3. The original steps on from the
+ * camera's place; here from pan_at, as the wide view's clamps can hold
+ * the camera short of a target the 640 view reaches, and the pan then
+ * never ended (SCN.007 script 17, the King's dance: a pan to x 618 waits
+ * for its end, and the game with it). */
 void world_update_camera(void)
 {
     u8 *w = g_world.file.world;
@@ -788,15 +792,13 @@ void world_update_camera(void)
             if (c1 != y) {
                 x = trunc_int((double)g_world.pan_index + g_world.pan_x);
             }
-            y += c2;
-            moved = y;
+            y = moved = g_world.pan_at += c2;
         } else {
             target = c0;
             if (c0 != x) {
                 y = trunc_int((double)g_world.pan_index + g_world.pan_y);
             }
-            x += c2;
-            moved = x;
+            x = moved = g_world.pan_at += c2;
         }
         if (abs(moved - target) <= abs(c2)) {
             wr_s32(w + WS_MOTION, 3);

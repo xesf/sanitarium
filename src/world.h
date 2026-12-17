@@ -45,6 +45,9 @@ struct world {
      * g_scene_offsetAdd, and the 4:3 view's start, g_scene_xLeft and
      * g_scene_yTop, all floats in the original. */
     float pan_index, pan_add, pan_x, pan_y;
+    int pan_at;                 /* not in the original: the pan's place on its
+                                 * longer axis, in the 4:3 view, which the wide
+                                 * view's clamps may keep the camera from */
     u32 ambient_next[AMBIENT_MAX];  /* 0x5433E4: when a timed one plays */
     int ambient_done[AMBIENT_MAX];  /* 0x5433A8: a once one has played */
     int music_volume;               /* g_scene_music_volume (0x44E1D8) */

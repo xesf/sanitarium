@@ -173,6 +173,14 @@ static void stats_load(const u8 *b)
     g_world.pan_y = rd_float(b + GS_PAN_Y);
     g_world.pan_index = rd_float(b + GS_PAN_INDEX);
     g_world.pan_add = rd_float(b + GS_PAN_ADD);
+    /* Not saved: a pan under way goes on from the camera, as the
+     * original's does (world_update_camera). */
+    if (g_world.file.world != NULL) {
+        const u8 *w = g_world.file.world;
+        double dx = g_world.pan_x - rd_s32(w + WS_COORDS), dy = g_world.pan_y - rd_s32(w + WS_COORDS + 4);
+
+        g_world.pan_at = (dx < 0 ? -dx : dx) <= (dy < 0 ? -dy : dy) ? world_camera_y() : world_view43_x();
+    }
     g_world.skip_draw = rd_s32(b + GS_SKIP_DRAW);
     g_world.matte_movie = rd_s32(b + GS_MATTE_MOVIE);
     g_world.no_wander = rd_s32(b + GS_NO_WANDER);

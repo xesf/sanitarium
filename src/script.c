@@ -465,6 +465,7 @@ static int pan_start(int tx, int ty, int speed)
     g_world.pan_index = 0.0f;
     g_world.pan_x = (float)x;
     g_world.pan_y = (float)y;
+    g_world.pan_at = abs(x - tx) <= abs(y - ty) ? y : x;
     if (abs(x - tx) <= abs(y - ty)) {
         if (y > ty) {
             step = -speed;
