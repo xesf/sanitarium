@@ -307,6 +307,25 @@ g_scene at 0x45AB20:
   against the walkthrough's links: SCN.005 areas 55, 56, 58, 60, 61, 63;
   SCN.007 the 10 of chapter 3; SCN.008 405, 407, 417, 418; SCN.014 the
   mansion's 8. It found all of them and no other areas.
+- The routes take the stairs: of those areas, the ones whose script
+  sets the player's position (0x0B, actor param 1 the player or -1) and
+  never changes the scene. Along the script (plain jumps 0x36 taken,
+  up to the first 0x10 or 0x00), the foot is the first walk (0x12 ..
+  0x14, x and y params 2 and 3) and the exit the last 0x0B, or a walk
+  after it. Checked: the exits equal the walkthrough's `to` points
+  exactly for all 6 of SCN.005 (scripts 3, 5, 6, 9, 10, 12) and all 10
+  of SCN.007; the feet are 2 to 26 pixels from its `from` points (those
+  are the area's edge, the feet the script's walk target inside). A
+  route steps in from the doorstep (the floor node beside the area
+  nearest the foot) as a free walk (status 1) and waits until the
+  script has left the queue and the cursor is back. SCN.006's 0x1E2 and
+  0x1E4 (scripts 25, 26) return at once while flag 53 is clear (line 1,
+  0x04 with param2 1); the route runs each script's flag tests (0x04,
+  0x3F) with the flags as they are before it uses the stairs.
+- SCN.005's walkway at (601, 192) is one pixel off the areas
+  (polygon_contains), where stairs 1 up leave the player at (580, 195):
+  a walk east from (600, 192) stops at once. The route steps aside by
+  a grid node when a leg goes nowhere.
 - In SCN.006 the player's position in the file is inside the statue's
   ring: the scene script must place him.
 - Export glitches: Actor_processActionAll and Top pass garbage for their

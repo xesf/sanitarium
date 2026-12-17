@@ -34,11 +34,20 @@ a double tap does the same, and Max runs until he gets there.
 - Max finds a way around corners, walls and other people
   (`src/route.c`). The original's own walk goes only in a line or in two
   legs, and a script's walk to a point uses the same walk.
+- If the point is on another floor of the same scene, Max takes the
+  stairs to get there. He walks to the foot of the stairs, steps in,
+  and the game's own animation takes him up or down. Then he goes on
+  from the other end. A run (double click or double tap) goes on after
+  the stairs.
 - If the point is not on the floor, or Max cannot reach it, he walks to
-  the nearest point of the floor that he can reach.
-- Max does not take the stairs or the other ways that a script moves
-  him through. He stops on the floor next to them. To take them, walk
-  into them with the right button, two fingers, the stick or the keys.
+  the nearest point of the floor that he can reach. If a point on
+  another floor is clearly nearer, he takes the stairs to it.
+- Max does not take a way that leads to another scene. He stops on the
+  floor next to it. To take it, walk into it with the right button, two
+  fingers, the stick or the keys.
+- Stairs that are closed for now (their script does nothing until
+  something happens in the story) are not used. If stairs do not take
+  Max where they should, he finds another way or stops.
 - A click on a hotspot acts on it, as in the original. A new click
   replaces the walk. Walking by hand (the right button, two fingers, the
   stick, the keys) or a button that acts stops it.

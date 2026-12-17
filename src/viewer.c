@@ -454,10 +454,11 @@ static void viewer_steer(struct viewer *v, int blocked, int gated)
             && !g_world.busy && !s_steer_wait) {
             world_walk_start();
         }
-    } else if (!held && (v->steer || rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS)
-                                          == ACTOR_STATUS_WALKING)) {
+    } else if (!held && (v->steer || (rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS)
+                                          == ACTOR_STATUS_WALKING && !route_stepping()))) {
         /* Also a free walk nothing holds any more: one released while a
-         * script had the player. */
+         * script had the player. Not a tap's route stepping into the
+         * stairs (route.c). */
         world_walk_stop();
     }
     v->steer = held;
