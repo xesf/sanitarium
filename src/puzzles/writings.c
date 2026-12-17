@@ -7,7 +7,7 @@
  * the start), and flag 481 is set. Nothing is solved here: the right
  * button or a key goes back.
  *
- * With a pad the glass goes from line to line of the writing.
+ * With a pad the glass goes over a grid of places on the wall.
  */
 
 #include <stdlib.h>
@@ -211,15 +211,25 @@ static void writings_leave(void)
     puzzle_exit();
 }
 
-/* The pad: the lens over the start of each line of the writing. The
- * lens shows the wall from about 17 right and 15 below the pointer. */
+/* The pad: a grid of places for the glass over the written part of the
+ * wall. The lens shows the wall from 30 left to 65 right and 30 above
+ * to 60 below the pointer; the steps overlap a little, so every word is
+ * read whole from one place or the next. The last row stays above 430,
+ * where the glass goes down (writings_frame). */
+#define GRID_COLUMNS 6
+#define GRID_ROWS 6
+#define GRID_LEFT 100           /* the first place: the lens from x 70 */
+#define GRID_TOP 60             /* and from y 30 */
+#define GRID_STEP_X 80
+#define GRID_STEP_Y 73
+
 static void writings_target(int i, int *x, int *y)
 {
-    *x = (lines[i].centred ? lines[i].x : lines[i].x + 30) - 17;
-    *y = lines[i].y + 8 - 15;
+    *x = GRID_LEFT + GRID_STEP_X * (i % GRID_COLUMNS);
+    *y = GRID_TOP + GRID_STEP_Y * (i / GRID_COLUMNS);
 }
 
 const struct puzzle g_puzzle_writings = {
     "the writings", writings_init, writings_frame, writings_draw, writings_down, writings_up,
-    writings_leave, writings_target, LINES
+    writings_leave, writings_target, GRID_COLUMNS * GRID_ROWS
 };
