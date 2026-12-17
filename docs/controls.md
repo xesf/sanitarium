@@ -75,19 +75,22 @@ he can act on.
 | Wide / 4:3 with bars | Select (when let go) | F2 |
 | Full screen | | F11, Alt+Return |
 | Debug menu (only with `--debug`) | Select held, then Start | F1 |
-| Walkthrough checklist (only with `--debug`) | Select held, then Y | F3 |
+| Walkthrough checklist | Select held, then Y | F3 |
 
-The camera follows Max, as in the original. The debug menu's last two
-lines save to and load from a slot (left and right choose it; 25 is the
-quick save's). The debug menu has a free
+The camera follows Max, as in the original. The debug menu's save and
+load lines use a slot (left and right choose it; 25 is the quick
+save's). Its "Autoplay this chapter" line plays the current chapter's
+walkthrough steps from where the game is (a testing tool that writes a
+log); choosing it again, Cancel or Escape stop it. The debug menu has a free
 camera (WASD, the right stick and, when asked, the pointer at an edge);
 walking brings back the follow camera.
 
 The walkthrough checklist (docs/walkthrough.md) lists the steps of the
 current chapter and ticks each one as the game does it. While it is open,
 up and down scroll it, left and right show another chapter, and B,
-Escape or its key again close it. It also opens from the debug menu's
-last line.
+Escape or its key again close it. It is a guide for every player, so it
+needs no option; with `--debug` it also opens from the debug menu's last
+line.
 
 ### How focus works
 
