@@ -106,8 +106,8 @@ left out: they concern ScummVM only.
 | 13577 | 2 | The general store's door is open when it should not be (open in ScummVM). |
 | 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. |
 | 13109 | 3 | The fountain is not triggered. Not reproduced: script 55 fills it (flag 101) and the fountain then changes the scene (`--walkthrough=3`). |
-| 13558 | 4 | The bodies in the water animate faster than in the original. |
-| 16653 | all | Animations faster than in the original (our object timing). |
+| 13558 | 4 | The bodies in the water animate faster than in the original. Not reproduced: Object_update (0x40CBD0) steps a frame when 1000/fps ms have passed, checked each 55 ms scene frame, so an object never runs faster than its data (SCN.008's bodies: 5, 6 and 4 fps in the data, 4.55, 4.55 and 3.64 measured). |
+| 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. |
 | 13853 | 6 | A crash in the furnace room of the hive. |
 | 13145 | 7 | The magnifying glass is drawn corrupted (open in ScummVM). |
 | 16967 | ? | The game stops responding while talking to Timber. |
