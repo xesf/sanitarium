@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "platform.h"
+#include "extension.h"
 #include "screen.h"
 #include "config.h"
 
@@ -412,16 +413,38 @@ int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, i
     return 1;
 }
 
+/* Not in the original: a fixed 640 x 480 screen drawn at the 4:3
+ * middle of a wide view gets its extension art at its sides. */
+static void sides(resource_id id, int index, int x, int y)
+{
+    struct graphic_frame f;
+
+    if (x == g_screen.origin_x && g_screen.origin_x > 0 && y == 0 && graphic_frame(id, index, &f)
+        && f.width == SCREEN_BASE_WIDTH && f.height == SCREEN_HEIGHT) {
+        extension_draw(id, index, x, y, f.width);
+    }
+}
+
 /* sntrm.exe 0x434F40 Screen_draw */
 int screen_draw(resource_id id, int index, int x, int y, u32 flags)
 {
-    return draw_core(id, index, x, y, flags, 0, 0, 0, 1);
+    int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 1);
+
+    if (drawn) {
+        sides(id, index, x, y);
+    }
+    return drawn;
 }
 
 /* sntrm.exe 0x434FD0 Screen_drawNoColorKey */
 int screen_draw_opaque(resource_id id, int index, int x, int y, u32 flags)
 {
-    return draw_core(id, index, x, y, flags, 0, 0, 0, 0);
+    int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 0);
+
+    if (drawn) {
+        sides(id, index, x, y);
+    }
+    return drawn;
 }
 
 /* sntrm.exe 0x434F80 Screen_drawTrans */

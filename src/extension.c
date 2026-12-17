@@ -1,0 +1,147 @@
+/*
+ * extension.c - extension art (see extension.h). Not in the original.
+ *
+ * Extension.pak, little-endian:
+ *
+ *   0x00  "SANX"
+ *   0x04  u32 version (1)
+ *   0x08  u32 entry count
+ *   0x0C  entries, 20 bytes each:
+ *         0x00 u32 resource id of the image
+ *         0x04 u32 frame
+ *         0x08 u16 height
+ *         0x0A u16 left strip width
+ *         0x0C u16 right strip width
+ *         0x0E u16 0
+ *         0x10 u32 offset of the pixels from the file's start
+ *
+ * The pixels: the left strip's rows, then the right strip's, one byte a
+ * pixel, colour indices into the palette the image is shown with.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "extension.h"
+#include "platform.h"
+#include "sanitarium.h"
+#include "screen.h"
+
+#define PACK_NAME "Extension.pak"
+#define HEADER_SIZE 12
+#define ENTRY_SIZE 20
+
+static u8 *s_data;
+static u32 s_size, s_count;
+
+void extension_free(void)
+{
+    free(s_data);
+    s_data = NULL;
+    s_size = s_count = 0;
+}
+
+static u8 *read_file(const char *path, u32 *size)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    u8 *d;
+
+    if (f == NULL) {
+        return NULL;
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) <= 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    d = malloc((size_t)n);
+    if (d != NULL && fread(d, 1, (size_t)n, f) != (size_t)n) {
+        free(d);
+        d = NULL;
+    }
+    fclose(f);
+    *size = (u32)n;
+    return d;
+}
+
+/* Every entry's pixels inside the file. */
+static int valid(const u8 *d, u32 size)
+{
+    u32 n, i;
+
+    if (size < HEADER_SIZE || memcmp(d, "SANX", 4) != 0 || rd_u32(d + 4) != 1) {
+        return 0;
+    }
+    n = rd_u32(d + 8);
+    if (n > (size - HEADER_SIZE) / ENTRY_SIZE) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        const u8 *e = d + HEADER_SIZE + ENTRY_SIZE * i;
+        u32 h = rd_u16(e + 8), bytes = h * ((u32)rd_u16(e + 10) + rd_u16(e + 12)), at = rd_u32(e + 16);
+
+        if (at > size || bytes > size - at) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int extension_load(void)
+{
+    const char *path = getenv("SANITARIUM_EXTENSION");
+    char buf[1024];
+
+    extension_free();
+    if (path == NULL || *path == '\0') {
+        snprintf(buf, sizeof(buf), "%s/%s", platform_data_dir(), PACK_NAME);
+        path = buf;
+    }
+    s_data = read_file(path, &s_size);
+    if (s_data == NULL) {
+        return 0;
+    }
+    if (!valid(s_data, s_size)) {
+        fprintf(stderr, "%s: not an extension pack (version 1), left out\n", path);
+        extension_free();
+        return 0;
+    }
+    s_count = rd_u32(s_data + 8);
+    printf("extension art: %u images from %s\n", (unsigned)s_count, path);
+    return (int)s_count;
+}
+
+static void draw_strip(const u8 *src, int w, int h, int x, int y)
+{
+    int row;
+
+    for (row = 0; row < h; row++) {
+        int from = SAN_MAX(0, -x), to = SAN_MIN(w, g_screen.width - x), sy = y + row;
+
+        if (sy < 0 || sy >= g_screen.height || from >= to) {
+            continue;
+        }
+        memcpy(g_screen.pixels + (size_t)sy * (size_t)g_screen.pitch + x + from, src + (size_t)row * w + from,
+               (size_t)(to - from));
+    }
+}
+
+int extension_draw(resource_id id, int frame, int x, int y, int width)
+{
+    u32 i;
+
+    for (i = 0; i < s_count; i++) {
+        const u8 *e = s_data + HEADER_SIZE + ENTRY_SIZE * i;
+
+        if (rd_u32(e) == id && rd_u32(e + 4) == (u32)frame) {
+            int h = rd_u16(e + 8), lw = rd_u16(e + 10), rw = rd_u16(e + 12);
+            const u8 *px = s_data + rd_u32(e + 16);
+
+            draw_strip(px, lw, h, x - lw, y);
+            draw_strip(px + (size_t)lw * h, rw, h, x + width, y);
+            return 1;
+        }
+    }
+    return 0;
+}

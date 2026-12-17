@@ -7,6 +7,7 @@ ENGINE_SRC := \
 	src/resource.c \
 	src/graphic.c \
 	src/screen.c \
+	src/extension.c \
 	src/game.c \
 	src/scene.c \
 	src/polygon.c \

@@ -26,6 +26,7 @@
 #include "speech.h"
 #include "text.h"
 #include "world.h"
+#include "extension.h"
 
 struct world g_world;
 
@@ -1911,6 +1912,10 @@ void world_draw(void)
     screen_clear(0);
     screen_draw_frame_region(&bg, world_camera_x(), world_camera_y(), w, h, g_world.view_x,
                              g_world.view_y);
+    if (bg.width < g_screen.width) {
+        /* A background narrower than the view: its extension art. */
+        extension_draw(rd_u32(g_world.file.world + WS_BACKGROUND), 0, g_world.view_x, g_world.view_y, w);
+    }
     screen_queue_clear();
     process_update_list(build_update_list());
     if (rd_u32(g_world.file.world + WS_CHAPTER) == 11) {

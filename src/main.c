@@ -23,6 +23,8 @@
  *   --hits               list what can be clicked, in --shot
  *   --camera-check       sweep the camera over the scene, in --shot: its
  *                        range and any view past the art
+ *   --palette=<file>     write the palette of the last frame (768 bytes
+ *                        RGB), for tools/extension_pack.py
  *   --flags=<n>,...      set these game flags (up to 8), in --shot
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
@@ -67,6 +69,7 @@
 
 #include "config.h"
 #include "debug.h"
+#include "extension.h"
 #include "menu.h"
 #include "movie.h"
 #include "platform.h"
@@ -120,6 +123,7 @@ int main(int argc, char **argv)
     const char *value;
     int letterbox = 0, fit_4_3 = 0;
     int straight = 0, flow = 0;    /* into a scene, or the whole start */
+    const char *palette_out = NULL; /* --palette */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -310,6 +314,8 @@ int main(int argc, char **argv)
             opt.hits = 1;
         } else if (strcmp(argv[i], "--camera-check") == 0) {
             opt.camera_check = 1;
+        } else if ((value = option(argv[i], "--palette")) != NULL) {
+            palette_out = value;
         } else if (strcmp(argv[i], "--label") == 0) {
             opt.label = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
@@ -319,7 +325,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
             return 2;
         }
     }
@@ -335,7 +341,20 @@ int main(int argc, char **argv)
                   "point SANITARIUM_DATA_DIR at them.", platform_data_dir());
     }
 
+    extension_load();
     i = viewer_run(&opt);
+    if (palette_out != NULL) {
+        /* --palette: the palette the last frame was shown with. */
+        FILE *f = fopen(palette_out, "wb");
+
+        if (f == NULL || fwrite(g_screen.palette, 768, 1, f) != 1) {
+            fprintf(stderr, "cannot write %s\n", palette_out);
+        }
+        if (f != NULL) {
+            fclose(f);
+        }
+    }
+    extension_free();
     g_config.aspect = g_screen.wide;
     g_config.letterbox = g_screen.aspect == SCREEN_ASPECT_4_3;
     config_save();
