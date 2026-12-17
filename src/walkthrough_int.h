@@ -51,7 +51,11 @@ enum wt_op_kind {
                          * opens, as a first use may only remark, the try ends) */
     WT_STRIKE,          /* from now to the step's end, use actors a .. b (they
                          * attack) whenever one is shown in reach of the player */
-    WT_AREA_WAIT        /* wait until action area id a can be used (its flags hold) */
+    WT_AREA_WAIT,       /* wait until action area id a can be used (its flags hold) */
+    WT_LEAVE,           /* leave the open puzzle, as B does (one with nothing to
+                         * solve, or one that hides the pointer) */
+    WT_CHOOSE_ITEM      /* in the items that the game opened for a choice, take
+                         * item a (as the pad's A on it) */
 };
 
 struct wt_op {
@@ -78,6 +82,8 @@ struct wt_op {
 #define WALK(x, y)          { WT_WALK, (x), (y) }
 #define OPEN_PUZZLE(id)     { WT_OPEN_PUZZLE, (id), 0 }
 #define PART(n)             { WT_PART, (n), 0 }
+#define PRESS(n, k)         { WT_PART, (n), (k) }  /* part n, k times, each followed by
+                                                    * PRESS_GAP frames */
 #define WAIT(frames)        { WT_WAIT, (frames), 0 }
 #define TAKE_STAIRS(id)     { WT_TAKE_STAIRS, (id), 0 }
 #define HOLD(mask)          { WT_HOLD, (mask), 0 }
@@ -86,6 +92,8 @@ struct wt_op {
 #define KEYWORD(n)          { WT_KEYWORD, (n), 0 }
 #define STRIKE(a, b)        { WT_STRIKE, (a), (b) }
 #define AREA_WAIT(id)       { WT_AREA_WAIT, (id), 0 }
+#define LEAVE               { WT_LEAVE, 0, 0 }
+#define CHOOSE_ITEM(n)      { WT_CHOOSE_ITEM, (n), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
 #define WT_OPS 24

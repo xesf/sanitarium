@@ -329,6 +329,8 @@ void walkthrough_panel_draw(void)
 #define CH2_SCARECROW 11        /* chapter 2's fight: the big one, among the crows */
 #define PUZZLE_IDLE 150         /* frames before a puzzle with no presses left is left */
 #define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
+#define PRESS_GAP 30            /* world frames after each of a PRESS's presses: the part's
+                                 * animation (the morgue door's valve turns in 16) */
 
 static struct {
     const struct wt_chapter *ch;
@@ -356,6 +358,7 @@ static struct {
     int strike_first, strike_last; /* STRIKE: the attackers; last 0 none */
     u32 struck;         /* the world frame of the last strike */
     int ready_frames;   /* how long the player could act, ops done */
+    u32 pressed_at;     /* PRESS: the world frame of its last press */
     int script;         /* the last hotspot's script, or -1 */
     int failed;         /* the failed step + 1, 0 none */
     int stopping;       /* stopped in the window: -1 on the next frame */
@@ -1507,7 +1510,7 @@ static const char *op_name(enum wt_op_kind kind)
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
         "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all", "keyword",
-        "strike", "area wait"
+        "strike", "area wait", "leave", "choose item"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -1888,8 +1891,34 @@ static int do_op(const struct wt_op *o)
         if (puzzle_current() < 0 || !game_takes_clicks()) {
             return 0;
         }
+        /* PRESS(n, k): k presses, each followed by PRESS_GAP world frames
+         * for its animation. */
+        if (s_auto.phase > 0 && g_world.frames - s_auto.pressed_at < PRESS_GAP) {
+            return 0;
+        }
+        if (o->b > 0 && s_auto.phase >= o->b) {
+            return 1;
+        }
         puzzle_focus_part(o->a);
         press(INPUT_CONFIRM);
+        s_auto.pressed_at = g_world.frames;
+        s_auto.phase++;
+        return o->b == 0;
+    case WT_LEAVE:
+        if (puzzle_current() < 0) {
+            return 0;
+        }
+        press(INPUT_CANCEL);
+        return 1;
+    case WT_CHOOSE_ITEM:
+        if (!world_inventory_open()) {
+            return 0;
+        }
+        if (item_slot(o->a) < 0) {
+            fail("the item is not carried");
+            return 1;
+        }
+        world_pick_item(item_slot(o->a));
         return 1;
     case WT_KEYWORD: {
         int r;
@@ -2012,7 +2041,8 @@ static int presses_left(const struct wt_step *st)
     int i;
 
     for (i = s_auto.op; i < WT_OPS && st->ops[i].kind != WT_END; i++) {
-        if (st->ops[i].kind == WT_PART || st->ops[i].kind == WT_OPEN_PUZZLE || st->ops[i].kind == WT_WAIT) {
+        if (st->ops[i].kind == WT_PART || st->ops[i].kind == WT_OPEN_PUZZLE || st->ops[i].kind == WT_WAIT
+            || st->ops[i].kind == WT_LEAVE) {
             return 1;
         }
     }
