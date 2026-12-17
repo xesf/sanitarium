@@ -96,7 +96,7 @@ struct wt_op {
 #define CHOOSE_ITEM(n)      { WT_CHOOSE_ITEM, (n), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
-#define WT_OPS 24
+#define WT_OPS 32       /* chapter 6's hive control takes 31 presses */
 
 /* A step's kind. A bug check tries the trigger of one of the original's
  * known lock ups (docs/bugs.md) in the order that caused it; it passes

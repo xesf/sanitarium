@@ -314,7 +314,8 @@ void walkthrough_panel_draw(void)
 }
 
 #define READY_TIMEOUT 4000      /* frames until the player can act */
-#define STEP_TIMEOUT 6000       /* frames for a step's ops and its condition */
+#define STEP_TIMEOUT 9000       /* frames for a step's ops and its condition (the hive
+                                 * queen's talk after the rope, chapter 6, takes 6100) */
 #define SETTLE 6                /* frames after an op before the next */
 #define TRIES 3                 /* a step's ops at most this many times */
 #define BUG_WAIT 110            /* world frames (6 s) a bug check waits for the game to come back */
