@@ -782,6 +782,7 @@ static int s_route_len;
 
 static int s_optimistic;    /* areas count whatever their game flags */
 static int s_actors;        /* the other actors where they stand block the way */
+static int s_corners;       /* areas whose pixels meet only at corners join (pixels_meet) */
 
 /* Whether an actor standing there stops the player's walk: a step from
  * (x, y), whichever way, meets another actor (Actor_canMoveCheckActors).
@@ -888,6 +889,43 @@ static int node_of(int x, int y)
     return y * GRID_W + x;
 }
 
+/* Whether floor pixels lead from (x0, y0) to (x1, y1) inside their
+ * box, a pixel step at a time in the 8 directions, as Actor_canMove
+ * steps: two areas whose edges run side by side with a gap between can
+ * touch at the pixels' corners, and a diagonal step crosses there (the
+ * bridge into chapter 5's lab, areas 0x224 and 0x379). Routes take such
+ * a way only when there is no other (s_corners): elsewhere the walk's
+ * straight legs mostly miss the corner. */
+static int pixels_meet(int x0, int y0, int x1, int y1)
+{
+    enum { SIDE = GRID + 1 };
+    int left = SAN_MIN(x0, x1), top = SAN_MIN(y0, y1), w = abs(x1 - x0) + 1, h = abs(y1 - y0) + 1;
+    int seen[SIDE * SIDE] = { 0 }, queue[SIDE * SIDE], head = 0, tail = 0, d;
+
+    if (w > SIDE || h > SIDE) {
+        return 0;
+    }
+    seen[(y0 - top) * SIDE + x0 - left] = 1;
+    queue[tail++] = (y0 - top) * SIDE + x0 - left;
+    while (head < tail) {
+        int p = queue[head++], px = p % SIDE, py = p / SIDE;
+
+        if (px + left == x1 && py + top == y1) {
+            return 1;
+        }
+        for (d = 0; d < 8; d++) {
+            int nx = px + walk_delta[d][0], ny = py + walk_delta[d][1];
+
+            if (nx >= 0 && ny >= 0 && nx < w && ny < h && !seen[ny * SIDE + nx]
+                && area_at(nx + left, ny + top) != -1) {
+                seen[ny * SIDE + nx] = 1;
+                queue[tail++] = ny * SIDE + nx;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Whether the pixels between the nodes c and n, in two areas, are floor
  * too: two areas that only touch at a corner leave a one pixel gap, which
  * no walk crosses (the church's front hall and the way to the tree). */
@@ -901,7 +939,7 @@ static int areas_meet(int c, int n)
     }
     for (k = 1; k < GRID; k++) {
         if (area_at(x0 + dx * k / GRID, y0 + dy * k / GRID) == -1) {
-            return 0;
+            return s_corners && pixels_meet(x0, y0, x0 + dx, y0 + dy);
         }
     }
     return 1;
@@ -1152,20 +1190,27 @@ static int route_leg_actors(int x, int y, int actors)
     player_feet(&sx, &sy);
     /* The fewest stairs first, around the actors or through them: a
      * detour by the stairs around someone who walks about in a narrow
-     * way (Like I among the flowers) only goes back and forth. */
-    for (i = 0; i <= MAX_HOPS; i++) {
-        for (s_actors = actors; s_actors >= 0; s_actors--) {
-            memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
-            s_optimistic = 0;
-            if (route_plan(sx, sy, x, y, i, &first)) {
+     * way (Like I among the flowers) only goes back and forth. Through
+     * the corners only when nothing else goes. */
+    for (s_corners = 0; s_corners <= 1; s_corners++) {
+        for (i = 0; i <= MAX_HOPS; i++) {
+            for (s_actors = actors; s_actors >= 0; s_actors--) {
+                memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
+                s_optimistic = 0;
+                if (route_plan(sx, sy, x, y, i, &first)) {
+                    break;
+                }
+            }
+            if (s_actors >= 0) {
                 break;
             }
         }
-        if (s_actors >= 0) {
+        if (i <= MAX_HOPS) {
             break;
         }
     }
     if (i > MAX_HOPS) {
+        s_corners = 0;
         s_actors = 0;
         wlog("route (%d, %d) -> (%d, %d): none%s", sx, sy, x, y, actors ? " around the actors" : "");
         return 0;
