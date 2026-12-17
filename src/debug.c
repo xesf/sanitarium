@@ -17,6 +17,7 @@
 #include "script.h"
 #include "sound.h"
 #include "text.h"
+#include "walkthrough.h"
 #include "world.h"
 
 #define MENU_FONT RESOURCE_ID(1, 0x20)  /* the viewer's label font */
@@ -28,7 +29,7 @@ struct debug_state g_debug = { 0, 0, 0, DEBUG_CAMERA_FOLLOW, 0, 0, 0, 0, 0, 0, 0
 enum {
     L_CAMERA, L_EDGES, L_AREAS, L_ACTORS, L_HOTSPOTS, L_FPS, L_PAUSE, L_STEP, L_SCENE,
     L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_ENCOUNTER, L_VIEW, L_SAVE,
-    L_LOAD, L_COUNT
+    L_LOAD, L_WALKTHROUGH, L_COUNT
 };
 
 /* The save slot the save and load lines use: 25, the quick save's, at
@@ -150,6 +151,10 @@ static void run(int line)
             g_debug.open = 0;
         }
         break;
+    case L_WALKTHROUGH:
+        walkthrough_panel_open(1);
+        g_debug.open = 0;
+        break;
     case L_LOAD:
         if (savegame_info(s_slot, NULL, NULL)) {
             g_savegame_load_request = s_slot;
@@ -187,6 +192,14 @@ int debug_update(void)
     follow_scene();
     if (input_pressed(INPUT_DEBUG)) {
         g_debug.open ^= 1;
+        return 1;
+    }
+    if (input_pressed(INPUT_WALKTHROUGH)) {
+        walkthrough_panel_open(!g_walkthrough_panel);
+        g_debug.open = 0;
+        return 1;
+    }
+    if (walkthrough_panel_update()) {
         return 1;
     }
     if (!g_debug.open) {
@@ -263,6 +276,7 @@ static void line_text(int line, char *s, size_t size)
         }
         break;
     }
+    case L_WALKTHROUGH: snprintf(s, size, "Walkthrough checklist (F3, Select + Y)"); break;
     default: s[0] = '\0'; break;
     }
 }
@@ -346,6 +360,7 @@ void debug_draw(void)
     }
     last = now;
     draw_overlays();
+    walkthrough_panel_draw();
     if (!g_debug.open) {
         return;
     }

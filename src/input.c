@@ -64,6 +64,7 @@ static const struct key_binding s_default_keys[] = {
     { KEY_RIGHT, BIT(INPUT_RIGHT) },
     { KEY_F1, BIT(INPUT_DEBUG) },
     { KEY_F1 + 1, BIT(INPUT_TOGGLE_ASPECT) },      /* F2 */
+    { KEY_F1 + 2, BIT(INPUT_WALKTHROUGH) },        /* F3 */
     { KEY_F1 + 4, BIT(INPUT_QUICK_SAVE) },         /* F5 */
     { KEY_F1 + 8, BIT(INPUT_QUICK_LOAD) },         /* F9 */
     { KEY_F1 + 10, BIT(INPUT_TOGGLE_FULLSCREEN) }, /* F11 */
@@ -344,7 +345,8 @@ static float stick(s16 value)
 }
 
 /* Select alone switches the view when it is let go; held with Start it
- * opens the debug menu instead (and Start does not open the menu). */
+ * opens the debug menu instead (and Start does not open the menu), held
+ * with Y the walkthrough checklist (and Y does not open the inventory). */
 static u32 pad_select(int pad, u32 buttons, u32 mask)
 {
     static int chord[PAD_MAX];
@@ -356,6 +358,11 @@ static u32 pad_select(int pad, u32 buttons, u32 mask)
     if (select && (buttons & (1u << PAD_START))) {
         chord[pad] = 1;
         mask |= BIT(INPUT_DEBUG);
+    }
+    if (select && (buttons & (1u << PAD_Y))) {
+        chord[pad] = 1;
+        mask |= BIT(INPUT_WALKTHROUGH);
+        mask &= ~BIT(INPUT_INVENTORY);
     }
     if (chord[pad] && (buttons & (1u << PAD_START))) {
         mask &= ~BIT(INPUT_MENU);   /* until Start is let go */

@@ -62,6 +62,7 @@ enum input_action {
 
     /* Debug and viewer. */
     INPUT_DEBUG,                /* the debug menu (F1, Select + Start) */
+    INPUT_WALKTHROUGH,          /* the walkthrough checklist, in debug (F3, Select + Y) */
     INPUT_PAGE_NEXT,
     INPUT_PAGE_PREV,
     INPUT_SCREENSHOT,
