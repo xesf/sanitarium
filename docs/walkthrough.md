@@ -23,7 +23,7 @@ in which the scenes lead to each other (5, 6, 7, 8, 15, 14, 9, 10, 11,
 | 2 | The Innocent Abandoned (the town) | 6 | 6 | 65, passes |
 | 3 | The Courtyard and Chapel | 7 | 7 | 23, passes |
 | 4 | The Circus of Fools | 8, 15 (the cave), 14 (the mansion) | 8 | 49, passes |
-| 5 | The Laboratory | 9 | 9 | not yet |
+| 5 | The Laboratory | 9 | 9 | 17, passes |
 | 6 | The Hive | 10 | 10 | not yet |
 | 7 | The Morgue and Cemetery | 11 | 11 | not yet |
 | 8 | The Lost Village and the Maze | 12 | 12 | not yet |

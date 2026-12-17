@@ -54,20 +54,31 @@ on seems to cause it; swapping records directly much less. If the man
 with the fish keeps dancing, the control box cannot be reached. Check
 the phonograph's scripts for a state they can leave unfinished.
 
-### Chapter 5: the chalkboard letters (open)
+### Chapter 5: the chalkboard letters (not reproduced)
 
 Moving letters in the bottom row before every letter was brought down:
 a letter's hotspot goes away and it never comes down. Bringing all the
-letters down first avoids it. Check the boards puzzle (src/puzzles/
-boards.c) for that order.
+letters down first avoids it.
 
-### Chapter 5: the microphone forgets the words (open)
+`--walkthrough=5` brings A and S down, swaps them in the bottom row,
+then brings the other seven down: the board reads SALVATION and no letter
+loses its hotspot. Neither the original's slot routines (0x427AD0 and
+near) nor src/puzzles/boards.c clear a letter's used state.
+
+### Chapter 5: the microphone forgets the words (not reproduced)
 
 After the message on the board is solved, the door's microphone can show
 an empty dialogue, as if the clues were never found. Unknown cause:
 check which flags or encounter variables the board sets and the
 microphone reads, and whether a load or the order of the steps loses
 them.
+
+The words come from encounter 79's own script, which reads the boards'
+flags (281 .. 283); saves keep them. `--walkthrough=5` talks to the
+microphone before the boards, gives a wrong code, and leaves after half
+the words (flags 284 .. 288 start over): each later talk shows all seven
+words and the right order sets 289. A save between the third board and
+the microphone, loaded, shows the words too.
 
 ### Chapter 8: the angel statue (open)
 
