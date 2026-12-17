@@ -694,14 +694,20 @@ static int update_frame(void)
 }
 
 static int room_width(void);
+static int object_on_screen(const u8 *o);
 
 /* The width of the background the view shows: a narrow room's (see
- * room_width), else the whole view. */
+ * room_width), a background narrower than the view, else the view. */
 int world_visible_width(void)
 {
     int room = g_world.file.world != NULL ? room_width() : 0;
 
-    return room > 0 ? room : g_screen.width;
+    if (room > 0) {
+        return room;
+    }
+    /* A background narrower than the view (drawn centred) shows whole. */
+    return g_world.file.world != NULL ? SAN_MIN(rd_s32(g_world.file.world + WS_WIDTH), g_screen.width)
+                                      : g_screen.width;
 }
 
 int world_view43_x(void)
@@ -842,6 +848,28 @@ void world_camera_check(void)
     printf("camera-check scene %d view %dx%d: art %dx%d, WS size %dx%d, rect in use %d\n",
            g_world.scene, g_screen.width, g_screen.height, bg.width, bg.height,
            rd_s32(w + WS_WIDTH), rd_s32(w + WS_HEIGHT), keep_k);
+    /* What the wide view shows now that the original's 640 middle does
+     * not: visible objects and actors only in the side strips. */
+    {
+        int n = scene_object_count(&g_world.file), i, mid = world_view43_x();
+
+        for (i = 0; i < n; i++) {
+            const u8 *o = scene_object(&g_world.file, i);
+            int x = rd_s32(o + OBJ_X), l = rd_s32(o + OBJ_RECT) + x, r = rd_s32(o + OBJ_RECT + 8) + x;
+
+            if (object_on_screen(o) && !(SAN_MAX(l, mid) < SAN_MIN(r, mid + SCREEN_BASE_WIDTH))) {
+                printf("  only in the sides now: object %d \"%.52s\" x %d .. %d (middle %d .. %d)\n", i,
+                       (const char *)(o + OBJ_NAME), l, r, mid, mid + SCREEN_BASE_WIDTH - 1);
+            }
+        }
+        n = scene_actor_count(&g_world.file);
+        for (i = 0; i < n; i++) {
+            if (actor_on_screen(i, 1) && !actor_on_screen(i, 0)) {
+                printf("  only in the sides now: actor %d \"%.52s\"\n", i,
+                       (const char *)(scene_actor(&g_world.file, i) + ACTOR_NAME));
+            }
+        }
+    }
     wr_s32(w + WS_MOTION, 3);
     for (k = -1; k < 6; k++) {
         const u8 *r = w + WS_SCENE_RECTS + 16 * (k < 0 ? 0 : k);
@@ -1403,7 +1431,8 @@ int world_random_action_by_id(int id)
 /* Drawing                                                             */
 
 /* sntrm.exe 0x40AC60 Object_isOnScreen with 0x40AD10 Object_isVisible.
- * The original tests against a 640 x 480 view; here the view's size. */
+ * The original tests against a 640 x 480 view; here what the view shows
+ * (world_visible_width). */
 static int object_on_screen(const u8 *o)
 {
     int x = rd_s32(o + OBJ_X), y = rd_s32(o + OBJ_Y);
@@ -1420,7 +1449,7 @@ static int object_on_screen(const u8 *o)
         return 0;
     }
     /* Utils_IntersectRect: a non empty intersection. */
-    return SAN_MAX(left, cx) < SAN_MIN(right, cx + g_screen.width)
+    return SAN_MAX(left, cx) < SAN_MIN(right, cx + world_visible_width())
            && SAN_MAX(top, cy) < SAN_MIN(bottom, cy + g_screen.height);
 }
 
