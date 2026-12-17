@@ -1045,7 +1045,8 @@ static void audio_choose(int action)
             play_test_sounds();
         }
     } else if (action == ACT_TOGGLE + 6) {
-        g_config.reverse_stereo ^= 1;   /* Game_updateReverseStereo: not heard yet */
+        g_config.reverse_stereo ^= 1;
+        world_update_reverse_stereo();
     } else if (action == ACT_MINUS || action == ACT_PLUS) {
         /* sntrm.exe 0x4193F0 Menu_audio_adjustMasterVolume */
         int row;

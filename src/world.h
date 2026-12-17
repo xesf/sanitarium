@@ -93,6 +93,9 @@ u32 world_next_frame(void);
 #define WORLD_FRAME_MS 55
 void world_update(u32 tick);
 
+/* sntrm.exe 0x419660 Game_updateReverseStereo */
+void world_update_reverse_stereo(void);
+
 /* Walking by hand. sntrm.exe 0x40F8A0 Scene_event_clickDown, for the
  * right button: the player starts walking (status 1) or stops a
  * reaction. sntrm.exe 0x40FDB0 Scene_event_activate, for its release:

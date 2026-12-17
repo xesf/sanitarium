@@ -22,6 +22,7 @@
 #include "screen.h"
 #include "script.h"
 #include "sound.h"
+#include "config.h"
 #include "speech.h"
 #include "text.h"
 #include "world.h"
@@ -77,6 +78,15 @@ static void enter_actor(int index)
 }
 
 /* sntrm.exe 0x40E460 Scene_enter */
+/* sntrm.exe 0x419660 Game_updateReverseStereo: the "Stereo Reverse"
+ * setting into the scene, which pans sounds by it. */
+void world_update_reverse_stereo(void)
+{
+    if (g_world.file.world != NULL) {
+        wr_s32(g_world.file.world + WS_STEREO_REVERSED, g_config.reverse_stereo);
+    }
+}
+
 int world_enter(int scene)
 {
     struct scene_file file;
@@ -97,6 +107,9 @@ int world_enter(int scene)
     g_world.next_frame = 0;
     g_world.steer = 0;
     script_reset();
+    /* Not in the original, which sets it only when the menu's toggle
+     * changes, so a new scene lost it: the setting, in every scene. */
+    world_update_reverse_stereo();
     game_flag_set(GAME_FLAG_SCRIPT_BUSY);
     g_world.player = 0;
 
@@ -212,6 +225,7 @@ int world_enter_saved(int scene, const u8 *world, const u8 *scripts, u32 script_
     g_world.item_focus = -1;
     g_world.next_player = -1;
     script_reset();
+    world_update_reverse_stereo();
 
     game_flag_set(GAME_FLAG_SCRIPT_BUSY);
     screen_queue_clear();
