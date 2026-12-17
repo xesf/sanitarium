@@ -960,6 +960,33 @@ priority against the objects it overlaps (`Scene_processUpdateList`,
 - The objects are tested against the wide view, so that actors in the
   extension are hidden behind them too.
 
+## The walkthrough's chapter 1 (checked)
+
+What `src/walkthrough/chapter1.c` relies on, checked in SCN.005's
+scripts (the `decomp/scripts` dump) and by running `--walkthrough=1`:
+
+- The cells' floors (areas 0x51, 0x53, 0x57, 0x58) need flags 3 to 6,
+  the walkways (0x87B to 0x898) need them clear. A cell's doorway area
+  sets its flag (scripts 13 to 17); walking onto the floors outside
+  (script 7, script 8) clears them. The tower's floor (0x48) needs flag 1,
+  set by its threshold (0x47, script 4, which needs the door's flag 7).
+- The stairs are walkable step areas whose scripts (5, 6, 3, 9, 10, 12)
+  hide the player and place him on the other floor. Where stairs 1 down
+  leaves him, (420, 309), is inside the stairs-up area (0x38) too, but
+  Scene_findActionArea (0x408980) takes the higher index, the west floor
+  (0x39), so the stairs do not run again.
+- The stairs scripts jump to a bare RETURN (line 16 in 5 and 6, 15 in
+  the others) when their first walk fails or ends short, after hiding
+  the cursor and disabling Max; the lines that give them back come after
+  it. Not met in a normal climb (the bug checks pass), but a lead for
+  ScummVM ticket #13089 (see docs/bugs.md).
+- Talks (objects 0x630, 0x62E, 0x1B9; scripts 48, 49, 47) remark first
+  (an object flag bit) and start encounters 1, 0 and 2 the next time;
+  an encounter record's byte +0x6C counts its runs (Encounter notes).
+- The VCR's solution is in `src/puzzles/vcr.c`; its success cut scene
+  sets flag 28 itself, so the safe is open without using the screens
+  again.
+
 ## Globals found in the machine code
 
 The export names these but gives no address; `tools/ida_make_idc.py` sets

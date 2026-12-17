@@ -167,6 +167,19 @@ See `controls.md`.
       only a playthrough settles: chapter 11's flag 990, chapter 13's
       switches firing again, the timings of chapter 5's lightning and
       chapter 8's lights.
+- [ ] The walkthrough's steps for each chapter (docs/walkthrough.md), so
+      `--walkthrough=N` plays it through the real game and the checklist
+      shows it. Chapters as the walkthroughs number them:
+  - [x] 1, the tower cells (scene 5): every step, with bug checks for
+        ScummVM tickets #13089 and #13173. `--walkthrough=1` passes.
+  - [ ] 2, the town (scene 6).
+  - [ ] 3, the courtyard and chapel (scene 7).
+  - [ ] 4, the circus (scene 8).
+  - [ ] 5, the laboratory (scene 9).
+  - [ ] 6, the hive (scene 10).
+  - [ ] 7, the morgue and cemetery (scene 11).
+  - [ ] 8, the village and the maze (scene 12).
+  - [ ] 9, the gauntlet to the end (scenes 13 to 17).
 
 ## 7. Widescreen
 
