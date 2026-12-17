@@ -80,7 +80,11 @@ the words (flags 284 .. 288 start over): each later talk shows all seven
 words and the right order sets 289. A save between the third board and
 the microphone, loaded, shows the words too.
 
-### Chapter 8: the angel statue (open)
+### Chapter 9: the angel statue (open)
+
+In the players' numbering this is chapter 8; the statue is in SCN.013,
+the gauntlet, which is our chapter 9.
+
 
 Max sometimes does not put the angel statue together although every part
 is held. Saving and loading on the spot makes it work, so some state
@@ -125,7 +129,7 @@ left out: they concern ScummVM only.
 | 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. Chapter 6 by its data: no SCN.010 object can step faster than once a scene frame. |
 | 13853 | 6 | A crash in the furnace room of the hive. Not reproduced: `--walkthrough=6` uses every hotspot of the furnace room before the lamps and after the furnace goes out; the player stays free and the hotspots answer. The ticket's exact trigger is unknown. |
 | 13145 | 7 | The magnifying glass is drawn corrupted. Fixed (9b7d3e6): the original wraps the writings at 24 px, so each text is one line (Text_drawEx 0x4359E0's length -1 case); our wrap gave every word its own line and stacked all twelve texts. Each text is now drawn whole on its line. |
-| 16967 | ? | The game stops responding while talking to Timber. |
+| 16967 | 4 | The game stops responding while talking to Timber (the circus freak show). Not reproduced: `--walkthrough=4` talks to Timber and goes on. |
 | 13143 | ? | "A strange apparition": something shows that should not. |
 | 13136 | all | The player yawns (the idle animation) during play. |
 | 13135 | all | A subtitle line shows twice. |

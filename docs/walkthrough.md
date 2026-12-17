@@ -26,7 +26,7 @@ in which the scenes lead to each other (5, 6, 7, 8, 15, 14, 9, 10, 11,
 | 5 | The Laboratory | 9 | 9 | 17, passes |
 | 6 | The Hive | 10 | 10 | 50, passes |
 | 7 | The Morgue and Cemetery | 11 | 11 | 34, passes |
-| 8 | The Lost Village and the Maze | 12 | 12 | not yet |
+| 8 | The Lost Village and the Maze | 12 | 12 | 44, passes |
 | 9 | The Gauntlet and Morgan's Last Game | 16, 13, 17 | 13 | not yet |
 
 ## The checklist
