@@ -14,6 +14,7 @@ ENGINE_SRC := \
 	src/world.c \
 	src/actor.c \
 	src/walk.c \
+	src/route.c \
 	src/script.c \
 	src/sound.c \
 	src/speech.c \

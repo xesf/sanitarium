@@ -39,7 +39,8 @@
  *                        script, with the player's field 0x638 set to v,
  *                        in --shot
  *   --click=<x>,<y>[,<ms>]  a left click on that background point after
- *                        ms, in --shot (up to 4)
+ *                        ms, in --shot (up to 4); on the floor it walks
+ *                        there by a route, two within 350 ms run
  *   --encounter=<n>[,<object1>,<object2>,<actor>][@<ms>]  start
  *                        encounter n after ms, in --shot (the original's
  *                        debug command 5)

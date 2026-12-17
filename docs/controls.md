@@ -13,15 +13,38 @@ cursor goes away and the focus highlight shows.
 
 ## Pointer mode (mouse, touch)
 
-The same as the original:
+The same as the original, with a walk to a point added:
 
 | Action | Mouse | Touch |
 |---|---|---|
 | Use, look, talk | left click | tap |
-| Walk towards the pointer | right button, hold | (planned: hold) |
+| Walk to a point (new) | left click on the floor | tap on the floor |
+| Walk towards the pointer | right button, hold | two fingers, hold |
 | Run (new) | double click, or Shift held | double tap |
 | Inventory ring | left click on Max, right click to close | tap Max |
 | Show every hotspot (new) | middle click, hold | (planned: long press) |
+
+### Walking to a point (new)
+
+In the original, a left click where there is nothing to use does
+nothing, and only the right button walks Max. Here, a click or a tap
+where there is nothing to use walks Max to that point. A double click or
+a double tap does the same, and Max runs until he gets there.
+
+- Max finds a way around corners, walls and other people
+  (`src/route.c`). The original's own walk goes only in a line or in two
+  legs, and a script's walk to a point uses the same walk.
+- If the point is not on the floor, or Max cannot reach it, he walks to
+  the nearest point of the floor that he can reach.
+- Max does not take the stairs or the other ways that a script moves
+  him through. He stops on the floor next to them. To take them, walk
+  into them with the right button, two fingers, the stick or the keys.
+- A click on a hotspot acts on it, as in the original. A new click
+  replaces the walk. Walking by hand (the right button, two fingers, the
+  stick, the keys) or a button that acts stops it.
+- When a script takes Max on the way (a remark as he enters a place),
+  he goes on afterwards, unless the script moved him. An encounter, a
+  puzzle or another scene ends the walk.
 
 ## Direct mode (gamepad, keyboard)
 

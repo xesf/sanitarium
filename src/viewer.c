@@ -2,7 +2,8 @@
  * viewer.c - the scene viewer (see viewer.h): enters a scene as the game
  * does, and lets you look around it until the game loop exists.
  *
- *   Click, tap                         use what is under the pointer
+ *   Click, tap                         use what is under the pointer; on the
+ *                                      floor, walk there (double: run)
  *   Right button held                  walk towards the pointer
  *   Arrows, left stick, d-pad          walk that way
  *   E, Return, A; Q / R, L1 / R1; I, Y the hotspot in focus (focus.c)
@@ -33,6 +34,7 @@
 #include "menu.h"
 #include "movie.h"
 #include "polygon.h"
+#include "route.h"
 #include "screen.h"
 #include "script.h"
 #include "sound.h"
@@ -63,6 +65,7 @@ static int viewer_load(int scene)
 {
     resource_id palette;
 
+    route_cancel(0);
     if (!world_enter(scene)) {
         fprintf(stderr, "scene %d: SCN.%03d not found\n", scene, scene);
         return 0;
@@ -80,6 +83,7 @@ static int viewer_load(int scene)
 /* A save file's game in place of this one (--load, the debug menu). */
 static int viewer_load_save(int slot)
 {
+    route_cancel(0);
     if (!savegame_load(slot)) {
         fprintf(stderr, "save %d: cannot be loaded\n", slot);
         return 0;
@@ -346,15 +350,53 @@ static void viewer_list_hits(void)
     }
 }
 
-/* A left click on a background point, as the original's left button. */
+/* A left click on a background point, as the original's left button.
+ * Not in the original: where it finds nothing to use, on the floor or
+ * off it, the player walks there by a route (route.c), or as near as
+ * the floor he can reach goes. A click replaces a route under way. */
 static void viewer_click(int x, int y, int walking)
 {
     static const char *const kind[] = { "", "", "area", "object", "actor" };
-    int type, hit = world_click(x, y, walking, &type);
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int status = rd_s32(p + ACTOR_STATUS), type, hit;
+    int walk = !walking && rd_s32(p + ACTOR_FIELD_638) == 0 && !world_hit_player(x, y)
+               && (status == ACTOR_STATUS_ENABLED || status == ACTOR_STATUS_IDLE
+                   || (status == ACTOR_STATUS_WALKING_PATH && route_active()));
 
+    route_cancel(1);
+    hit = world_click(x, y, walking, &type);
     if (hit >= 0) {
         printf("click (%d, %d): %s %d\n", x, y, kind[type], hit);
+    } else if (walk) {
+        route_start(x, y);
     }
+}
+
+/* Not in the original: a double click or tap runs, until the walk or
+ * the route it started ends. A click at `now` ms, at (x, y). */
+static int s_run_latched;
+static int s_tap_known, s_tap_x, s_tap_y;
+static u32 s_tap_ms;
+
+static void viewer_tap_time(u32 now, int x, int y)
+{
+    s_run_latched = s_tap_known && now - s_tap_ms < 350 && abs(x - s_tap_x) < 24 && abs(y - s_tap_y) < 24;
+    s_tap_known = !s_run_latched;   /* a third click starts again */
+    s_tap_ms = now;
+    s_tap_x = x;
+    s_tap_y = y;
+}
+
+/* Whether a run the double click latched goes on. */
+static int viewer_run_latched(int held)
+{
+    int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+    if (s_run_latched && status != ACTOR_STATUS_WALKING && status != ACTOR_STATUS_WALKING_PATH
+        && !held && !route_active()) {
+        s_run_latched = 0;
+    }
+    return s_run_latched;
 }
 
 /* Walking by hand, as the original's right mouse button: held, the
@@ -375,6 +417,10 @@ static void viewer_steer(struct viewer *v, int blocked, int gated)
         }
     }
     held = dir != -1 || (!blocked && input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
+    if (held || (!gated && (input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_INVENTORY)
+                            || input_pressed(INPUT_CANCEL)))) {
+        route_cancel(0);    /* walking by hand, or acting, ends a tap's route */
+    }
     /* An interaction of his own (Confirm, a click) while a direction is
      * held: the walk does not go on after it until that direction is let
      * go. Only scripts that take over by themselves walk him on. */
@@ -494,25 +540,10 @@ static void viewer_update(struct viewer *v)
 
     /* Run: held (Shift, R2), or a double click or tap, which lasts until
      * the walk it started ends. */
-    {
-        static u32 last_ms;
-        static int last_x, last_y, latched;
-        int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
-
-        if (input_pointer_mode() && input_pressed(INPUT_POINTER_PRIMARY)) {
-            u32 now = platform_ticks();
-
-            latched = now - last_ms < 350 && abs(g_input.pointer_x - last_x) < 24
-                      && abs(g_input.pointer_y - last_y) < 24;
-            last_ms = latched ? 0 : now;
-            last_x = g_input.pointer_x;
-            last_y = g_input.pointer_y;
-        } else if (latched && status != ACTOR_STATUS_WALKING && status != ACTOR_STATUS_WALKING_PATH
-                   && !input_down(INPUT_POINTER_PRIMARY)) {
-            latched = 0;
-        }
-        g_world.run = !menu && (input_down(INPUT_RUN) || latched);
+    if (input_pointer_mode() && input_pressed(INPUT_POINTER_PRIMARY)) {
+        viewer_tap_time(platform_ticks(), g_input.pointer_x, g_input.pointer_y);
     }
+    g_world.run = !menu && (input_down(INPUT_RUN) || viewer_run_latched(input_down(INPUT_POINTER_PRIMARY)));
     viewer_camera(v);
     if (puzzle_current() >= 0) {
         if (!menu) {
@@ -544,6 +575,9 @@ static void viewer_update(struct viewer *v)
         && input_pressed(INPUT_POINTER_PRIMARY)) {
         viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
                      g_input.pointer_y - g_world.view_y + world_camera_y(), v->steer != 0);
+    }
+    if (!menu) {
+        route_update();
     }
 
     if (g_debug.enabled && !menu) {
@@ -980,7 +1014,7 @@ int viewer_run(const struct viewer_options *opt)
                 paused += FRAME_MS;
                 continue;
             }
-            g_world.run = opt->run;
+            g_world.run = opt->run || viewer_run_latched(0);
             if (opt->walkthrough > 0 && t >= (u32)opt->walkthrough_ms && walkthrough_result == 0) {
                 if (!walkthrough_autoplay_active()) {
                     if (!walkthrough_autoplay_start(opt->walkthrough)) {
@@ -1020,6 +1054,7 @@ int viewer_run(const struct viewer_options *opt)
                     viewer_remark();
                 }
             }
+            route_update();
             world_update(t - paused);
             if (g_world.show_menu) {
                 g_world.show_menu = 0;
@@ -1053,7 +1088,20 @@ int viewer_run(const struct viewer_options *opt)
 
                 for (k = 0; k < opt->clicks; k++) {
                     if (t - FRAME_MS < (u32)opt->click_ms[k] && t >= (u32)opt->click_ms[k]) {
+                        int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
+
+                        if (status == ACTOR_STATUS_ENABLED && world_hit_test(opt->click_x[k], opt->click_y[k], &status) < 0) {
+                            /* For the routes' tests: what the game's own walk finds. */
+                            printf("frame %u: the game's walk to (%d, %d): %s\n", (unsigned)g_world.frames,
+                                   opt->click_x[k], opt->click_y[k],
+                                   walk_find_path(g_world.player, opt->click_x[k], opt->click_y[k]) ? "a path" : "no way");
+                            walk_path_set(g_world.player, 0, 0);
+                        }
+                        viewer_tap_time(t, opt->click_x[k], opt->click_y[k]);
                         viewer_click(opt->click_x[k], opt->click_y[k], 0);
+                        if (s_run_latched) {
+                            printf("frame %u: a double click: run\n", (unsigned)g_world.frames);
+                        }
                     }
                 }
             }

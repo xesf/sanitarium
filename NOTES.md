@@ -299,6 +299,14 @@ g_scene at 0x45AB20:
   two legs, then a greedy search through the areas that share a link id
   with the actor's area. It fails often (for example beside the statue
   in scene 6); the game mostly walks by hand.
+- Not in the original: a click on the floor walks by `src/route.c`, a
+  grid search over the walkable areas cut into legs that the walk above
+  does. It keeps out of the stairs, which it finds by their area's
+  script (ACTION_SCRIPT, 0x4C): one that sets the player's position
+  (0x0B), walks him (0x12 .. 0x14) or changes the scene (0x2B). Checked
+  against the walkthrough's links: SCN.005 areas 55, 56, 58, 60, 61, 63;
+  SCN.007 the 10 of chapter 3; SCN.008 405, 407, 417, 418; SCN.014 the
+  mansion's 8. It found all of them and no other areas.
 - In SCN.006 the player's position in the file is inside the statue's
   ring: the scene script must place him.
 - Export glitches: Actor_processActionAll and Top pass garbage for their
