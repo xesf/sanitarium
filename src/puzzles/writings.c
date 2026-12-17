@@ -42,7 +42,8 @@ enum {
 };
 
 /* sntrm.exe 0x42B1D0 Puzzle_Writings_handleEvent, 5122: each text's
- * place (Text_drawSpacing: 16 between lines, wrapped at 24 pixels). */
+ * place (Text_drawSpacing: 16 between lines, wrapped at 24 pixels; see
+ * make_writing). */
 static const struct {
     int centred, x, y;
 } lines[LINES] = {
@@ -52,6 +53,7 @@ static const struct {
 };
 
 #define TEXT_FIRST 0x80000721u
+#define LINE_WIDTH 24           /* Text_drawSpacing's width: a centred text's middle at x + 12 */
 
 /* The glass: where its lens takes the wall from, around the pointer
  * less 50 (0x42AFB0), and where it puts it in graphic 9 (shrunk, as
@@ -86,10 +88,24 @@ static void make_writing(void)
     }
     screen_draw_opaque(puzzle_graphic(G_WRITING), 0, g_screen.origin_x, 0, 0);
     text_load_font(puzzle_graphic(G_FONT));
+    /* Text_drawEx (0x4359E0) wraps these texts at 24 pixels, narrower
+     * than any first word. Such a word gives a line of length -1 (the
+     * original bug that text.c fixes), which draws the whole text on one
+     * line; the byte before each text (the previous one's end, 0 for all
+     * twelve) then ends the loop. So the original shows each text whole
+     * on its line, and the writings rely on it: text_draw_wrapped gave
+     * each word a line of its own, in columns over each other, and the
+     * glass showed them corrupted (as ScummVM #13145 reports of its
+     * engine). Fixed: each text drawn whole on its line. */
     for (i = 0; i < LINES; i++) {
-        text_draw_wrapped(0, 99, lines[i].centred ? TEXT_ALIGN_CENTER : TEXT_ALIGN_LEFT,
-                          g_screen.origin_x + lines[i].x, lines[i].y, 16, 24,
-                          text_get(TEXT_FIRST + (u32)i));
+        const char *t = text_get(TEXT_FIRST + (u32)i);
+
+        if (lines[i].centred) {
+            text_draw_centered(g_screen.origin_x + lines[i].x, lines[i].y, LINE_WIDTH, t);
+        } else {
+            text_set_position(g_screen.origin_x + lines[i].x, lines[i].y);
+            text_draw(t);
+        }
     }
     for (y = 0; y < 480 && y < g_screen.height; y++) {
         memcpy(s_writing + y * 640, g_screen.pixels + (size_t)y * (size_t)g_screen.pitch + g_screen.origin_x,
