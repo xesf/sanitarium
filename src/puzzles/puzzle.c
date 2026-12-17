@@ -327,6 +327,15 @@ static void keep_focus(const struct puzzle *p)
     }
 }
 
+void puzzle_focus_part(int part)
+{
+    const struct puzzle *p = current();
+
+    if (p != NULL && part >= 0 && part < p->targets) {
+        s_focus = part;
+    }
+}
+
 void puzzle_input(int pointer_x, int pointer_y)
 {
     const struct puzzle *p = current();

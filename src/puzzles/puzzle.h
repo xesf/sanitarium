@@ -35,6 +35,10 @@ void puzzle_draw(void);
  * actions. */
 void puzzle_input(int pointer_x, int pointer_y);
 
+/* Puts the pad's focus on part `part` (one of the puzzle's targets), as
+ * the directions would: for the walkthrough's autoplay. */
+void puzzle_focus_part(int part);
+
 /* A new game (Game_reset): every puzzle back to its first state, and
  * the chapters' state kept with them. */
 void puzzle_reset(void);

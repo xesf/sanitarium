@@ -56,6 +56,8 @@ ENGINE_SRC := \
 	src/input.c \
 	src/focus.c \
 	src/debug.c \
+	src/walkthrough.c \
+	src/walkthrough/chapter1.c \
 	src/viewer.c
 
 # Shared by the POSIX hosts (macOS, Linux, iOS, Android).
