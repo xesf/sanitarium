@@ -280,7 +280,7 @@ int actor_frame_step(int index)
 int actor_on_screen(int index, int wide)
 {
     int cx = wide ? world_camera_x() : world_view43_x(), cy = world_camera_y();
-    int vw = wide ? g_screen.width : 640;
+    int vw = wide ? world_visible_width() : 640;
     int x1 = get(index, ACTOR_X1), y1 = get(index, ACTOR_Y1);
     int l = get(index, ACTOR_RECT) + x1, t = get(index, ACTOR_RECT + 4) + y1;
     int r = get(index, ACTOR_RECT + 8) + x1, b = get(index, ACTOR_RECT + 12) + y1;

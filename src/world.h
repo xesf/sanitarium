@@ -110,6 +110,9 @@ void world_walk_stop(void);
 /* sntrm.exe 0x40DAE0 Scene_updateCoordinates: moves the camera. */
 void world_update_camera(void);
 
+/* --camera-check: the camera's range and the view past the art. */
+void world_camera_check(void);
+
 /* sntrm.exe 0x407930 Scene_world_getObjectIndexById and 0x407970
  * Scene_world_getActionAreaIndexById: the last record with that id, or
  * -1. */
@@ -157,6 +160,9 @@ int world_random_action_by_id(int id);
  * (g_scene.xLeft, g_scene.yTop). */
 /* The left of the original 640 pixel view, which the scripts work with
  * (g_scene.xLeft); the wide view extends it on both sides. */
+/* The width of the background the view shows: a room narrower than
+ * the view (drawn centred), else the view's. */
+int world_visible_width(void);
 int world_view43_x(void);
 void world_set_view43_x(int x);
 

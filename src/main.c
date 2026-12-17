@@ -21,6 +21,8 @@
  *   --steer=<0..7>       the player walks by hand that way, in --shot
  *   --place=<x>,<y>      the player starts there, in --shot
  *   --hits               list what can be clicked, in --shot
+ *   --camera-check       sweep the camera over the scene, in --shot: its
+ *                        range and any view past the art
  *   --flags=<n>,...      set these game flags (up to 8), in --shot
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
@@ -306,6 +308,8 @@ int main(int argc, char **argv)
             opt.mute = 1;
         } else if (strcmp(argv[i], "--hits") == 0) {
             opt.hits = 1;
+        } else if (strcmp(argv[i], "--camera-check") == 0) {
+            opt.camera_check = 1;
         } else if (strcmp(argv[i], "--label") == 0) {
             opt.label = 1;
         } else if (strcmp(argv[i], "--version") == 0) {
@@ -315,7 +319,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
             return 2;
         }
     }

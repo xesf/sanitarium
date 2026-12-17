@@ -1044,6 +1044,9 @@ int viewer_run(const struct viewer_options *opt)
             sound_shutdown();
             return 0;
         }
+        if (opt->camera_check) {
+            world_camera_check();
+        }
         if (opt->hits) {
             viewer_list_hits();
         }

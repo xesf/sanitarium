@@ -693,14 +693,25 @@ static int update_frame(void)
     return script_process();
 }
 
+static int room_width(void);
+
+/* The width of the background the view shows: a narrow room's (see
+ * room_width), else the whole view. */
+int world_visible_width(void)
+{
+    int room = g_world.file.world != NULL ? room_width() : 0;
+
+    return room > 0 ? room : g_screen.width;
+}
+
 int world_view43_x(void)
 {
-    return world_camera_x() + (g_screen.width - SCREEN_BASE_WIDTH) / 2;
+    return world_camera_x() + (world_visible_width() - SCREEN_BASE_WIDTH) / 2;
 }
 
 void world_set_view43_x(int x)
 {
-    wr_s32(g_world.file.world + WS_X_LEFT, x - (g_screen.width - SCREEN_BASE_WIDTH) / 2);
+    wr_s32(g_world.file.world + WS_X_LEFT, x - (world_visible_width() - SCREEN_BASE_WIDTH) / 2);
 }
 
 /* The integer conversion of the original's pans: x87 fistp of a value the
@@ -708,6 +719,23 @@ void world_set_view43_x(int x)
 static int trunc_int(double v)
 {
     return (int)v;
+}
+
+/* Not in the original: the width of the scene rect in use when it is
+ * narrower than the view, else 0. Some scenes pack several rooms side
+ * by side in one background (scene 12: rect 1 is a 640-wide room); the
+ * original's 640 view fits such a room, a wide view would show the next
+ * room beside it. Such a room is drawn centred, black at its sides. */
+static int room_width(void)
+{
+    const u8 *w = g_world.file.world;
+    int k = rd_s32(w + WS_SCENE_RECT), width;
+
+    if (k < 0 || k >= 6) {
+        return 0;
+    }
+    width = rd_s32(w + WS_SCENE_RECTS + 16 * k + 8) - rd_s32(w + WS_SCENE_RECTS + 16 * k) + 1;
+    return width > 0 && width < g_screen.width && width < rd_s32(w + WS_WIDTH) ? width : 0;
 }
 
 /* sntrm.exe 0x40DAE0 Scene_updateCoordinates. The original works on the
@@ -789,8 +817,76 @@ void world_update_camera(void)
         if (y + view_h - 1 > rd_s32(r + 12)) {
             y = rd_s32(r + 12) - (view_h - 1);
         }
+        if (room_width() > 0) {
+            /* A room narrower than the view: its left edge, drawn centred. */
+            x = rd_s32(r);
+        }
     }
     world_set_camera(SAN_MAX(x, 0), SAN_MAX(y, 0));
+}
+
+/* Not in the original: --camera-check. Sweeps the camera over the
+ * scene (each scene rect, both axes) through world_update_camera's
+ * clamps and prints the camera's range and any columns or rows of the
+ * view that fall outside the background art. */
+void world_camera_check(void)
+{
+    u8 *w = g_world.file.world;
+    struct graphic_frame bg;
+    int keep_x = world_camera_x(), keep_y = world_camera_y(), keep_k = rd_s32(w + WS_SCENE_RECT);
+    int keep_motion = rd_s32(w + WS_MOTION), k;
+
+    if (!graphic_frame(rd_u32(w + WS_BACKGROUND), 0, &bg)) {
+        return;
+    }
+    printf("camera-check scene %d view %dx%d: art %dx%d, WS size %dx%d, rect in use %d\n",
+           g_world.scene, g_screen.width, g_screen.height, bg.width, bg.height,
+           rd_s32(w + WS_WIDTH), rd_s32(w + WS_HEIGHT), keep_k);
+    wr_s32(w + WS_MOTION, 3);
+    for (k = -1; k < 6; k++) {
+        const u8 *r = w + WS_SCENE_RECTS + 16 * (k < 0 ? 0 : k);
+        int x0 = 1 << 30, x1 = -(1 << 30), y0 = 1 << 30, y1 = -(1 << 30), tx, ty;
+
+        if (k >= 0 && (rd_s32(r + 8) <= rd_s32(r) || rd_s32(r + 12) <= rd_s32(r + 4)
+                       || rd_s32(r) < 0 || rd_s32(r + 4) < 0 || rd_s32(r + 8) > 2 * bg.width
+                       || rd_s32(r + 12) > 2 * bg.height)) {
+            continue;   /* not a rect: the bytes after the scene's own */
+        }
+        wr_s32(w + WS_SCENE_RECT, k);
+        for (tx = -400; tx <= rd_s32(w + WS_WIDTH) + 400; tx += 4) {
+            for (ty = -400; ty <= rd_s32(w + WS_HEIGHT) + 400; ty += 64) {
+                world_set_camera(tx, ty);
+                world_update_camera();
+                x0 = SAN_MIN(x0, world_camera_x());
+                x1 = SAN_MAX(x1, world_camera_x());
+                y0 = SAN_MIN(y0, world_camera_y());
+                y1 = SAN_MAX(y1, world_camera_y());
+            }
+        }
+        printf("  rect %d", k);
+        if (k >= 0) {
+            printf(" (%d, %d) - (%d, %d)", rd_s32(r), rd_s32(r + 4), rd_s32(r + 8), rd_s32(r + 12));
+        }
+        printf(": camera x %d .. %d, y %d .. %d", x0, x1, y0, y1);
+        if (bg.width >= g_screen.width && x1 + world_visible_width() > bg.width) {
+            printf("; %d columns past the art's right edge", x1 + world_visible_width() - bg.width);
+        }
+        if (bg.height >= g_screen.height && y1 + g_screen.height > bg.height) {
+            printf("; %d rows past the art's bottom", y1 + g_screen.height - bg.height);
+        }
+        if (x0 < 0 || y0 < 0) {
+            printf("; before the art's top left");
+        }
+        if (room_width() > 0) {
+            printf("; a room %d wide, drawn centred", room_width());
+        } else if (k >= 0 && rd_s32(r) >= bg.width) {
+            printf("; outside the art");
+        }
+        printf("\n");
+    }
+    wr_s32(w + WS_SCENE_RECT, keep_k);
+    wr_s32(w + WS_MOTION, keep_motion);
+    world_set_camera(keep_x, keep_y);
 }
 
 resource_id world_scene_palette(void)
@@ -1756,7 +1852,7 @@ void world_draw_rain(int x, int y, int w, int h)
 void world_draw(void)
 {
     struct graphic_frame bg;
-    int w, h;
+    int w, h, room;
 
     if (puzzle_current() >= 0) {
         screen_clear(0);
@@ -1777,6 +1873,11 @@ void world_draw(void)
     g_world.view_x = bg.width < g_screen.width ? (g_screen.width - bg.width) / 2 : 0;
     g_world.view_y = bg.height < g_screen.height ? (g_screen.height - bg.height) / 2 : 0;
     w = SAN_MIN(bg.width, g_screen.width);
+    room = room_width();
+    if (room > 0 && room < w) {
+        g_world.view_x = (g_screen.width - room) / 2;
+        w = room;
+    }
     h = SAN_MIN(bg.height, g_screen.height);
     screen_clear(0);
     screen_draw_frame_region(&bg, world_camera_x(), world_camera_y(), w, h, g_world.view_x,
@@ -1798,6 +1899,11 @@ void world_draw(void)
         }
     }
     screen_queue_draw();
+    if (room > 0 && room == w) {
+        /* The room's sides: nothing of the rooms beside it. */
+        screen_fill_rect(0, 0, g_world.view_x, g_screen.height, 0);
+        screen_fill_rect(g_world.view_x + w, 0, g_screen.width - g_world.view_x - w, g_screen.height, 0);
+    }
     /* Scene_update, after Scene_drawScene: the count in font 1. */
     if (s_count.on) {
         text_load_font(rd_u32(g_world.file.world + WS_FONT1));
@@ -2779,7 +2885,7 @@ static int area_point(int i, int *out_x, int *out_y)
 
 static int on_view(int x, int y)
 {
-    return x >= world_camera_x() && x < world_camera_x() + g_screen.width && y >= world_camera_y()
+    return x >= world_camera_x() && x < world_camera_x() + world_visible_width() && y >= world_camera_y()
            && y < world_camera_y() + g_screen.height;
 }
 

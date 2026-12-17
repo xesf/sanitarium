@@ -34,6 +34,7 @@ struct viewer_options {
     int clicks;             /* --shot: left clicks on background points */
     int click_x[4], click_y[4], click_ms[4];
     int hits;               /* --shot: list what can be clicked */
+    int camera_check;       /* --shot: sweep the camera over the scene */
     int script;             /* --shot: queue this script; -1: none */
     int field_638;          /* --shot: set the player's field 0x638 */
     int flags[8];           /* --shot: game flags to set (0: none) */
