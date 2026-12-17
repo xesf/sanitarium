@@ -963,3 +963,25 @@ The old .idb no longer opens. Make a new one from the export:
   in ecx from the caller's last call. For example, `Resource_getData`
   (0x430C80) shows its id in the wrong variable. Read the disassembly
   where the pseudocode does not make sense.
+
+## Gamma
+
+- Screen_setGammaLevel (0x415360): with cfgGammaLevel (0 .. 8) not 0,
+  the palette resource's block goes through Screen_setPaletteGamma
+  (0x4153F0) into g_palette_main, then Screen_setupPalette. Per entry
+  (0 .. 254, from the block's first colour, its first-entry and count
+  fields ignored), with the 6-bit values c and top = max(r, g, b):
+  v = top + (level * (63 - top) + 31) / 63, and each non-zero channel
+  becomes 4 * ((top >> 1) + c * v) / top; a zero channel keeps what the
+  palette had. Its raw form (id 0, a 4-byte-per-entry palette in
+  reverse order) is never called with id 0.
+- Its callers (39 sites) follow nearly every Screen_setPalette: scene
+  entry and area palettes (Scene_handleEvent, Actor_updateStatus21),
+  the puzzles' palettes, encounters, scene titles, the menu
+  (0x80010011), InsertCD. screen_load_palette applies it.
+- Screen_palette_doFade (0x432460) runs Screen_setPaletteGamma on its
+  target at every level: at 0 the rounding lifts each non-zero channel
+  by 4 * (top >> 1) / top, 1 or 2 of 255. Ours applies it only from 1 up
+  (the default fade lands on the stored palette, as the shots expect).
+- Movie_setupPalette (0x433350) does not call it: movies keep their
+  colours.

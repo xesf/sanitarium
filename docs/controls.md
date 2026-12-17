@@ -140,8 +140,16 @@ question to its No, and from the icons to the game. The eye looks at
 the line in focus.
 
 A save's name is typed on the keyboard; Return saves it, Escape keeps
-the old one, Backspace erases a letter. With a pad, A saves the name
-the game proposes ("Chapter 1" ...), X erases a letter, B gives up.
+the old one, Backspace erases a letter. With a pad (new), an on-screen
+keyboard shows over the list: the directions move over its keys (they
+wrap), A types one, and its last row has Aa (case), Space, Erase and
+Done (saves). X also erases a letter and B gives up. Typing on a
+keyboard hides it.
+
+Text Options has a Movie View line (new): Original, Lines Doubled, Fit
+or Fill, chosen in turn with a click or A (`--movie-view` and the debug
+menu set it too). Settings' gamma level now brightens the scenes as
+well as the menu, as in the original.
 
 ### Rumble
 
@@ -150,9 +158,16 @@ that cannot do it ignore it.
 
 ## Changing the bindings
 
-The original had a keyboard settings screen (`Menu_update_keyboardconfig`,
-`Config_isKeyAssigned`) for six keys. The menu's Keyboard Config shows
-the two of them that this game has (quick save F5, quick load F9) and
-cannot change them; the player switch of chapter 9 is in the inventory
-ring. The bindings are in `src/input.c`; a screen that changes them, for
-keys and pads, is still to come.
+The original's keyboard settings screen (`Menu_update_keyboardconfig`,
+`Config_isKeyAssigned`) chose six keys. Ours, Keyboard Config in the
+menu, lists the twelve actions that have a key of their own: Up, Down,
+Left, Right (walking follows them), Inventory, Hotspots, Previous and
+Next Target, Remark, Quick Save, Quick Load and Screenshot. Choose one
+and press a key; Escape (or B) leaves it as it was. A key another of
+them has swaps the two. Return, Space, Escape, Backspace, the
+modifiers and the other F keys stay fixed, so the menu can always be
+worked. Restore Defaults brings the table above back. The keys are kept
+in config.ini, section `[Keys]`, by name (`Inventory=I`).
+
+The pad's buttons are fixed (the table above); the player switch of
+chapter 9 is in the inventory ring.

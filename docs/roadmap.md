@@ -158,10 +158,10 @@ See `controls.md`.
       The CD prompt is discarded (one data folder).
 - [x] Reverse stereo heard (`Game_updateReverseStereo`), kept across
       scene changes.
-- [ ] The menu: a movie view setting; the gamma level in the scenes
-      (`Screen_setGammaLevel`, the one routine left; the menu applies
-      it); save names typed with a pad (an on-screen keyboard; the pad
-      saves the default name now).
+- [x] The menu: a movie view setting (Text Options); the gamma level in
+      the scenes (`Screen_setGammaLevel`); save names typed with a pad
+      (an on-screen keyboard); the keys rebound on Keyboard Config
+      (`[Keys]` in config.ini). The pad's buttons stay fixed.
 - [ ] Load a save made by the original game (none at hand to check).
 - [ ] Play through every chapter, and compare with the original. Points
       only a playthrough settles: chapter 11's flag 990, chapter 13's
