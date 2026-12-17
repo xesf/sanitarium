@@ -37,6 +37,7 @@ he can act on.
 | Inventory ring | Y | I |
 | Back, put away the held item, skip a line | B | Backspace, Escape |
 | Show every hotspot | X or L2, hold | H, hold |
+| Max says a random line (as in the original) | R3 (press the right stick) | T |
 | Menu | Start | Escape |
 | Quick save / quick load (slot 25) | | F5 / F9 |
 | Wide / 4:3 with bars | Select (when let go) | F2 |
@@ -104,6 +105,28 @@ between its two halves (A turns it right or left), the lever and the
 button. On the boards they move between the letters left on the board
 and, under it, the slots filled; when a letter is used the focus goes
 to the nearest one left (any puzzle whose parts go away does the same).
+
+The puzzles of the later chapters:
+
+- The writings on the wall (chapter 7): the directions move the
+  magnifying glass over a grid of places on the wall, close enough
+  that every word is read whole; B leaves.
+- The morgue door: the directions move between the valve, the lever's
+  upper and lower half, the two small release levers, and the wheel's
+  left and right half; A works the part in focus.
+- The time machine: between the buttons above and below the five
+  dials; A turns a dial a notch.
+- The hive machine: between its five buttons (the focus follows them
+  as they sway).
+- The hive control: between the levers, the dial, the counters' and
+  lamps' buttons and the big button.
+- The fisherman: between the six panels (a lit one leaves the focus)
+  and the button under them.
+- The clock: between the twelve hours round its face.
+
+Every part a click can reach, the pad can reach too: with SAN_DEBUG
+and SAN_PUZZLE_CHECK set, a puzzle's start logs its parts and whether
+the directions get to each of them.
 
 ### The menu
 
