@@ -22,8 +22,11 @@ A C99 reimplementation of Sanitarium (`sntrm.exe`), structured like
   NOTES.md what was checked.
 - The engine sees only actions (`input.h`), never keys or pad buttons.
   Every feature must work with a gamepad, with no emulated pointer.
-- The output is always wide (16:10 default, or 16:9); the toggle switches
-  the view between wide and 4:3 with bars, never the output's shape.
+- The output follows the display's shape: wide on desktops (16:10
+  default, or 16:9), where the toggle switches the view between wide and
+  4:3 with bars, never the output's shape; on a 4:3 handheld the 4:3 view
+  fills the output and the wide view is letterboxed
+  (`platform_display_size`).
 - Each chapter's own code (`Spec_`, `Reaction_`) goes in
   `src/chapters/chapterN.c`, each puzzle in `src/puzzles/<name>.c`;
   the engine reaches them only through `chapter.h` and `puzzle.h`.
