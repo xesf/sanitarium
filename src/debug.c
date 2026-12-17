@@ -29,7 +29,7 @@ struct debug_state g_debug = { 0, 0, 0, DEBUG_CAMERA_FOLLOW, 0, 0, 0, 0, 0, 0, 0
 enum {
     L_CAMERA, L_EDGES, L_AREAS, L_ACTORS, L_HOTSPOTS, L_FPS, L_PAUSE, L_STEP, L_SCENE,
     L_FLAG, L_SCRIPT, L_TRACE, L_SOUND, L_MOVIE_VIEW, L_MOVIE, L_ENCOUNTER, L_VIEW, L_SAVE,
-    L_LOAD, L_WALKTHROUGH, L_COUNT
+    L_LOAD, L_AUTOPLAY, L_WALKTHROUGH, L_COUNT
 };
 
 /* The save slot the save and load lines use: 25, the quick save's, at
@@ -155,6 +155,10 @@ static void run(int line)
         walkthrough_panel_open(1);
         g_debug.open = 0;
         break;
+    case L_AUTOPLAY:
+        walkthrough_autoplay_toggle();
+        g_debug.open = 0;
+        break;
     case L_LOAD:
         if (savegame_info(s_slot, NULL, NULL)) {
             g_savegame_load_request = s_slot;
@@ -186,14 +190,14 @@ static void follow_scene(void)
 
 int debug_update(void)
 {
-    if (!g_debug.enabled) {
-        return 0;
+    if (g_debug.enabled) {
+        follow_scene();
+        if (input_pressed(INPUT_DEBUG)) {
+            g_debug.open ^= 1;
+            return 1;
+        }
     }
-    follow_scene();
-    if (input_pressed(INPUT_DEBUG)) {
-        g_debug.open ^= 1;
-        return 1;
-    }
+    /* The checklist is a player's guide: it opens without --debug too. */
     if (input_pressed(INPUT_WALKTHROUGH)) {
         walkthrough_panel_open(!g_walkthrough_panel);
         g_debug.open = 0;
@@ -202,7 +206,9 @@ int debug_update(void)
     if (walkthrough_panel_update()) {
         return 1;
     }
-    if (!g_debug.open) {
+    if (!g_debug.enabled || !g_debug.open) {
+        /* An autoplay the menu started runs while the menu is shut. */
+        walkthrough_autoplay_menu_frame();
         return 0;
     }
     if (input_pressed(INPUT_CANCEL) || input_pressed(INPUT_MENU)) {
@@ -277,6 +283,13 @@ static void line_text(int line, char *s, size_t size)
         break;
     }
     case L_WALKTHROUGH: snprintf(s, size, "Walkthrough checklist (F3, Select + Y)"); break;
+    case L_AUTOPLAY:
+        if (walkthrough_autoplay_active()) {
+            snprintf(s, size, "Stop autoplay (or Cancel)");
+        } else {
+            snprintf(s, size, "Autoplay this chapter (%d)", walkthrough_chapter_of_scene(g_world.scene));
+        }
+        break;
     default: s[0] = '\0'; break;
     }
 }

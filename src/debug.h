@@ -38,8 +38,10 @@ extern struct debug_state g_debug;
  * name. */
 int debug_overlays(const char *list);
 
-/* Once a frame: opens or closes the menu and runs its lines. Returns 1
- * while the menu is open (it takes the input). */
+/* Once a frame: opens or closes the menu and runs its lines, opens the
+ * walkthrough checklist (for every player, debug mode or not) and runs an
+ * autoplay the menu started while both are shut. Returns 1 while the
+ * menu or the checklist is open (it takes the input). */
 int debug_update(void);
 
 /* The overlays, then the menu, over the frame. */

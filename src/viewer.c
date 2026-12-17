@@ -673,6 +673,9 @@ static int viewer_wants_menu(void)
 {
     const u8 *p = scene_actor(&g_world.file, g_world.player);
 
+    if (walkthrough_autoplay_cancel()) {
+        return 0;   /* Cancel stops a debug autoplay in the window first */
+    }
     if (!input_pressed(INPUT_MENU) || g_debug.open || g_world.encounter || puzzle_current() >= 0) {
         return 0;
     }

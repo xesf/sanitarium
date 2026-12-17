@@ -74,6 +74,19 @@ void script_actor_show(int actor);
 /* Print each command run (SAN_SCRIPT_TRACE, the debug menu). */
 extern int g_script_trace;
 
+/* Not in the original: a watcher of the queue, for the walkthrough's
+ * log; NULL (a test per command) when none. `entry` is the queue entry,
+ * `line` the command's line, `cmd` the command (NULL but for COMMAND and
+ * WAITS). */
+enum script_event {
+    SCRIPT_EVENT_QUEUED,
+    SCRIPT_EVENT_COMMAND,       /* a command is about to run */
+    SCRIPT_EVENT_WAITS,         /* ... and it left the script waiting there */
+    SCRIPT_EVENT_ENDED
+};
+extern void (*g_script_watch)(enum script_event event, int entry, int script, int actor, int line,
+                              const u8 *cmd);
+
 /* The scripts' opcodes (each script line's second dword). Names after
  * decomp/scripts/sanityscene.py where it has them. */
 enum script_op {

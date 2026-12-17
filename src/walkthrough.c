@@ -3,6 +3,7 @@
  * Not in the original.
  */
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,9 +13,11 @@
 
 #include "actor.h"
 #include "cursor.h"
+#include "debug.h"
 #include "encounter.h"
 #include "game.h"
 #include "input.h"
+#include "platform.h"
 #include "puzzles/puzzle.h"
 #include "scene.h"
 #include "screen.h"
@@ -354,8 +357,397 @@ static struct {
     u32 struck;         /* the world frame of the last strike */
     int ready_frames;   /* how long the player could act, ops done */
     int script;         /* the last hotspot's script, or -1 */
-    int failed;
+    int failed;         /* the failed step + 1, 0 none */
+    int stopping;       /* stopped in the window: -1 on the next frame */
+    int from_menu;      /* started by the debug menu (debug_update runs it) */
 } s_auto;
+
+/* ---- the log ---------------------------------------------------------- */
+
+/* Each run writes a log for analysis: one line per event, the world
+ * frame first (docs/walkthrough.md). The steps' lines go to stdout as
+ * well. The watchers below are set only while a run goes on; when none
+ * does, script.c and encounter.c test a NULL pointer and nothing more. */
+#define LOG_POSITION_EVERY 30   /* world frames between the player's positions */
+#define LOG_NEAR 240            /* pixels: actors this near the player go in a failure's dump */
+#define LOG_LOOP_QUIET 120      /* world frames a script line logged is not logged again (a loop) */
+#define LOG_RECENT 16           /* lines a script entry remembers for that */
+#define LOG_FLAG_BYTES GAME_FLAG_SAVED
+
+static FILE *s_log;
+static char s_log_path[1024];
+static const char *s_log_choice;    /* --walkthrough-log, or NULL */
+
+static struct {
+    u8 flags[LOG_FLAG_BYTES];       /* as last seen */
+    u8 step_flags[LOG_FLAG_BYTES];  /* as the step started */
+    s32 items[8];
+    int scene, encounter, status, direction, area, x, y;
+    int hidden, cut, clicks, busy, puzzle, inventory;
+    u32 position_at;
+    struct {
+        int script, waits;          /* the line it waits at, or -1 */
+        int quiet;                  /* an empty script (a lone RETURN): not logged */
+        int lines[LOG_RECENT];
+        u32 at[LOG_RECENT];
+        int next;
+    } entry[SCRIPT_QUEUE_SIZE];
+} s_watch;
+
+void walkthrough_set_log(const char *path)
+{
+    s_log_choice = path;
+}
+
+static void log_vline(const char *format, va_list args)
+{
+    if (s_log == NULL) {
+        return;
+    }
+    fprintf(s_log, "%7u ", (unsigned)g_world.frames);
+    vfprintf(s_log, format, args);
+    fputc('\n', s_log);
+}
+
+/* A line in the log only. */
+static void wlog(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    log_vline(format, args);
+    va_end(args);
+}
+
+/* A line on stdout (as printed before the log came), and in the log
+ * without its indent and newline. */
+static void say(const char *format, ...)
+{
+    char s[512];
+    size_t n;
+    const char *p = s;
+    va_list args;
+
+    va_start(args, format);
+    vsnprintf(s, sizeof(s), format, args);
+    va_end(args);
+    fputs(s, stdout);
+    if (s_log != NULL) {
+        n = strlen(s);
+        if (n > 0 && s[n - 1] == '\n') {
+            s[n - 1] = '\0';
+        }
+        while (*p == ' ') {
+            p++;
+        }
+        if (strncmp(p, "frame ", 6) == 0 && strchr(p, ':') != NULL) {
+            p = strchr(p, ':') + 1;     /* the log has its own frame */
+            while (*p == ' ') {
+                p++;
+            }
+        }
+        fprintf(s_log, "%7u %s\n", (unsigned)g_world.frames, p);
+    }
+}
+
+static const char *script_op_at(int script, int line, s32 *params)
+{
+    static char s[16];
+    const u8 *cmd;
+    int k;
+
+    if (script < 0 || (u32)script >= g_world.file.script_count || line < 0 || line >= SCRIPT_LINES) {
+        return "?";
+    }
+    cmd = g_world.file.scripts + (u32)script * SCRIPT_RECORD_SIZE + (u32)line * SCRIPT_COMMAND_SIZE;
+    for (k = 0; k < 6; k++) {
+        params[k] = rd_s32(cmd + CMD_PARAM(k + 1));
+    }
+    snprintf(s, sizeof(s), "%02X", (unsigned)rd_s32(cmd + CMD_OPCODE));
+    return s;
+}
+
+static void watch_script(enum script_event event, int entry, int script, int actor, int line, const u8 *cmd)
+{
+    s32 p[6];
+    const char *op;
+    int k;
+
+    (void)cmd;
+    if (entry <= 0 || entry >= SCRIPT_QUEUE_SIZE) {
+        return;
+    }
+    switch (event) {
+    case SCRIPT_EVENT_QUEUED:
+        memset(&s_watch.entry[entry], 0, sizeof(s_watch.entry[entry]));
+        s_watch.entry[entry].script = script;
+        s_watch.entry[entry].waits = -1;
+        for (k = 0; k < LOG_RECENT; k++) {
+            s_watch.entry[entry].lines[k] = -1;
+        }
+        s_watch.entry[entry].quiet = strcmp(script_op_at(script, 0, p), "00") == 0;
+        if (!s_watch.entry[entry].quiet) {
+            wlog("script %d queued (actor %d, entry %d)", script, actor, entry);
+        }
+        return;
+    case SCRIPT_EVENT_ENDED:
+        if (!s_watch.entry[entry].quiet) {
+            wlog("script %d ended at line %d (actor %d)", script, line, actor);
+        }
+        s_watch.entry[entry].script = -1;
+        return;
+    case SCRIPT_EVENT_WAITS:
+        if (s_watch.entry[entry].waits != line && !s_watch.entry[entry].quiet) {
+            s_watch.entry[entry].waits = line;
+            op = script_op_at(script, line, p);
+            wlog("script %d waits at line %d: %s %d %d %d %d %d %d", script, line, op, p[0], p[1], p[2],
+                 p[3], p[4], p[5]);
+        }
+        return;
+    case SCRIPT_EVENT_COMMAND:
+    default:
+        break;
+    }
+    /* A command reached: not the one it waits at again, nor a line of a
+     * loop logged a moment ago. */
+    if (s_watch.entry[entry].script != script) {
+        watch_script(SCRIPT_EVENT_QUEUED, entry, script, actor, 0, NULL);
+    }
+    if (s_watch.entry[entry].waits == line || s_watch.entry[entry].quiet) {
+        return;
+    }
+    s_watch.entry[entry].waits = -1;
+    for (k = 0; k < LOG_RECENT; k++) {
+        if (s_watch.entry[entry].lines[k] == line && g_world.frames - s_watch.entry[entry].at[k] < LOG_LOOP_QUIET) {
+            return;
+        }
+    }
+    k = s_watch.entry[entry].next;
+    s_watch.entry[entry].lines[k] = line;
+    s_watch.entry[entry].at[k] = g_world.frames;
+    s_watch.entry[entry].next = (k + 1) % LOG_RECENT;
+    op = script_op_at(script, line, p);
+    wlog("script %d line %d: %s %d %d %d %d %d %d", script, line, op, p[0], p[1], p[2], p[3], p[4], p[5]);
+}
+
+static void watch_encounter(enum encounter_event event, int index, int keyword, const char *text)
+{
+    switch (event) {
+    case ENCOUNTER_EVENT_START:
+        wlog("encounter %d started (actor %d)", index, keyword);
+        break;
+    case ENCOUNTER_EVENT_KEYWORD:
+        wlog("encounter %d: keyword %d \"%s\"", index, keyword, text != NULL ? text : "");
+        break;
+    case ENCOUNTER_EVENT_END:
+    default:
+        wlog("encounter %d ended", index);
+        break;
+    }
+}
+
+static int feet_area(int x, int y)
+{
+    int i = world_find_action_area(1, x, y);
+
+    return i >= 0 ? rd_s32(scene_action(&g_world.file, i) + ACTION_ID) : -1;
+}
+
+/* What changed since the last frame. */
+static void watch_frame(void)
+{
+    u8 flags[LOG_FLAG_BYTES];
+    const u8 *p;
+    int i, k, x, y, status, changed;
+
+    if (s_log == NULL || g_world.file.world == NULL) {
+        return;
+    }
+    if (g_world.scene != s_watch.scene) {
+        wlog("scene %d (was %d)", g_world.scene, s_watch.scene);
+        s_watch.scene = g_world.scene;
+        for (i = 0; i < SCRIPT_QUEUE_SIZE; i++) {
+            s_watch.entry[i].script = -1;   /* the queue was emptied */
+        }
+    }
+    game_flags_save(flags);
+    if (memcmp(flags, s_watch.flags, sizeof(flags)) != 0) {
+        char s[400];
+        size_t n = 0;
+
+        /* One line a frame: +n set, -n cleared. */
+        for (i = 0; i < LOG_FLAG_BYTES; i++) {
+            for (k = 0; k < 8 && flags[i] != s_watch.flags[i]; k++) {
+                if ((((flags[i] ^ s_watch.flags[i]) >> k) & 1) && n + 8 < sizeof(s)) {
+                    n += (size_t)snprintf(s + n, sizeof(s) - n, " %c%d", (flags[i] >> k) & 1 ? '+' : '-', 8 * i + k);
+                }
+            }
+        }
+        wlog("flags%s", s);
+        memcpy(s_watch.flags, flags, sizeof(flags));
+    }
+    p = player();
+    for (i = 0, changed = 0; i < 8; i++) {
+        changed |= rd_s32(p + ACTOR_REACTIONS + 4 * i) != s_watch.items[i];
+    }
+    if (changed) {
+        char s[160];
+        size_t n = 0;
+
+        for (i = 0; i < 8; i++) {
+            s32 now = rd_s32(p + ACTOR_REACTIONS + 4 * i);
+
+            n += (size_t)snprintf(s + n, sizeof(s) - n, " %d", now);
+            if (now != s_watch.items[i] && s_watch.items[i] != 0 && !script_has_item(g_world.player, s_watch.items[i], 0)) {
+                wlog("item %d removed", s_watch.items[i]);
+            }
+            if (now != s_watch.items[i] && now != 0) {
+                for (k = 0; k < 8 && s_watch.items[k] != now; k++) {
+                }
+                if (k == 8) {
+                    wlog("item %d added", now);
+                }
+            }
+        }
+        for (i = 0; i < 8; i++) {
+            s_watch.items[i] = rd_s32(p + ACTOR_REACTIONS + 4 * i);
+        }
+        wlog("items now:%s", s);
+    }
+    if (g_world.encounter != s_watch.encounter) {
+        s_watch.encounter = g_world.encounter;
+    }
+    if (puzzle_current() != s_watch.puzzle) {
+        wlog("puzzle %d %s", puzzle_current() >= 0 ? puzzle_current() : s_watch.puzzle,
+             puzzle_current() >= 0 ? "opened" : "closed");
+        s_watch.puzzle = puzzle_current();
+    }
+    if (cursor_hidden() != s_watch.hidden || script_line_cut() != s_watch.cut
+        || game_takes_clicks() != s_watch.clicks || g_world.busy != s_watch.busy
+        || world_inventory_open() != s_watch.inventory) {
+        s_watch.hidden = cursor_hidden();
+        s_watch.cut = script_line_cut();
+        s_watch.clicks = game_takes_clicks();
+        s_watch.busy = g_world.busy;
+        s_watch.inventory = world_inventory_open();
+        wlog("cursor %s, line cut %d, takes clicks %d, busy %d, inventory %s", s_watch.hidden ? "hidden" : "shown",
+             s_watch.cut, s_watch.clicks, s_watch.busy, s_watch.inventory ? "open" : "shut");
+    }
+    x = rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2);
+    y = rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2);
+    status = rd_s32(p + ACTOR_STATUS);
+    if (status != s_watch.status || g_world.frames - s_watch.position_at >= LOG_POSITION_EVERY) {
+        wlog("player (%d, %d) area %d status %d direction %d%s", x, y, feet_area(x, y), status,
+             rd_s32(p + ACTOR_DIRECTION), status != s_watch.status ? " (status changed)" : "");
+        s_watch.status = status;
+        s_watch.position_at = g_world.frames;
+    }
+}
+
+/* A step starts: the flags it may change are counted from here. */
+static void watch_step(void)
+{
+    if (s_log != NULL && s_auto.ch != NULL && s_auto.step < s_auto.ch->count) {
+        game_flags_save(s_watch.step_flags);
+        wlog("step %d \"%s\" starts", s_auto.step + 1, s_auto.ch->steps[s_auto.step].text);
+    }
+}
+
+static void log_open(void)
+{
+    if (s_log_choice != NULL) {
+        snprintf(s_log_path, sizeof(s_log_path), "%s", s_log_choice);
+    } else {
+        snprintf(s_log_path, sizeof(s_log_path), "%s/walkthrough.log", platform_save_dir());
+    }
+    s_log = fopen(s_log_path, "w");
+    if (s_log == NULL) {
+        printf("walkthrough: cannot write the log %s\n", s_log_path);
+        return;
+    }
+    printf("walkthrough: log %s\n", s_log_path);
+    memset(&s_watch, 0, sizeof(s_watch));
+    s_watch.scene = -1;
+    s_watch.puzzle = -1;
+    s_watch.status = -1;
+    s_watch.hidden = -1;
+    game_flags_save(s_watch.flags);     /* changes from here on */
+    game_flags_save(s_watch.step_flags);
+    if (g_world.file.world != NULL) {
+        int i;
+
+        for (i = 0; i < 8; i++) {
+            s_watch.items[i] = rd_s32(player() + ACTOR_REACTIONS + 4 * i);
+        }
+    }
+    g_script_watch = watch_script;
+    g_encounter_watch = watch_encounter;
+}
+
+static void log_close(void)
+{
+    g_script_watch = NULL;
+    g_encounter_watch = NULL;
+    if (s_log != NULL) {
+        fclose(s_log);
+        s_log = NULL;
+    }
+}
+
+/* A failure's state in the log: the player, the actors near him, the
+ * flags the step changed, the scripts running, the puzzle and cursor. */
+static void log_dump(void)
+{
+    const u8 *p = player();
+    int i, k, px, py, n;
+    u8 flags[LOG_FLAG_BYTES];
+
+    if (s_log == NULL) {
+        return;
+    }
+    px = rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2);
+    py = rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2);
+    wlog("  dump: scene %d, chapter %d (engine %u), player %d at (%d, %d) area %d, status %d, direction %d,"
+         " holding %d, visible %d", g_world.scene, walkthrough_chapter_of_scene(g_world.scene),
+         (unsigned)scene_world_u32(&g_world.file, WS_CHAPTER), g_world.player, px, py, feet_area(px, py),
+         rd_s32(p + ACTOR_STATUS), rd_s32(p + ACTOR_DIRECTION), rd_s32(p + ACTOR_FIELD_638),
+         (rd_u32(p + ACTOR_FLAGS) & ACTOR_VISIBLE) != 0);
+    wlog("  dump: items %d %d %d %d %d %d %d %d", rd_s32(p + ACTOR_REACTIONS), rd_s32(p + ACTOR_REACTIONS + 4),
+         rd_s32(p + ACTOR_REACTIONS + 8), rd_s32(p + ACTOR_REACTIONS + 12), rd_s32(p + ACTOR_REACTIONS + 16),
+         rd_s32(p + ACTOR_REACTIONS + 20), rd_s32(p + ACTOR_REACTIONS + 24), rd_s32(p + ACTOR_REACTIONS + 28));
+    n = scene_actor_count(&g_world.file);
+    for (i = 0; i < n; i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+        int ax = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2), ay = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2);
+
+        if (i != g_world.player && abs(ax - px) <= LOG_NEAR && abs(ay - py) <= LOG_NEAR) {
+            wlog("  dump: actor %d \"%.20s\" at (%d, %d), status %d, direction %d, visible %d, script %d", i,
+                 (const char *)(a + ACTOR_NAME), ax, ay, rd_s32(a + ACTOR_STATUS), rd_s32(a + ACTOR_DIRECTION),
+                 (rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) != 0, rd_s32(a + ACTOR_SCRIPT));
+        }
+    }
+    game_flags_save(flags);
+    for (i = 0; i < LOG_FLAG_BYTES; i++) {
+        for (k = 0; k < 8 && flags[i] != s_watch.step_flags[i]; k++) {
+            if (((flags[i] ^ s_watch.step_flags[i]) >> k) & 1) {
+                wlog("  dump: flag %d %s since the step started", 8 * i + k, (flags[i] >> k) & 1 ? "set" : "cleared");
+            }
+        }
+    }
+    for (i = g_scripts.first, k = 0; i != 0 && k < SCRIPT_QUEUE_SIZE; i = g_scripts.entries[i].next, k++) {
+        const struct script_entry *e = &g_scripts.entries[i];
+        s32 q[6];
+        const char *op = script_op_at(e->script, e->line, q);
+
+        wlog("  dump: script %d (actor %d, entry %d) at line %d: %s %d %d %d %d %d %d", e->script, e->actor, i,
+             e->line, op, q[0], q[1], q[2], q[3], q[4], q[5]);
+    }
+    wlog("  dump: puzzle %d, encounter %d, cursor %s, line cut %d, takes clicks %d, busy %d, matte %d,"
+         " next scene %d, inventory %s", puzzle_current(), g_world.encounter, cursor_hidden() ? "hidden" : "shown",
+         script_line_cut(), game_takes_clicks(), g_world.busy, g_world.matte, g_world.next_scene,
+         world_inventory_open() ? "open" : "shut");
+    fflush(s_log);
+}
 
 /* ---- routes ----------------------------------------------------------- */
 
@@ -686,7 +1078,17 @@ static int try_walk(int x, int y, int allowed)
      * walk's search can end a pixel off the areas, where no walk starts. */
     ok = rd_s32(scene_path(&g_world.file, g_world.player) + PATH_COUNT) <= 2 && path_clear(allowed);
     walk_path_set(g_world.player, 0, 0);
-    return ok && actor_walk_to(g_world.player, x, y, 0);
+    if (!ok || !actor_walk_to(g_world.player, x, y, 0)) {
+        return 0;
+    }
+    if (s_log != NULL) {
+        int px, py;
+
+        player_feet(&px, &py);
+        wlog("leg (%d, %d) -> (%d, %d), %d path points%s", px, py, x, y,
+             rd_s32(scene_path(&g_world.file, g_world.player) + PATH_COUNT), s_actors ? ", around the actors" : "");
+    }
+    return 1;
 }
 
 /* The floor next to the link point (*x, *y), on the side the player
@@ -732,6 +1134,7 @@ static int steer_into(int sx, int sy, int x, int y)
         if ((ux != 0 || uy != 0) && walk_delta[k][0] == ux && walk_delta[k][1] == uy) {
             s_auto.steer = k + 1;
             s_auto.steer_frames = 0;
+            wlog("steer from (%d, %d) towards (%d, %d), direction %d", sx, sy, x, y, k);
             g_input.move_x = (float)ux;     /* from this frame */
             g_input.move_y = (float)uy;
             return 1;
@@ -764,7 +1167,16 @@ static int route_leg_actors(int x, int y, int actors)
     }
     if (i > MAX_HOPS) {
         s_actors = 0;
+        wlog("route (%d, %d) -> (%d, %d): none%s", sx, sy, x, y, actors ? " around the actors" : "");
         return 0;
+    }
+    if (first >= 0) {
+        const struct wt_link *l = &s_auto.ch->links[first];
+
+        wlog("route (%d, %d) -> (%d, %d): %d link(s), first link area %d (%d, %d) -> (%d, %d)", sx, sy, x, y, i,
+             l->area, l->from_x, l->from_y, l->to_x, l->to_y);
+    } else {
+        wlog("route (%d, %d) -> (%d, %d): on this floor", sx, sy, x, y);
     }
     if (first >= 0) {
         goal_x = s_auto.ch->links[first].from_x;
@@ -874,14 +1286,77 @@ int walkthrough_autoplay_active(void)
 
 int walkthrough_autoplay_start(int chapter)
 {
+    log_close();
     memset(&s_auto, 0, sizeof(s_auto));
     s_auto.ch = chapter_steps(chapter);
-    if (s_auto.ch == NULL) {
-        printf("walkthrough: chapter %d has no steps yet\n", chapter);
+    if (s_auto.ch == NULL || s_auto.ch->count == 0) {
+        s_auto.ch = NULL;
+        say("walkthrough: chapter %d has no steps yet\n", chapter);
         return 0;
     }
     s_auto.active = 1;
-    printf("walkthrough: chapter %d, %s: %d steps\n", chapter, s_auto.ch->name, s_auto.ch->count);
+    s_auto.script = -1;
+    say("walkthrough: chapter %d, %s: %d steps\n", chapter, s_auto.ch->name, s_auto.ch->count);
+    log_open();
+    wlog("chapter %d \"%s\" starts in scene %d (%d steps)", chapter, s_auto.ch->name, g_world.scene,
+         s_auto.ch->count);
+    watch_frame();
+    watch_step();
+    return 1;
+}
+
+/* The run is over: the watchers go. */
+static void end_run(void)
+{
+    s_auto.active = 0;
+    s_auto.stopping = 0;
+    s_auto.from_menu = 0;
+    log_close();
+}
+
+/* Stops the run; the keys it holds are let go. */
+static void stop(const char *why)
+{
+    say("walkthrough: chapter %d stopped at step %d of %d (%s)\n", s_auto.ch->number, s_auto.step + 1,
+        s_auto.ch->count, why);
+    g_input.down &= ~s_auto.release;
+    s_auto.release = 0;
+    s_auto.steer = 0;
+    if (s_auto.from_menu) {
+        end_run();
+    } else {
+        s_auto.stopping = 1;    /* the viewer's loop hears it next frame */
+    }
+}
+
+void walkthrough_autoplay_toggle(void)
+{
+    if (s_auto.active) {
+        if (!s_auto.stopping) {
+            stop("the debug menu");
+        }
+        return;
+    }
+    if (g_world.file.world == NULL) {
+        return;
+    }
+    if (walkthrough_autoplay_start(walkthrough_chapter_of_scene(g_world.scene))) {
+        s_auto.from_menu = 1;
+        g_input.last_device = INPUT_DEVICE_PAD;     /* as --direct */
+    }
+}
+
+int walkthrough_autoplay_cancel(void)
+{
+    const u32 keys = (1u << INPUT_CANCEL) | (1u << INPUT_MENU);
+
+    /* Only a player's press in the window: in --shot the autoplay's own. */
+    if (!s_auto.active || s_auto.stopping || g_script_headless || g_debug.open || g_walkthrough_panel
+        || (g_input.pressed & keys) == 0) {
+        return 0;
+    }
+    g_input.pressed &= ~(keys | (1u << INPUT_SKIP));
+    stop("Cancel");
     return 1;
 }
 
@@ -928,19 +1403,22 @@ static int item_slot(int item)
 static void dump_state(void)
 {
     const u8 *p = player();
+    char items[96];
+    size_t n = 0;
     int i;
 
-    printf("  scene %d, frame %u, player at (%d, %d), status %d, holding %d, items", g_world.scene,
-           (unsigned)g_world.frames, rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2),
-           rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2), rd_s32(p + ACTOR_STATUS),
-           rd_s32(p + ACTOR_FIELD_638));
     for (i = 0; i < 8; i++) {
-        printf(" %d", rd_s32(p + ACTOR_REACTIONS + 4 * i));
+        n += (size_t)snprintf(items + n, sizeof(items) - n, " %d", rd_s32(p + ACTOR_REACTIONS + 4 * i));
     }
-    printf("\n  area %d, flags 3..6: %d %d %d %d\n", world_find_action_area(1, rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2), rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2)), game_flag_get(3), game_flag_get(4), game_flag_get(5), game_flag_get(6));
-    printf("  cursor %s, busy %d, encounter %d, puzzle %d, matte %d\n",
-           cursor_hidden() ? "hidden" : "shown", g_world.busy, g_world.encounter, puzzle_current(),
-           g_world.matte);
+    say("  scene %d, frame %u, player at (%d, %d), status %d, holding %d, items%s\n", g_world.scene,
+        (unsigned)g_world.frames, rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2),
+        rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2), rd_s32(p + ACTOR_STATUS),
+        rd_s32(p + ACTOR_FIELD_638), items);
+    say("  area %d, flags 3..6: %d %d %d %d\n", world_find_action_area(1, rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2), rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2)), game_flag_get(3), game_flag_get(4), game_flag_get(5), game_flag_get(6));
+    say("  cursor %s, busy %d, encounter %d, puzzle %d, matte %d\n",
+        cursor_hidden() ? "hidden" : "shown", g_world.busy, g_world.encounter, puzzle_current(),
+        g_world.matte);
+    log_dump();
 }
 
 static void fail(const char *why)
@@ -948,17 +1426,17 @@ static void fail(const char *why)
     const struct wt_step *st = &s_auto.ch->steps[s_auto.step];
     int i;
 
-    printf("walkthrough: step %d \"%s\" %s at frame %u: %s\n", s_auto.step + 1, st->text,
-           st->kind == WT_OPTIONAL ? "MISSED (optional)" : "FAIL", (unsigned)g_world.frames, why);
+    say("walkthrough: step %d \"%s\" %s at frame %u: %s\n", s_auto.step + 1, st->text,
+        st->kind == WT_OPTIONAL ? "MISSED (optional)" : "FAIL", (unsigned)g_world.frames, why);
     for (i = 0; i < WT_CONDS; i++) {
         if (st->done[i].kind != WT_NONE) {
-            printf("  expected: condition %d (%d) %s\n", st->done[i].kind, st->done[i].a,
-                   cond_true(&st->done[i]) ? "holds" : "does not hold");
+            say("  expected: condition %d (%d) %s\n", st->done[i].kind, st->done[i].a,
+                cond_true(&st->done[i]) ? "holds" : "does not hold");
         }
     }
     dump_state();
     if (st->kind != WT_OPTIONAL) {
-        s_auto.failed = 1;
+        s_auto.failed = s_auto.step + 1;
     }
 }
 
@@ -974,6 +1452,9 @@ static void next_step(void)
     s_auto.strike_first = s_auto.strike_last = 0;
     s_auto.ready_frames = 0;
     s_auto.script = -1;
+    if (!s_auto.failed) {
+        watch_step();
+    }
 }
 
 static const char *op_name(enum wt_op_kind kind)
@@ -1139,7 +1620,7 @@ static int approach(int area, int index)
             return 0;
         }
         if (r < 0) {
-            printf("  frame %u: no way to (%d, %d), where the hotspot's script walks; used from here\n",
+            say("  frame %u: no way to (%d, %d), where the hotspot's script walks; used from here\n",
                    (unsigned)g_world.frames, x, y);
         }
     }
@@ -1372,7 +1853,7 @@ static int do_op(const struct wt_op *o)
             /* No talk opened (a first use may only remark on it): this
              * try ends, and the step's next one uses it again. */
             if (player_ready() && ++s_auto.phase > NO_TALK_WAIT) {
-                printf("  frame %u: no talk opened for keyword %d\n", (unsigned)g_world.frames, o->a);
+                say("  frame %u: no talk opened for keyword %d\n", (unsigned)g_world.frames, o->a);
                 s_auto.op = WT_OPS;
                 s_auto.phase = 0;
                 s_auto.wait = SETTLE;
@@ -1469,7 +1950,7 @@ static int strike(void)
         int reach = big ? SCARECROW_REACH : STRIKE_REACH;
 
         if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && attacks && dx * dx + dy * dy < reach * reach) {
-            printf("  frame %u: strike actor %d\n", (unsigned)g_world.frames, i);
+            say("  frame %u: strike actor %d\n", (unsigned)g_world.frames, i);
             world_use_hotspot(i, WORLD_HIT_ACTOR);
             s_auto.struck = g_world.frames;
             s_auto.walking = s_auto.legs = 0;
@@ -1504,20 +1985,25 @@ static void run_op(const struct wt_step *st)
     if (do_op(&st->ops[s_auto.op])) {
         const struct wt_op *o = &st->ops[s_auto.op];
 
-        printf("  frame %u: %s %d %d\n", (unsigned)g_world.frames, op_name(o->kind), o->a, o->b);
+        say("  frame %u: %s %d %d\n", (unsigned)g_world.frames, op_name(o->kind), o->a, o->b);
         s_auto.op++;
         s_auto.phase = 0;
         s_auto.wait = SETTLE;
     }
 }
 
-int walkthrough_autoplay_frame(void)
+static int autoplay_frame(void)
 {
     const struct wt_step *st;
 
     if (!s_auto.active) {
         return 0;
     }
+    if (s_auto.stopping) {
+        end_run();
+        return -1;
+    }
+    watch_frame();
     /* What was pressed last frame is let go now. */
     g_input.released |= s_auto.release;
     g_input.down &= ~s_auto.release;
@@ -1534,13 +2020,14 @@ int walkthrough_autoplay_frame(void)
         }
     }
     if (s_auto.failed) {
-        s_auto.active = 0;
+        wlog("chapter %d FAIL at step %d", s_auto.ch->number, s_auto.failed);
+        end_run();
         return -1;
     }
     if (s_auto.step >= s_auto.ch->count) {
-        s_auto.active = 0;
-        printf("walkthrough: chapter %d done at frame %u, scene %d\n", s_auto.ch->number,
+        say("walkthrough: chapter %d done at frame %u, scene %d\n", s_auto.ch->number,
                (unsigned)g_world.frames, g_world.scene);
+        end_run();
         return 1;
     }
     if (strike()) {
@@ -1567,7 +2054,7 @@ int walkthrough_autoplay_frame(void)
 
             if (r == 1) {
                 s_auto.asked++;
-                printf("  frame %u: asks a keyword (%d)\n", (unsigned)g_world.frames, s_auto.asked);
+                say("  frame %u: asks a keyword (%d)\n", (unsigned)g_world.frames, s_auto.asked);
                 press(INPUT_CONFIRM);
             } else if (r == -2) {
                 press(INPUT_CONFIRM);
@@ -1592,7 +2079,7 @@ int walkthrough_autoplay_frame(void)
     s_auto.since++;
     if (s_auto.op == 0 && s_auto.phase == 0 && s_auto.tries == 0 && st->kind != WT_BUG_CHECK
         && step_done(s_auto.ch, st)) {
-        printf("walkthrough: step %d \"%s\" already done\n", s_auto.step + 1, st->text);
+        say("walkthrough: step %d \"%s\" already done\n", s_auto.step + 1, st->text);
         next_step();
         return 0;
     }
@@ -1603,7 +2090,7 @@ int walkthrough_autoplay_frame(void)
     if (s_auto.op < WT_OPS && st->ops[s_auto.op].kind != WT_END) {
         if (st->kind == WT_REPEAT && s_auto.tries > 0 && step_done(s_auto.ch, st) && player_ready()) {
             /* A round that began before the last one's result showed. */
-            printf("walkthrough: step %d \"%s\" PASS at frame %u\n", s_auto.step + 1, st->text,
+            say("walkthrough: step %d \"%s\" PASS at frame %u\n", s_auto.step + 1, st->text,
                    (unsigned)g_world.frames);
             next_step();
             return 0;
@@ -1622,7 +2109,7 @@ int walkthrough_autoplay_frame(void)
             if (s_auto.step < LATCH_STEPS) {
                 s_bug_passed[s_auto.ch->number][s_auto.step] = 1;
             }
-            printf("walkthrough: step %d \"%s\" PASS at frame %u (%d frames after its actions)\n",
+            say("walkthrough: step %d \"%s\" PASS at frame %u (%d frames after its actions)\n",
                    s_auto.step + 1, st->text, (unsigned)g_world.frames, (int)g_world.frames + 1 - s_auto.ops_done);
             next_step();
         } else if ((int)g_world.frames + 1 - s_auto.ops_done > BUG_WAIT) {
@@ -1633,7 +2120,7 @@ int walkthrough_autoplay_frame(void)
     }
     if (step_done(s_auto.ch, st) && (player_ready() || g_world.scene != s_auto.ch->scene
                                      || s_auto.step == s_auto.ch->count - 1)) {
-        printf("walkthrough: step %d \"%s\" PASS at frame %u\n", s_auto.step + 1, st->text,
+        say("walkthrough: step %d \"%s\" PASS at frame %u\n", s_auto.step + 1, st->text,
                (unsigned)g_world.frames);
         next_step();
         return 0;
@@ -1662,4 +2149,16 @@ int walkthrough_autoplay_frame(void)
         next_step();
     }
     return 0;
+}
+
+int walkthrough_autoplay_frame(void)
+{
+    return s_auto.from_menu ? 0 : autoplay_frame();
+}
+
+void walkthrough_autoplay_menu_frame(void)
+{
+    if (s_auto.active && s_auto.from_menu) {
+        autoplay_frame();   /* it ends the run itself */
+    }
 }

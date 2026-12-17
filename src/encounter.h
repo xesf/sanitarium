@@ -66,6 +66,12 @@ int encounter_variable_count(void);
  * keyword `number`. 1 in focus, 0 not shown, -1 not now. */
 int encounter_focus_keyword(int number);
 
+/* Not in the original: a watcher, for the walkthrough's log; NULL (a
+ * test) when none. `index` is the encounter; `keyword` the number chosen
+ * (KEYWORD, its text in `text`) or the actor talked to (START). */
+enum encounter_event { ENCOUNTER_EVENT_START, ENCOUNTER_EVENT_KEYWORD, ENCOUNTER_EVENT_END };
+extern void (*g_encounter_watch)(enum encounter_event event, int index, int keyword, const char *text);
+
 /* Show the lines' text (cfgShowEncounterSubtitles). */
 extern int g_encounter_subtitles;
 

@@ -105,6 +105,9 @@ void script_queue(int script, int actor)
     e->line = 0;
     e->actor = actor;
     san_log("script %d queued for actor %d\n", script, actor);
+    if (g_script_watch != NULL) {
+        g_script_watch(SCRIPT_EVENT_QUEUED, i, script, actor, 0, NULL);
+    }
 }
 
 /* sntrm.exe 0x401100 Script_updateQueue: unlinks an entry that ended. */
@@ -112,6 +115,9 @@ static void unlink_entry(int i)
 {
     struct script_entry *e = &g_scripts.entries[i];
 
+    if (g_script_watch != NULL) {
+        g_script_watch(SCRIPT_EVENT_ENDED, i, e->script, e->actor, e->line, NULL);
+    }
     if (g_scripts.first == g_scripts.last) {
         g_scripts.first = g_scripts.last = 0;
     } else if (g_scripts.first == i) {
@@ -1439,6 +1445,8 @@ static int command(struct run *r, u8 *cmd, int *guard)
 /* sntrm.exe 0x402120 Script_process. SAN_SCRIPT_TRACE=1 prints each
  * command run. */
 int g_script_trace = -1;
+void (*g_script_watch)(enum script_event event, int entry, int script, int actor, int line,
+                       const u8 *cmd);
 
 int script_process(void)
 {
@@ -1485,8 +1493,14 @@ int script_process(void)
                         param(cmd, 1), param(cmd, 2), param(cmd, 3), param(cmd, 4),
                         param(cmd, 5), param(cmd, 6));
             }
+            if (g_script_watch != NULL) {
+                g_script_watch(SCRIPT_EVENT_COMMAND, i, r.e->script, r.e->actor, r.e->line, cmd);
+            }
             if (command(&r, cmd, &guard)) {
                 return 1;
+            }
+            if (r.yield && g_script_watch != NULL) {
+                g_script_watch(SCRIPT_EVENT_WAITS, i, r.e->script, r.e->actor, r.e->line, cmd);
             }
             if (!r.yield) {
                 r.e->line++;

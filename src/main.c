@@ -51,7 +51,7 @@
  *                        down, left, right, hotspots (held that frame)
  *   --debug              the debug menu can open (F1, Select + Start)
  *   --debug-menu         ... and starts open
- *   --walkthrough-panel  debug mode, the walkthrough checklist open
+ *   --walkthrough-panel  the walkthrough checklist open
  *   --overlay=<list>     areas, actors, hotspots, fps
  *   --free-camera        the debug menu's free camera
  *   --load=<slot>        start from save slot 0 .. 25 (25: the quick save)
@@ -62,10 +62,13 @@
  *   --title              the scene's title card (SceneTitle_*), in --shot
  *   --flow               start as a plain launch does, also in --shot
  *                        (the movies are not played there)
- *   --walkthrough=<n>[@<ms>]  play walkthrough chapter n's steps from its
- *                        start (after ms), in --shot or the window; with
- *                        --shot it runs until the chapter ends or a step
- *                        fails (docs/walkthrough.md)
+ *   --walkthrough=<n>[@<ms>]  only in debug mode (--debug, SAN_DEBUG): play
+ *                        walkthrough chapter n's steps from its start
+ *                        (after ms), in --shot or the window; with --shot
+ *                        it runs until the chapter ends or a step fails
+ *                        (docs/walkthrough.md)
+ *   --walkthrough-log=<file>  the autoplay's log (default: walkthrough.log
+ *                        in the save folder)
  */
 
 #include <stdarg.h>
@@ -278,7 +281,6 @@ int main(int argc, char **argv)
             g_debug.enabled = 1;
             g_debug.open = 1;
         } else if (strcmp(argv[i], "--walkthrough-panel") == 0) {
-            g_debug.enabled = 1;
             walkthrough_panel_open(1);
         } else if ((value = option(argv[i], "--overlay")) != NULL) {
             if (!debug_overlays(value)) {
@@ -318,6 +320,8 @@ int main(int argc, char **argv)
             opt.title = 1;
         } else if (strcmp(argv[i], "--flow") == 0) {
             flow = 1;
+        } else if ((value = option(argv[i], "--walkthrough-log")) != NULL) {
+            walkthrough_set_log(value);
         } else if ((value = option(argv[i], "--walkthrough")) != NULL) {
             const char *at = strchr(value, '@');
 
@@ -346,12 +350,19 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
     }
 
     opt.flow = flow || !straight;
+    if (opt.walkthrough > 0 && !g_debug.enabled) {
+        /* A testing tool, for the logs: the checklist (F3) is the
+         * players' guide. */
+        fprintf(stderr, "--walkthrough is a testing tool: it runs only in debug mode (add --debug,"
+                        " or set SAN_DEBUG=1)\n");
+        return 1;
+    }
     if (opt.walkthrough > 0) {
         opt.scene = viewer_walkthrough_scene(opt.walkthrough);
         if (opt.shot != NULL && opt.time_ms == 0) {

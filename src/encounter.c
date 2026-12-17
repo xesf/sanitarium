@@ -832,6 +832,8 @@ static void init_arrows(void)
 
 /* sntrm.exe 0x414370 Encounter_run with Encounter_handleEvent's
  * WM_ASYLUM_INIT (0x413AA0). */
+void (*g_encounter_watch)(enum encounter_event event, int index, int keyword, const char *text);
+
 int encounter_run(int index, int object1, int object2, int actor, int exit_disabled)
 {
     u8 first[ITEM_SIZE];
@@ -880,6 +882,9 @@ int encounter_run(int index, int object1, int object2, int actor, int exit_disab
     }
     s.player_back = 0;
     san_log("encounter %d (objects %d, %d, actor %d)\n", index, object1, object2, actor);
+    if (g_encounter_watch != NULL) {
+        g_encounter_watch(ENCOUNTER_EVENT_START, index, actor, NULL);
+    }
 
     /* WM_ASYLUM_INIT */
     sound_set_music_volume(g_sound_music_volume - 500);
@@ -938,6 +943,9 @@ static void exit_encounter(void)
     sound_set_music_volume(g_sound_music_volume);
     s.op_count = 0;
     san_log("encounter %d over\n", s.index);
+    if (g_encounter_watch != NULL) {
+        g_encounter_watch(ENCOUNTER_EVENT_END, s.index, 0, NULL);
+    }
 }
 
 void encounter_scene_frame(void)
@@ -1489,6 +1497,9 @@ static void choose(int k)
     }
     s.chosen = number;
     encounter_set_variable(1, number);
+    if (g_encounter_watch != NULL) {
+        g_encounter_watch(ENCOUNTER_EVENT_KEYWORD, s.index, number, text_get(keyword_text(k)));
+    }
     /* "Goodbye" (the English data's word) never counts as chosen. */
     if (strcmp(text_get(keyword_text(k)), "Goodbye") != 0 && s.index != 79) {
         set_keyword(s.item, k, keyword(s.item, k) | KEYWORD_CHOSEN);
