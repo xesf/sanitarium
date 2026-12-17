@@ -17,6 +17,7 @@ and a fix it inspired credits it.
 | open | not reproduced or fixed yet |
 | fixed | fixed, with how it was checked |
 | not ours | the bug cannot happen in this engine, and why |
+| not reproduced | tried through the real game by a walkthrough bug check; it did not happen |
 
 ## Players' reports
 
@@ -29,7 +30,7 @@ data is from the GOG release. Check that we behave as 1.01: the fade of
 the buildings' objects (the action areas' scripts and the objects'
 fades) after long play and after loading.
 
-### Chapter 3: the water control box before Morgan's door (open)
+### Chapter 3: the water control box before Morgan's door (not reproduced)
 
 Using the control box (looking at it or using an item on it) before the
 door of Dr. Morgan's office was ever opened: the cursor goes away and the
@@ -37,7 +38,11 @@ game waits forever, as in a cut scene. A save made then has lost the
 box's hotspot. Check the box's and the door's scripts: a script waiting
 on something the closed door never does.
 
-### Chapter 3: the record player stops (open)
+`--walkthrough=3` uses the box twice before the door was ever opened:
+script 19 takes its remark branch both times and control comes back
+after 86 frames, the hotspot still there.
+
+### Chapter 3: the record player stops (not reproduced)
 
 Sometimes the record player's hotspot goes away, or a record put on it
 never plays and the game waits. Taking a record off and putting another
@@ -100,7 +105,7 @@ left out: they concern ScummVM only.
 | 13147 | 2 | The town's Easter egg cannot be triggered. |
 | 13577 | 2 | The general store's door is open when it should not be (open in ScummVM). |
 | 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. |
-| 13109 | 3 | The fountain is not triggered. |
+| 13109 | 3 | The fountain is not triggered. Not reproduced: script 55 fills it (flag 101) and the fountain then changes the scene (`--walkthrough=3`). |
 | 13558 | 4 | The bodies in the water animate faster than in the original. |
 | 16653 | all | Animations faster than in the original (our object timing). |
 | 13853 | 6 | A crash in the furnace room of the hive. |
