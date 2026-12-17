@@ -45,6 +45,10 @@ extern struct script_queue g_scripts;
  * the scripts are skipped. */
 extern int g_script_headless;
 
+/* g_flag2: a script's line plays that a click cuts (Scene_handleEvent
+ * 0x40F5A0 then only stops the speech). */
+int script_line_cut(void);
+
 /* sntrm.exe 0x401020 Script_resetQueue */
 void script_reset(void);
 /* sntrm.exe 0x401050 Script_queueScript */

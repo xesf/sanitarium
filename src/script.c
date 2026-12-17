@@ -33,9 +33,15 @@ int g_script_headless;
 
 /* sntrm.exe 0x401020 Script_resetQueue: the entries, first and last; not
  * g_skipProcessing. */
+/* g_flag2 (0x543790): set with g_flag1 (Game_setGlobalFlag1) by the
+ * speech opcodes while a line plays that a click may cut. */
+static int s_line_cut;
+
 void script_reset(void)
 {
     int i;
+
+    s_line_cut = 0;     /* not in the original: no stale cut after a load */
 
     for (i = 0; i < SCRIPT_QUEUE_SIZE; i++) {
         g_scripts.entries[i].script = -1;
@@ -843,6 +849,20 @@ static void play_movie(struct run *r, u8 *cmd)
     g_world.matte_var2 = 0;
 }
 
+int script_line_cut(void)
+{
+    return s_line_cut;
+}
+
+/* The speech opcodes hold the player (g_world.busy) and set or clear
+ * g_flag1 and g_flag2 together. */
+static void script_hold(int on)
+{
+    g_world.busy = on;
+    game_global_flag1_set(on);
+    s_line_cut = on;
+}
+
 /* Opcodes 0x40, 0x41 and 0x42: speech, waiting with param2/param3
  * (0x42: param3/param4) and holding the player (param6/param7). */
 static void speech(struct run *r, u8 *cmd, int base)
@@ -860,7 +880,7 @@ static void speech(struct run *r, u8 *cmd, int base)
         set_param(cmd, state, 0);
         if (param(cmd, hold)) {
             if (param(cmd, held)) {
-                g_world.busy = 0;
+                script_hold(0);
                 return;
             }
             game_flag_clear(GAME_FLAG_SPEECH_HELD);
@@ -869,7 +889,7 @@ static void speech(struct run *r, u8 *cmd, int base)
             set_param(cmd, held, 1);
             return;
         }
-        g_world.busy = 0;
+        script_hold(0);
         return;
     }
     switch (rd_s32(cmd + CMD_OPCODE)) {
@@ -881,7 +901,7 @@ static void speech(struct run *r, u8 *cmd, int base)
         game_flag_set(GAME_FLAG_SCRIPT_BUSY);
         set_param(cmd, state, 2);
         if (param(cmd, held)) {
-            g_world.busy = 1;
+            script_hold(1);
         }
         r->yield = 1;
     }
@@ -912,7 +932,11 @@ static int command(struct run *r, u8 *cmd, int *guard)
         }
         break;
     case SCRIPT_HIDE_CURSOR: cursor_hide(); break;
-    case SCRIPT_SHOW_CURSOR: cursor_show(); g_world.busy = 0; break;
+    case SCRIPT_SHOW_CURSOR:    /* clears g_flag1, not g_flag2 */
+        cursor_show();
+        g_world.busy = 0;
+        game_global_flag1_set(0);
+        break;
     case SCRIPT_PLAY_ANIM: play_anim(r, cmd); break;
     case SCRIPT_MOVE_SCENE_POS: camera_to_point(r, cmd); break;
     case SCRIPT_HIDE_ACTOR: script_actor_hide(player_if(param(cmd, 1))); break;
@@ -1394,13 +1418,13 @@ static int command(struct run *r, u8 *cmd, int *guard)
     case SCRIPT_WAIT_SPEECH:  /* waits for the speech */
         if (!sound_playing((int)speech_sound())) {
             if (param(cmd, 1)) {
-                g_world.busy = 0;
+                script_hold(0);
             } else {
                 set_param(cmd, 1, 1);
             }
         } else {
             if (param(cmd, 1)) {
-                g_world.busy = 1;
+                script_hold(1);
             }
             r->yield = 1;
         }

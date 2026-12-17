@@ -553,6 +553,7 @@ void world_walk_start(void)
     int status = rd_s32(p + ACTOR_STATUS);
 
     wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
+    speech_stop();      /* the right button cuts the line playing */
     if (status == ACTOR_STATUS_6 || status == ACTOR_STATUS_10) {
         actor_update_status(g_world.player, ACTOR_STATUS_ENABLED);
         sound_play(SOUND_COMMON_5, 0, g_sound_sfx_volume, 0);
@@ -2525,7 +2526,11 @@ int world_click(int x, int y, int walking, int *type)
 
     wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
     *type = 0;
-    if (walking || status == ACTOR_STATUS_DISABLED) {
+    if (walking) {
+        return -1;
+    }
+    speech_stop();      /* a click cuts the line playing */
+    if (status == ACTOR_STATUS_DISABLED) {
         return -1;
     }
     if (rd_s32(p + ACTOR_FIELD_638) != 0) {
@@ -2838,6 +2843,7 @@ void world_use_hotspot(int index, int type)
     int status = rd_s32(p + ACTOR_STATUS);
 
     wr_s32(p + ACTOR_LAST_UPDATE, (int)g_world.frames);
+    speech_stop();      /* as a left click (Scene_event_clickDown) */
     if (status == ACTOR_STATUS_DISABLED || world_inventory_open()) {
         return;
     }

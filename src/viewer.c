@@ -356,7 +356,7 @@ static void viewer_click(int x, int y, int walking)
 /* Walking by hand, as the original's right mouse button: held, the
  * player walks towards the pointer. The stick, d-pad or keys do the same
  * in one of the 8 directions; the original has no such control. */
-static void viewer_steer(struct viewer *v, int blocked)
+static void viewer_steer(struct viewer *v, int blocked, int gated)
 {
     const float dead = 0.38f;
     int sx = g_input.move_x > dead ? 1 : g_input.move_x < -dead ? -1 : 0;
@@ -369,6 +369,15 @@ static void viewer_steer(struct viewer *v, int blocked)
         }
     }
     held = dir != -1 || (!blocked && input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
+    if (gated) {
+        /* The buttons do not reach the scene: a walk neither starts nor
+         * stops (the original gets no button messages). A direction
+         * still held walks on once they do, below. */
+        if (!held) {
+            v->steer = 0;
+        }
+        return;
+    }
     if (held && !v->steer) {
         wr_s32(g_world.file.world + WS_MOTION, WORLD_MOTION_FOLLOW);
         world_walk_start();
@@ -421,9 +430,31 @@ static void viewer_camera(struct viewer *v)
     }
 }
 
+/* sntrm.exe 0x436EA0 WinMain's window procedure and 0x40F5A0
+ * Scene_handleEvent: the mouse buttons reach the scene only while the
+ * cursor shows or g_flag1 is set; and while g_flag2 is set (a script's
+ * line that a click may cut, opcodes 0x40 .. 0x42 and 0x63), a left or
+ * right button only stops the line (Scene_stopSpeech). The pad's
+ * Confirm, Skip and Cancel count as buttons here. Returns 1 when the
+ * scene's buttons are dropped this frame. */
+static int viewer_gate(void)
+{
+    int pressed = input_pressed(INPUT_POINTER_PRIMARY) || input_pressed(INPUT_POINTER_SECONDARY)
+                  || input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_SKIP)
+                  || input_pressed(INPUT_CANCEL);
+
+    if (script_line_cut()) {
+        if (pressed) {
+            speech_stop();
+        }
+        return 1;
+    }
+    return !game_takes_clicks();
+}
+
 static void viewer_update(struct viewer *v)
 {
-    int menu = debug_update(), blocked = menu;
+    int menu = debug_update(), blocked = menu, gated = 0;
 
     /* Run: held (Shift, R2), or a double click or tap, which lasts until
      * the walk it started ends. */
@@ -461,13 +492,15 @@ static void viewer_update(struct viewer *v)
                             g_input.pointer_y);
         }
         blocked = 1;
+    } else if (!menu && (gated = viewer_gate()) != 0) {
+        focus_reset();
     } else if (!menu && !input_pointer_mode()) {
         blocked = focus_update();
     } else if (input_pointer_mode()) {
         focus_reset();
     }
-    viewer_steer(v, blocked);
-    if (!menu && !g_world.encounter && puzzle_current() < 0 && input_pointer_mode()
+    viewer_steer(v, blocked, gated);
+    if (!menu && !gated && !g_world.encounter && puzzle_current() < 0 && input_pointer_mode()
         && g_input.pointer_inside
         && input_pressed(INPUT_POINTER_PRIMARY)) {
         viewer_click(g_input.pointer_x - g_world.view_x + world_camera_x(),
@@ -740,6 +773,7 @@ int viewer_run(const struct viewer_options *opt)
 {
     struct viewer v = { 0 };
     u32 started, paused = 0;
+    int again_script = -1;  /* --script-again */
 
     /* sntrm.exe 0x40F430 Game_init: the sound, the puzzles' table, an
      * empty script queue (world_enter). Heard only in the window; a
@@ -876,8 +910,17 @@ int viewer_run(const struct viewer_options *opt)
                     encounter_input(-1, -1);
                 } else {
                     static struct viewer walker;    /* only its steer is used */
+                    int gated = viewer_gate();
 
-                    viewer_steer(&walker, focus_update());
+                    if (gated) {
+                        focus_reset();
+                        if (g_input.pressed) {
+                            printf("frame %u: buttons dropped (%s)\n", (unsigned)g_world.frames,
+                                   script_line_cut() ? "the line stops"
+                                                                       : "the cursor is hidden");
+                        }
+                    }
+                    viewer_steer(&walker, gated ? 0 : focus_update(), gated);
                 }
             }
             world_update(t - paused);
@@ -899,7 +942,14 @@ int viewer_run(const struct viewer_options *opt)
                 }
                 script_queue(opt->script, g_world.player);
                 g_scripts.entries[g_scripts.last].line = opt->script_line;
+                again_script = opt->script;
                 ((struct viewer_options *)opt)->script = -1;
+            }
+            if (again_script >= 0 && opt->script_again_ms > 0 && t >= (u32)opt->script_again_ms) {
+                printf("frame %u: script %d again\n", (unsigned)g_world.frames, again_script);
+                script_queue(again_script, g_world.player);
+                g_scripts.entries[g_scripts.last].line = opt->script_line;
+                again_script = -1;
             }
             {
                 int k;

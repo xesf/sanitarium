@@ -25,6 +25,7 @@ struct viewer_options {
     int encounter[4], encounter_ms; /* --encounter; [0] -1: none */
     int script_line;        /* --script=n:line */
     int script_ms;          /* --script=n:line@ms: queued then, script 1 or not */
+    int script_again_ms;    /* --script-again=ms: the same script queued again then */
     int direct;             /* --direct: play without a pointer */
     int run;                /* --run: the player runs the whole time */
     int presses;            /* --press: actions pressed, in --shot */

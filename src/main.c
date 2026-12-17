@@ -27,6 +27,8 @@
  *                        frame at --time
  *   --movie-view=<v>     original (scan lines), lines, fit (default), fill
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
+ *   --script-again=ms    queue the --script script again then (from the
+ *                        same line)
  *   --script=<n>[,<v>][:<line>]  queue script n (from that line) for the
  *                        player after the scene
  *                        script, with the player's field 0x638 set to v,
@@ -196,6 +198,8 @@ int main(int argc, char **argv)
             sscanf(value, "%d,%d", &opt.walk_x, &opt.walk_y);
         } else if ((value = option(argv[i], "--time")) != NULL) {
             opt.time_ms = atoi(value);
+        } else if ((value = option(argv[i], "--script-again")) != NULL) {
+            opt.script_again_ms = atoi(value);
         } else if ((value = option(argv[i], "--script")) != NULL) {
             sscanf(value, "%d,%d", &opt.script, &opt.field_638);
             if (strchr(value, ':') != NULL) {
@@ -290,7 +294,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
             return 2;
         }
     }
