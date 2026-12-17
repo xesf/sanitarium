@@ -359,6 +359,8 @@ static void viewer_click(int x, int y, int walking)
 /* Walking by hand, as the original's right mouse button: held, the
  * player walks towards the pointer. The stick, d-pad or keys do the same
  * in one of the 8 directions; the original has no such control. */
+static int s_steer_wait;    /* see viewer_steer */
+
 static void viewer_steer(struct viewer *v, int blocked, int gated)
 {
     const float dead = 0.38f;
@@ -372,11 +374,23 @@ static void viewer_steer(struct viewer *v, int blocked, int gated)
         }
     }
     held = dir != -1 || (!blocked && input_pointer_mode() && input_down(INPUT_POINTER_SECONDARY));
+    /* An interaction of his own (Confirm, a click) while a direction is
+     * held: the walk does not go on after it until that direction is let
+     * go. Only scripts that take over by themselves walk him on. */
+    if (!held) {
+        s_steer_wait = 0;
+    } else if (!gated && (input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_POINTER_PRIMARY))) {
+        s_steer_wait = 1;
+    }
     if (gated) {
         /* The buttons do not reach the scene: a walk neither starts nor
          * stops (the original gets no button messages). A direction
          * still held walks on once they do, below. */
-        if (!held) {
+        if (!held && v->steer) {
+            /* Released meanwhile: his free walk stops (only a free walk:
+             * world_walk_stop leaves a script's walk alone), and no
+             * steering is left behind to walk him on by himself. */
+            world_walk_stop();
             v->steer = 0;
         }
         return;
@@ -390,10 +404,13 @@ static void viewer_steer(struct viewer *v, int blocked, int gated)
         int status = rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS);
 
         if ((status == ACTOR_STATUS_ENABLED || status == ACTOR_STATUS_IDLE) && !cursor_hidden()
-            && !g_world.busy) {
+            && !g_world.busy && !s_steer_wait) {
             world_walk_start();
         }
-    } else if (!held && v->steer) {
+    } else if (!held && (v->steer || rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_STATUS)
+                                          == ACTOR_STATUS_WALKING)) {
+        /* Also a free walk nothing holds any more: one released while a
+         * script had the player. */
         world_walk_stop();
     }
     v->steer = held;
