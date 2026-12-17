@@ -659,15 +659,15 @@ static u32 s_intro_start;   /* the wait's clock when the line began */
 /* Not in the original, which shows no text over black. Its text is in
  * res.000 all the same: 0x80000441 .. 0x80000443, between text groups 9
  * and 10 of Speech_playScene, used by nothing; the Enhanced release
- * shows them. They start at 0, 6.2 and 9.0 s: the line's quiet spots,
- * which fit the texts' lengths. */
+ * shows them. They start at 0, 5.2 and 7.0 s, set by ear: the line's
+ * quiet spots (6.2 and 9.0 s) came late. */
 static const struct {
     u32 ms;
     resource_id text;
 } s_intro_captions[] = {
     { 0, 0x80000441u },      /* "Move yer asses! ..." */
-    { 6200, 0x80000442u },   /* "Hey, what about this one?" */
-    { 9000, 0x80000443u }    /* "Aaa, leave him. ..." */
+    { 5200, 0x80000442u },   /* "Hey, what about this one?" */
+    { 7000, 0x80000443u }    /* "Aaa, leave him. ..." */
 };
 
 /* Two of those texts are not what the voice says: the Enhanced release

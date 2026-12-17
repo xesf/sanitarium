@@ -483,7 +483,8 @@ placed by the machine code (queue at 0x543428):
   0x443 to match the voice and shows them; viewer.c uses Enhanced's
   wording when it reads GOG's English text). The sound (RIFF, 22050 Hz
   mono 16-bit, 13.42 s) has quiet spots near 5.6 - 6.4 s and 8.6 - 9.2 s;
-  our captions start at 0, 6.2 and 9.0 s.
+  the captions first started there (6.2 and 9.0 s), which was late when
+  heard: they start at 0, 5.2 and 7.0 s.
 - Pack 1: 0x00 the background (frame 1 with the icons, 0 behind a
   screen), 0x01 the eye (10 frames; drawn through table 3 behind a
   screen), 0x02 / 0x03 the cursors, 0x04 + i the icons, 0x10 the font,
