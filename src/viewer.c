@@ -1009,6 +1009,11 @@ int viewer_run(const struct viewer_options *opt)
                 if (r != MENU_STAY && !viewer_menu_request(&v, r, arg, 1)) {
                     break;
                 }
+                /* The last chapter's last step waits for the end credits. */
+                if (walkthrough_result == 0 && walkthrough_autoplay_active()
+                    && (walkthrough_result = walkthrough_autoplay_frame()) != 0) {
+                    break;
+                }
                 continue;
             }
             if (viewer_intro_wait(t)) {

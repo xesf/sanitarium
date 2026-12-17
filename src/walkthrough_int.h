@@ -21,7 +21,8 @@ enum wt_cond_kind {
     WT_AREA_ON,         /* action area id a can still be used (its game flags hold) */
     WT_PLAYER_IN,       /* the player's feet are in walkable area id a */
     WT_PLAYER_AT,       /* the player's feet are at (a, b) */
-    WT_ITEM_COUNT       /* the player carries item a, at least b of it */
+    WT_ITEM_COUNT,      /* the player carries item a, at least b of it */
+    WT_MENU_SHOWN       /* the menu is open (the end credits after the last scene) */
 };
 
 struct wt_cond {
@@ -56,9 +57,12 @@ enum wt_op_kind {
                          * solve, or one that hides the pointer) */
     WT_CHOOSE_ITEM,     /* in the items that the game opened for a choice, take
                          * item a (as the pad's A on it) */
-    WT_OBJECT_EDGE      /* wait until object id a turns shown (b 1) or put away
+    WT_OBJECT_EDGE,     /* wait until object id a turns shown (b 1) or put away
                          * (b 0) from the other state: the moment a trap starts or
                          * stops firing, for the next walk to go then */
+    WT_USE_ITEM         /* open the items (as a click on the player) and take item
+                         * a: an item used on its own (chapter 9's doll, comic and
+                         * statue change the player) */
 };
 
 struct wt_op {
@@ -78,6 +82,7 @@ struct wt_op {
 #define PLAYER_IN(id)       { WT_PLAYER_IN, (id), 0 }
 #define PLAYER_AT(x, y)     { WT_PLAYER_AT, (x), (y) }
 #define ITEM_COUNT(i, n)    { WT_ITEM_COUNT, (i), (n) }
+#define MENU_SHOWN          { WT_MENU_SHOWN, 0, 0 }
 #define USE_AREA(id)        { WT_USE_AREA, (id), 0 }
 #define USE_OBJECT(id)      { WT_USE_OBJECT, (id), 0 }
 #define ITEM_ON_AREA(i, id) { WT_ITEM_ON_AREA, (i), (id) }
@@ -99,6 +104,7 @@ struct wt_op {
 #define CHOOSE_ITEM(n)      { WT_CHOOSE_ITEM, (n), 0 }
 #define WHEN_SHOWN(id)      { WT_OBJECT_EDGE, (id), 1 }
 #define WHEN_HIDDEN(id)     { WT_OBJECT_EDGE, (id), 0 }
+#define USE_ITEM(n)         { WT_USE_ITEM, (n), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
 #define WT_OPS 32       /* chapter 6's hive control takes 31 presses */

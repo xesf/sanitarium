@@ -17,6 +17,7 @@
 #include "encounter.h"
 #include "game.h"
 #include "input.h"
+#include "menu.h"
 #include "platform.h"
 #include "puzzles/puzzle.h"
 #include "scene.h"
@@ -150,6 +151,8 @@ static int cond_true(const struct wt_cond *c)
     }
     case WT_ITEM_COUNT:
         return script_has_item(g_world.player, c->a, SAN_MAX(c->b, 1));
+    case WT_MENU_SHOWN:
+        return menu_active();
     case WT_NONE:
     default:
         return 0;
@@ -1041,12 +1044,15 @@ static int link_reached(int link)
     return 0;
 }
 
+/* The links a route may take: a chapter's first ones. */
+#define ROUTE_LINKS 48
+
 /* Whether (x, y) is reached from (sx, sy) in at most `hops` links; the
  * first link to take goes in *first (-1: none, walk straight there). */
 static int route_plan(int sx, int sy, int x, int y, int hops, int *first)
 {
     const struct wt_chapter *ch = s_auto.ch;
-    int i, reach[16], n = SAN_MIN(ch->link_count, 16);
+    int i, reach[ROUTE_LINKS], n = SAN_MIN(ch->link_count, ROUTE_LINKS);
 
     route_search(sx, sy);
     if (route_reached(x, y) >= 0) {
@@ -1057,7 +1063,9 @@ static int route_plan(int sx, int sy, int x, int y, int hops, int *first)
         return 0;
     }
     for (i = 0; i < n; i++) {
-        reach[i] = route_reached(ch->links[i].from_x, ch->links[i].from_y) >= 0 || link_reached(i);
+        /* a chapter of several scenes has links of the others too */
+        reach[i] = world_action_index(ch->links[i].area) >= 0
+                   && (route_reached(ch->links[i].from_x, ch->links[i].from_y) >= 0 || link_reached(i));
     }
     for (i = 0; i < n; i++) {
         int next;
@@ -1518,7 +1526,7 @@ static const char *op_name(enum wt_op_kind kind)
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
         "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all", "keyword",
-        "strike", "area wait", "leave", "choose item", "object edge"
+        "strike", "area wait", "leave", "choose item", "object edge", "use item"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -1923,6 +1931,27 @@ static int do_op(const struct wt_op *o)
             return 0;
         }
         press(INPUT_CANCEL);
+        return 1;
+    case WT_USE_ITEM:
+        /* The items opened as a click on the player does, then the
+         * item taken: an item used on its own (chapter 9's three). */
+        if (s_auto.phase == 0) {
+            if (!player_ready()) {
+                return 0;
+            }
+            if (item_slot(o->a) < 0) {
+                fail("the item is not carried");
+                return 1;
+            }
+            world_toggle_inventory();
+            s_auto.phase = 1;
+            return 0;
+        }
+        if (!world_inventory_open()) {
+            return 0;
+        }
+        world_pick_item(item_slot(o->a));
+        s_auto.phase = 0;
         return 1;
     case WT_CHOOSE_ITEM:
         if (!world_inventory_open()) {
