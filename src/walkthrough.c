@@ -321,6 +321,10 @@ void walkthrough_panel_draw(void)
 #define STEER_MAX 40            /* frames the stick holds into a link at most */
 #define STRIKE_REACH 70         /* pixels: an attacker this near is struck (the cave's REACH is 75) */
 #define STUCK_MAX 8             /* dead ends a step's routes keep out of */
+#define CROW_NEAR 120           /* pixels: a crow this near makes him stand to strike */
+#define SCARECROW_REACH 100     /* pixels (Actor_updateStatus15_Chapter2_Player_Helper) */
+#define CH2_SCARECROW 11        /* chapter 2's fight: the big one, among the crows */
+#define PUZZLE_IDLE 150         /* frames before a puzzle with no presses left is left */
 #define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
 
 static struct {
@@ -340,6 +344,7 @@ static struct {
     int goal_x, goal_y; /* where a USE_ACTOR walks (the actor moves) */
     int ask;            /* ASK_ALL: the talks ask every keyword before leaving */
     int asked;          /* keywords asked in this step */
+    int puzzle_idle;    /* frames a puzzle is open with no presses left */
     int stuck_x[STUCK_MAX], stuck_y[STUCK_MAX]; /* where no leg started, this step */
     int stuck;          /* how many */
     int steer;          /* a direction + 1 the stick holds; 0 none */
@@ -1404,17 +1409,50 @@ static int do_op(const struct wt_op *o)
     }
 }
 
+/* Whether one of actors first .. last runs (12) or jumps (18) at the
+ * player, near. */
+static int crow_coming(int first, int last)
+{
+    int px, py, i;
+
+    player_feet(&px, &py);
+    for (i = first; i <= last && i < scene_actor_count(&g_world.file); i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+        int dx = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2) - px;
+        int dy = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2) - py;
+        int s = rd_s32(a + ACTOR_STATUS);
+
+        if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && (s == ACTOR_STATUS_12 || s == ACTOR_STATUS_18)
+            && dx * dx + dy * dy < CROW_NEAR * CROW_NEAR) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* STRIKE: one of the attackers shown in reach is used, as a player
  * picks it, while the player stands or walks under his control. 1 when
  * one was. */
 static int strike(void)
 {
     int px, py, i, st = player_status();
+    int town = scene_world_u32(&g_world.file, WS_CHAPTER) == 2;
 
     if (s_auto.strike_last <= 0 || s_auto.struck == g_world.frames || cursor_hidden() || g_world.encounter
         || g_world.busy
         || (st != ACTOR_STATUS_ENABLED && st != ACTOR_STATUS_IDLE && st != ACTOR_STATUS_12
             && st != ACTOR_STATUS_13 && st != ACTOR_STATUS_14 && st != ACTOR_STATUS_WALKING_PATH)) {
+        return 0;
+    }
+    /* Chapter 2's fight: the scythe swings from 12 and 14 only
+     * (Scene_hitActorChapter2), not on a path's walk (13): he stops for
+     * a crow that runs or jumps at him, as a player does. */
+    if (town && st == ACTOR_STATUS_13 && crow_coming(s_auto.strike_first, s_auto.strike_last)) {
+        actor_update_status(g_world.player, ACTOR_STATUS_14);
+        s_auto.walking = s_auto.legs = 0;
+        return 1;
+    }
+    if (town && st != ACTOR_STATUS_12 && st != ACTOR_STATUS_14) {
         return 0;
     }
     player_feet(&px, &py);
@@ -1424,8 +1462,13 @@ static int strike(void)
         int dy = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2) - py;
         int s = rd_s32(a + ACTOR_STATUS);
 
-        if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && (s == ACTOR_STATUS_14 || s == ACTOR_STATUS_15)
-            && dx * dx + dy * dy < STRIKE_REACH * STRIKE_REACH) {
+        /* There a blow kills a crow on the player (14), not one thrown
+         * off (15), and meets the scarecrow as it swings (15). */
+        int big = town && i == CH2_SCARECROW;
+        int attacks = town && !big ? s == ACTOR_STATUS_14 : s == ACTOR_STATUS_14 || s == ACTOR_STATUS_15;
+        int reach = big ? SCARECROW_REACH : STRIKE_REACH;
+
+        if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && attacks && dx * dx + dy * dy < reach * reach) {
             printf("  frame %u: strike actor %d\n", (unsigned)g_world.frames, i);
             world_use_hotspot(i, WORLD_HIT_ACTOR);
             s_auto.struck = g_world.frames;
@@ -1443,7 +1486,7 @@ static int presses_left(const struct wt_step *st)
     int i;
 
     for (i = s_auto.op; i < WT_OPS && st->ops[i].kind != WT_END; i++) {
-        if (st->ops[i].kind == WT_PART || st->ops[i].kind == WT_OPEN_PUZZLE) {
+        if (st->ops[i].kind == WT_PART || st->ops[i].kind == WT_OPEN_PUZZLE || st->ops[i].kind == WT_WAIT) {
             return 1;
         }
     }
@@ -1539,11 +1582,13 @@ int walkthrough_autoplay_frame(void)
      * talk opens again) is left, as B does; not while it hides the
      * cursor (the clock's hand turning to the hour pressed). */
     if (puzzle_current() >= 0 && !presses_left(st)) {
-        if (s_auto.frame % (4 * CANCEL_EVERY) == 0 && !cursor_hidden()) {
+        /* (Only after a while: a puzzle solved closes by itself.) */
+        if (++s_auto.puzzle_idle > PUZZLE_IDLE && s_auto.frame % (4 * CANCEL_EVERY) == 0 && !cursor_hidden()) {
             press(INPUT_CANCEL);
         }
         return 0;
     }
+    s_auto.puzzle_idle = 0;
     s_auto.since++;
     if (s_auto.op == 0 && s_auto.phase == 0 && s_auto.tries == 0 && st->kind != WT_BUG_CHECK
         && step_done(s_auto.ch, st)) {
