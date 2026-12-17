@@ -24,7 +24,7 @@ in which the scenes lead to each other (5, 6, 7, 8, 15, 14, 9, 10, 11,
 | 3 | The Courtyard and Chapel | 7 | 7 | 23, passes |
 | 4 | The Circus of Fools | 8, 15 (the cave), 14 (the mansion) | 8 | 49, passes |
 | 5 | The Laboratory | 9 | 9 | 17, passes |
-| 6 | The Hive | 10 | 10 | not yet |
+| 6 | The Hive | 10 | 10 | 50, passes |
 | 7 | The Morgue and Cemetery | 11 | 11 | 34, passes |
 | 8 | The Lost Village and the Maze | 12 | 12 | not yet |
 | 9 | The Gauntlet and Morgan's Last Game | 16, 13, 17 | 13 | not yet |
@@ -216,7 +216,7 @@ Pick a condition that stays true. An item gets used up, so an object
 destroyed or a flag set says more than the item does. Every step of an
 earlier chapter counts as done once the game is in a later chapter.
 
-What autoplay does, in order, up to 24 actions (`WT_OPS`). Each waits
+What autoplay does, in order, up to 32 actions (`WT_OPS`; the hive control needs 31 presses). Each waits
 until the player can act (or the puzzle takes presses):
 
 | Action | What it does |
@@ -240,7 +240,7 @@ until the player can act (or the puzzle takes presses):
 
 When a step's actions are done and its condition still doesn't hold,
 autoplay runs them again, up to three times (`WT_REPEAT`: 40). A talk
-needs this: the first use is often only a remark. A step has 6000 frames
+needs this: the first use is often only a remark. A step has 9000 frames
 for its actions and its condition.
 
 ## Bug checks

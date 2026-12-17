@@ -122,8 +122,8 @@ left out: they concern ScummVM only.
 | 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. Open: the portal (script 185) changes the scene with no movie, as the original's CHANGE_SCENE does; where such a movie would come from is not found yet. |
 | 13109 | 3 | The fountain is not triggered. Not reproduced: script 55 fills it (flag 101) and the fountain then changes the scene (`--walkthrough=3`). |
 | 13558 | 4 | The bodies in the water animate faster than in the original. Not reproduced: Object_update (0x40CBD0) steps a frame when 1000/fps ms have passed, checked each 55 ms scene frame, so an object never runs faster than its data (SCN.008's bodies: 5, 6 and 4 fps in the data, 4.55, 4.55 and 3.64 measured). |
-| 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. |
-| 13853 | 6 | A crash in the furnace room of the hive. |
+| 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. Chapter 6 by its data: no SCN.010 object can step faster than once a scene frame. |
+| 13853 | 6 | A crash in the furnace room of the hive. Not reproduced: `--walkthrough=6` uses every hotspot of the furnace room before the lamps and after the furnace goes out; the player stays free and the hotspots answer. The ticket's exact trigger is unknown. |
 | 13145 | 7 | The magnifying glass is drawn corrupted. Fixed (9b7d3e6): the original wraps the writings at 24 px, so each text is one line (Text_drawEx 0x4359E0's length -1 case); our wrap gave every word its own line and stacked all twelve texts. Each text is now drawn whole on its line. |
 | 16967 | ? | The game stops responding while talking to Timber. |
 | 13143 | ? | "A strange apparition": something shows that should not. |
