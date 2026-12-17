@@ -873,8 +873,11 @@ static int viewer_menu_request(struct viewer *v, enum menu_request r, int arg, i
 
 int viewer_walkthrough_scene(int chapter)
 {
-    int scene;
+    int scene = walkthrough_chapter_scene(chapter);
 
+    if (scene != 0) {
+        return scene;
+    }
     for (scene = SCENE_FIRST; scene <= SCENE_LAST; scene++) {
         if (walkthrough_chapter_of_scene(scene) == chapter) {
             return scene;

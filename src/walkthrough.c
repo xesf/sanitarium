@@ -72,6 +72,13 @@ static const struct wt_chapter *chapter_steps(int number)
     return NULL;
 }
 
+int walkthrough_chapter_scene(int chapter)
+{
+    const struct wt_chapter *ch = chapter_steps(chapter);
+
+    return ch != NULL ? ch->scene : 0;
+}
+
 /* ---- conditions ------------------------------------------------------- */
 
 static u8 *player(void)
@@ -1511,7 +1518,7 @@ static const char *op_name(enum wt_op_kind kind)
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
         "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all", "keyword",
-        "strike", "area wait", "leave", "choose item"
+        "strike", "area wait", "leave", "choose item", "object edge"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -1847,8 +1854,14 @@ static int do_op(const struct wt_op *o)
             s_auto.goal_x = ch->links[i].from_x;
             s_auto.goal_y = ch->links[i].from_y;
             if (!doorstep(px, py, &s_auto.goal_x, &s_auto.goal_y)) {
-                fail("no doorstep to the stairs");
-                return 1;
+                /* He stands on its doorstep already (a thin stairs' area
+                 * that the walk stops at): in by the stick from here. */
+                if (abs(px - s_auto.goal_x) > LINK_DEEP || abs(py - s_auto.goal_y) > LINK_DEEP) {
+                    fail("no doorstep to the stairs");
+                    return 1;
+                }
+                s_auto.goal_x = px;
+                s_auto.goal_y = py;
             }
             s_auto.phase = 2;
         }
@@ -1952,6 +1965,26 @@ static int do_op(const struct wt_op *o)
         s_auto.strike_first = o->a;
         s_auto.strike_last = o->b;
         return 1;
+    case WT_OBJECT_EDGE: {
+        /* The moment object a is shown (b 1) or put away (b 0), from
+         * the other state: a trap that starts or stops firing. */
+        int i = world_object_index(o->a), shown;
+
+        if (i < 0) {
+            fail("no such object in the scene");
+            return 1;
+        }
+        shown = (rd_u32(scene_object(&g_world.file, i) + OBJ_FLAGS) & OBJECT_VISIBLE) != 0;
+        if (s_auto.phase == 0) {
+            s_auto.phase = shown != o->b;
+            return 0;
+        }
+        if (shown != o->b) {
+            return 0;
+        }
+        s_auto.phase = 0;
+        return 1;
+    }
     case WT_WAIT:
         if (s_auto.phase < o->a) {
             s_auto.phase++;

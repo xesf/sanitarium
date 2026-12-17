@@ -54,8 +54,11 @@ enum wt_op_kind {
     WT_AREA_WAIT,       /* wait until action area id a can be used (its flags hold) */
     WT_LEAVE,           /* leave the open puzzle, as B does (one with nothing to
                          * solve, or one that hides the pointer) */
-    WT_CHOOSE_ITEM      /* in the items that the game opened for a choice, take
+    WT_CHOOSE_ITEM,     /* in the items that the game opened for a choice, take
                          * item a (as the pad's A on it) */
+    WT_OBJECT_EDGE      /* wait until object id a turns shown (b 1) or put away
+                         * (b 0) from the other state: the moment a trap starts or
+                         * stops firing, for the next walk to go then */
 };
 
 struct wt_op {
@@ -94,6 +97,8 @@ struct wt_op {
 #define AREA_WAIT(id)       { WT_AREA_WAIT, (id), 0 }
 #define LEAVE               { WT_LEAVE, 0, 0 }
 #define CHOOSE_ITEM(n)      { WT_CHOOSE_ITEM, (n), 0 }
+#define WHEN_SHOWN(id)      { WT_OBJECT_EDGE, (id), 1 }
+#define WHEN_HIDDEN(id)     { WT_OBJECT_EDGE, (id), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
 #define WT_OPS 32       /* chapter 6's hive control takes 31 presses */

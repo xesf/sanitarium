@@ -17,6 +17,9 @@
 /* The walkthrough chapter (1 .. 9) a scene (5 .. 17) belongs to, or 0. */
 int walkthrough_chapter_of_scene(int scene);
 
+/* The scene chapter n's autoplay starts in (its first one), or 0. */
+int walkthrough_chapter_scene(int chapter);
+
 /* How many chapters have steps written. */
 int walkthrough_chapter_count(void);
 
