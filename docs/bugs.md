@@ -124,7 +124,7 @@ left out: they concern ScummVM only.
 | 13558 | 4 | The bodies in the water animate faster than in the original. Not reproduced: Object_update (0x40CBD0) steps a frame when 1000/fps ms have passed, checked each 55 ms scene frame, so an object never runs faster than its data (SCN.008's bodies: 5, 6 and 4 fps in the data, 4.55, 4.55 and 3.64 measured). |
 | 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. |
 | 13853 | 6 | A crash in the furnace room of the hive. |
-| 13145 | 7 | The magnifying glass is drawn corrupted (open in ScummVM). |
+| 13145 | 7 | The magnifying glass is drawn corrupted. Fixed (9b7d3e6): the original wraps the writings at 24 px, so each text is one line (Text_drawEx 0x4359E0's length -1 case); our wrap gave every word its own line and stacked all twelve texts. Each text is now drawn whole on its line. |
 | 16967 | ? | The game stops responding while talking to Timber. |
 | 13143 | ? | "A strange apparition": something shows that should not. |
 | 13136 | all | The player yawns (the idle animation) during play. |
@@ -143,8 +143,13 @@ left out: they concern ScummVM only.
 
 See each place in the code for the details.
 
-### The cursor stays hidden (open)
+### The cursor stays hidden (not reproduced)
 
 `SCN.011` script 49 and `SCN.015` script 36 have `RETURN` before
 `SHOW_CURSOR`, so the cursor stays hidden after them; the Enhanced
-release swaps the two (docs/releases.md). Not fixed in our engine yet.
+release swaps the two (docs/releases.md). The scripts do end with the
+cursor hidden, but each chapter's own code shows it again: in SCN.011
+the globe (object 1261, `Spec_` of chapter 7) when flag 1009's line
+ends, about 70 frames later; in SCN.015 Sarah's stagger (status 15, set
+by flag 561). `--walkthrough=7` and `--walkthrough=4` check both. No
+data fix needed.

@@ -25,7 +25,7 @@ in which the scenes lead to each other (5, 6, 7, 8, 15, 14, 9, 10, 11,
 | 4 | The Circus of Fools | 8, 15 (the cave), 14 (the mansion) | 8 | 49, passes |
 | 5 | The Laboratory | 9 | 9 | 17, passes |
 | 6 | The Hive | 10 | 10 | not yet |
-| 7 | The Morgue and Cemetery | 11 | 11 | not yet |
+| 7 | The Morgue and Cemetery | 11 | 11 | 34, passes |
 | 8 | The Lost Village and the Maze | 12 | 12 | not yet |
 | 9 | The Gauntlet and Morgan's Last Game | 16, 13, 17 | 13 | not yet |
 
@@ -228,6 +228,9 @@ until the player can act (or the puzzle takes presses):
 | `TAKE_STAIRS(id)` | Walks into link `id`. It is done once the link's script takes over. |
 | `OPEN_PUZZLE(id)` | Uses area `id` until its puzzle opens (a first use may only remark on it). |
 | `PART(n)` | Presses part n of the open puzzle: the pad focus goes on it, then Confirm. |
+| `PRESS(n, k)` | Presses part n k times, each followed by 30 world frames for its animation. |
+| `LEAVE` | Presses Cancel in the open puzzle (for puzzles with nothing to solve). |
+| `CHOOSE_ITEM(n)` | Takes item n from a choice of items the game itself opens. |
 | `KEYWORD(n)` | In the talk that opens, chooses keyword number n. When no talk opens (a first use may only remark), this try ends and the step tries again. |
 | `ASK_ALL` | The step's talks choose every keyword never chosen before they are left. |
 | `STRIKE(a, b)` | From now to the step's end, uses (strikes) whichever of actors a .. b attacks within reach of the player. Chapter 2's fight follows its own rules (the scythe swings only while he stands). |
