@@ -47,7 +47,15 @@ struct viewer_options {
                              * a new game (--flow forces it) */
     int title;              /* --title: the scene's title, in --shot */
     int menu;               /* --menu: open this screen (menu.h); -2: none */
+    int walkthrough;        /* --walkthrough: its chapter (1 .. 9); 0: none */
+    int walkthrough_ms;     /* when its autoplay starts */
 };
+
+/* --walkthrough in --shot without --time: the most it runs (game time). */
+#define WALKTHROUGH_TIME_MS (60 * 60 * 1000)
+
+/* The first scene of walkthrough chapter `chapter` (1 .. 9). */
+int viewer_walkthrough_scene(int chapter);
 
 /* Returns the exit status. */
 int viewer_run(const struct viewer_options *opt);

@@ -42,6 +42,7 @@
 
 #include "viewer.h"
 #include "walk.h"
+#include "walkthrough.h"
 #include "world.h"
 
 #define FRAME_MS 16
@@ -832,11 +833,24 @@ static int viewer_menu_request(struct viewer *v, enum menu_request r, int arg, i
     }
 }
 
+int viewer_walkthrough_scene(int chapter)
+{
+    int scene;
+
+    for (scene = SCENE_FIRST; scene <= SCENE_LAST; scene++) {
+        if (walkthrough_chapter_of_scene(scene) == chapter) {
+            return scene;
+        }
+    }
+    return SCENE_FIRST;
+}
+
 int viewer_run(const struct viewer_options *opt)
 {
     struct viewer v = { 0 };
     u32 started, paused = 0;
     int again_script = -1;  /* --script-again */
+    int walkthrough_result = 0;     /* --walkthrough: 1 passed, -1 failed */
 
     /* sntrm.exe 0x40F430 Game_init: the sound, the puzzles' table, an
      * empty script queue (world_enter). Heard only in the window; a
@@ -845,7 +859,14 @@ int viewer_run(const struct viewer_options *opt)
     puzzle_reset();     /* Game_reset's table: a new game */
     v.label = opt->label;
     v.hover = -1;
-    if (!opt->flow) {
+    if (opt->walkthrough == 1 && opt->load_slot < 0) {
+        /* Chapter 1 starts as a new game does (the movie only in the
+         * window). */
+        g_script_headless = opt->shot != NULL;
+        if (viewer_new_game(&v, opt->shot != NULL) <= 0) {
+            return 1;
+        }
+    } else if (!opt->flow) {
         /* Straight into a scene or a save, as a game already started. */
         if (opt->load_slot >= 0 ? !viewer_load_save(opt->load_slot) : !viewer_load(opt->scene)) {
             return 1;
@@ -960,6 +981,18 @@ int viewer_run(const struct viewer_options *opt)
                 continue;
             }
             g_world.run = opt->run;
+            if (opt->walkthrough > 0 && t >= (u32)opt->walkthrough_ms && walkthrough_result == 0) {
+                if (!walkthrough_autoplay_active()) {
+                    if (!walkthrough_autoplay_start(opt->walkthrough)) {
+                        walkthrough_result = -1;
+                        break;
+                    }
+                }
+                walkthrough_result = walkthrough_autoplay_frame();
+                if (walkthrough_result != 0) {
+                    break;
+                }
+            }
             if (opt->encounter[0] >= 0 && t - FRAME_MS < (u32)opt->encounter_ms
                 && t >= (u32)opt->encounter_ms) {
                 encounter_run(opt->encounter[0], opt->encounter[1], opt->encounter[2],
@@ -1032,6 +1065,17 @@ int viewer_run(const struct viewer_options *opt)
                 }
             }
         }
+        if (opt->walkthrough > 0) {
+            if (walkthrough_result == 0) {
+                printf("walkthrough: chapter %d stopped by --time at frame %u\n", opt->walkthrough,
+                       (unsigned)g_world.frames);
+            }
+            printf("walkthrough: chapter %d %s, scene %d\n", opt->walkthrough,
+                   walkthrough_result > 0 ? "PASS" : "FAIL", g_world.scene);
+            if (walkthrough_result <= 0) {
+                walkthrough_result = -1;
+            }
+        }
         printf("after %u ms: %s, scene %d\n", (unsigned)opt->time_ms,
                menu_active() ? "the menu" : s_intro_voice ? "an opening line" : "the game", g_world.scene);
         if (menu_active() || s_intro_voice || g_world.file.world == NULL) {
@@ -1083,7 +1127,7 @@ int viewer_run(const struct viewer_options *opt)
         }
         world_leave();
         sound_shutdown();
-        return 0;
+        return walkthrough_result < 0 ? 1 : 0;
     }
 
     if (!platform_video_init("Sanitarium", g_screen.out_width, g_screen.height)) {
@@ -1146,6 +1190,14 @@ int viewer_run(const struct viewer_options *opt)
         }
         if (input_pressed(INPUT_QUICK_LOAD)) {
             g_savegame_load_request = SAVEGAME_QUICK;
+        }
+        if (opt->walkthrough > 0 && start - started >= (u32)opt->walkthrough_ms
+            && walkthrough_result == 0) {
+            if (!walkthrough_autoplay_active() && !walkthrough_autoplay_start(opt->walkthrough)) {
+                walkthrough_result = -1;
+            } else {
+                walkthrough_result = walkthrough_autoplay_frame();
+            }
         }
         viewer_update(&v);
         if (debug_run_frame()) {

@@ -50,6 +50,7 @@
  *                        down, left, right, hotspots (held that frame)
  *   --debug              the debug menu can open (F1, Select + Start)
  *   --debug-menu         ... and starts open
+ *   --walkthrough-panel  debug mode, the walkthrough checklist open
  *   --overlay=<list>     areas, actors, hotspots, fps
  *   --free-camera        the debug menu's free camera
  *   --load=<slot>        start from save slot 0 .. 25 (25: the quick save)
@@ -60,6 +61,10 @@
  *   --title              the scene's title card (SceneTitle_*), in --shot
  *   --flow               start as a plain launch does, also in --shot
  *                        (the movies are not played there)
+ *   --walkthrough=<n>[@<ms>]  play walkthrough chapter n's steps from its
+ *                        start (after ms), in --shot or the window; with
+ *                        --shot it runs until the chapter ends or a step
+ *                        fails (docs/walkthrough.md)
  */
 
 #include <stdarg.h>
@@ -76,6 +81,7 @@
 #include "resource.h"
 #include "screen.h"
 #include "viewer.h"
+#include "walkthrough.h"
 
 static int s_debug = -1;
 
@@ -270,6 +276,9 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--debug-menu") == 0) {
             g_debug.enabled = 1;
             g_debug.open = 1;
+        } else if (strcmp(argv[i], "--walkthrough-panel") == 0) {
+            g_debug.enabled = 1;
+            walkthrough_panel_open(1);
         } else if ((value = option(argv[i], "--overlay")) != NULL) {
             if (!debug_overlays(value)) {
                 fprintf(stderr, "--overlay: areas, actors, hotspots, fps\n");
@@ -308,6 +317,17 @@ int main(int argc, char **argv)
             opt.title = 1;
         } else if (strcmp(argv[i], "--flow") == 0) {
             flow = 1;
+        } else if ((value = option(argv[i], "--walkthrough")) != NULL) {
+            const char *at = strchr(value, '@');
+
+            opt.walkthrough = atoi(value);
+            opt.walkthrough_ms = at != NULL ? atoi(at + 1) : 0;
+            if (opt.walkthrough < 1 || opt.walkthrough > 9) {
+                fprintf(stderr, "--walkthrough: a chapter 1 .. 9\n");
+                return 1;
+            }
+            opt.direct = 1;
+            straight = 1;
         } else if (strcmp(argv[i], "--mute") == 0) {
             opt.mute = 1;
         } else if (strcmp(argv[i], "--hits") == 0) {
@@ -325,12 +345,18 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms]\n", argv[0]);
             return 2;
         }
     }
 
     opt.flow = flow || !straight;
+    if (opt.walkthrough > 0) {
+        opt.scene = viewer_walkthrough_scene(opt.walkthrough);
+        if (opt.shot != NULL && opt.time_ms == 0) {
+            opt.time_ms = WALKTHROUGH_TIME_MS;
+        }
+    }
 
     resource_init();
     screen_init(opt.aspect, opt.aspect);
