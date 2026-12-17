@@ -170,6 +170,59 @@ static const struct puzzle *current(void)
     return s_current >= 0 ? &s_puzzles[s_current] : NULL;
 }
 
+static int step_focus(const struct puzzle *p, int from, int dx, int dy);
+
+/* With SAN_PUZZLE_CHECK set: whether the directions reach every part
+ * there now from the first one (a check that a pad can do all a mouse
+ * can; each part is a click). Logged, nothing else. */
+static void check_pad(const struct puzzle *p)
+{
+    static const int dirs[4][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+    u8 seen[256];
+    int queue[256], head = 0, tail = 0, i, k, x, y, there = 0, first = -1, missing = 0;
+
+    if (getenv("SAN_PUZZLE_CHECK") == NULL || p->targets > 256) {
+        return;
+    }
+    memset(seen, 0, sizeof(seen));
+    for (i = 0; i < p->targets; i++) {
+        p->target(i, &x, &y);
+        san_log("pad check %s: part %d at (%d, %d)\n", p->name, i, x, y);
+        if (x != PUZZLE_NO_TARGET) {
+            there++;
+            if (first < 0) {
+                first = i;
+            }
+        }
+    }
+    if (first < 0) {
+        san_log("pad check %s: no parts\n", p->name);
+        return;
+    }
+    seen[first] = 1;
+    queue[tail++] = first;
+    while (head < tail) {
+        int from = queue[head++];
+
+        for (k = 0; k < 4; k++) {
+            int to = step_focus(p, from, dirs[k][0], dirs[k][1]);
+
+            if (!seen[to]) {
+                seen[to] = 1;
+                queue[tail++] = to;
+            }
+        }
+    }
+    for (i = 0; i < p->targets; i++) {
+        p->target(i, &x, &y);
+        if (x != PUZZLE_NO_TARGET && !seen[i]) {
+            san_log("pad check %s: part %d (%d, %d) not reached\n", p->name, i, x, y);
+            missing++;
+        }
+    }
+    san_log("pad check %s: %d of %d parts reached\n", p->name, there - missing, there);
+}
+
 void puzzle_start(int n)
 {
     fill_table();
@@ -183,6 +236,7 @@ void puzzle_start(int n)
     s_current = n;
     s_focus = 0;
     s_puzzles[n].init();
+    check_pad(&s_puzzles[n]);
 }
 
 int puzzle_current(void)
@@ -216,15 +270,15 @@ void puzzle_draw(void)
 
 /* The part in direction (dx, dy) from the one in focus: the best lined
  * up, then the nearest. */
-static int step_focus(const struct puzzle *p, int dx, int dy)
+static int step_focus(const struct puzzle *p, int from, int dx, int dy)
 {
-    int best = s_focus, best_d = 0x7FFFFFFF, i, fx, fy;
+    int best = from, best_d = 0x7FFFFFFF, i, fx, fy;
 
-    p->target(s_focus, &fx, &fy);
+    p->target(from, &fx, &fy);
     for (i = 0; i < p->targets; i++) {
         int x, y, ax, ay, d;
 
-        if (i == s_focus) {
+        if (i == from) {
             continue;
         }
         p->target(i, &x, &y);
@@ -300,10 +354,10 @@ void puzzle_input(int pointer_x, int pointer_y)
     }
     s_pad = 1;
     keep_focus(p);
-    if (input_pressed(INPUT_LEFT)) s_focus = step_focus(p, -1, 0);
-    if (input_pressed(INPUT_RIGHT)) s_focus = step_focus(p, 1, 0);
-    if (input_pressed(INPUT_UP)) s_focus = step_focus(p, 0, -1);
-    if (input_pressed(INPUT_DOWN)) s_focus = step_focus(p, 0, 1);
+    if (input_pressed(INPUT_LEFT)) s_focus = step_focus(p, s_focus, -1, 0);
+    if (input_pressed(INPUT_RIGHT)) s_focus = step_focus(p, s_focus, 1, 0);
+    if (input_pressed(INPUT_UP)) s_focus = step_focus(p, s_focus, 0, -1);
+    if (input_pressed(INPUT_DOWN)) s_focus = step_focus(p, s_focus, 0, 1);
     p->target(s_focus, &g_puzzle_x, &g_puzzle_y);
     if (input_pressed(INPUT_LEFT) || input_pressed(INPUT_RIGHT) || input_pressed(INPUT_UP)
         || input_pressed(INPUT_DOWN)) {
