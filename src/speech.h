@@ -40,6 +40,11 @@ void speech_reaction(int n);
 /* sntrm.exe 0x414B90 Speech_playProxy */
 void speech_play_proxy(int n);
 
+/* sntrm.exe 0x409580 Scene_speak: keys 0x70 .. 0x7B (F1 .. F12) make
+ * the player say a line, by key and player type. Returns 0 when a line
+ * is already playing or the key has no line for this player. */
+int speech_remark(int key);
+
 /* The sound of the line under way (g_speech_soundResourceId), or 0. */
 resource_id speech_sound(void);
 

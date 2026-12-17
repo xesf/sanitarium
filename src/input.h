@@ -47,6 +47,7 @@ enum input_action {
     INPUT_ERASE,                /* the last letter of a save's name */
     INPUT_QUICK_SAVE,
     INPUT_QUICK_LOAD,
+    INPUT_REMARK,           /* the player says one of his lines */
 
     /* Directions, for menus, dialogue and puzzles (also repeat when held). */
     INPUT_UP,

@@ -105,6 +105,45 @@ resource_id speech_play_player(int n)
     return player_line(n, 1);
 }
 
+/* rand() & 1 as the original tests it: 1 for an odd draw. */
+static int odd(void)
+{
+    return game_rand() & 1;
+}
+
+int speech_remark(int key)
+{
+    /* The line of each key for Max (type 0) and for the players of
+     * chapter 9 (1 .. 3); -2 draws one of two (below), -1 is none. */
+    static const signed char max[12] = { -2, -2, 4, 5, 6, 7, 8, 9, 10, 11, -2, -2 };
+    static const signed char other[3][12] = {
+        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1 },
+        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -2 },
+        { 0, 1, 2, 3, 4, -1, -1, -1, -1, -1, -1, -1 }
+    };
+    int type = rd_s32(g_world.file.world + WS_PLAYER_TYPE), k = key - 0x70, index = -1;
+
+    if (k < 0 || k > 11 || type < 0 || type > 3) {
+        return 0;
+    }
+    index = type == 0 ? max[k] : other[type - 1][k];
+    if (index == -2) {
+        switch (k) {
+        case 0: index = odd() ? 0 : 1; break;   /* 'p' */
+        case 1: index = 3 - odd(); break;       /* 'q' */
+        case 10: index = 13 - odd(); break;     /* 'z' */
+        default: index = type == 0 ? 15 - odd() : 12 - odd(); break; /* '{' */
+        }
+    }
+    if (s_sound != 0 && sound_is_playing(s_sound)) {
+        return 0;
+    }
+    if (index != -1) {
+        speech_play_player(index);
+    }
+    return index != -1;
+}
+
 resource_id speech_play_scene(int group, int offset)
 {
     static const u32 sounds[20] = {

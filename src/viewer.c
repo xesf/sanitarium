@@ -455,6 +455,21 @@ static int viewer_gate(void)
     return !game_takes_clicks();
 }
 
+/* Scene_event_key's keys 0x70 .. 0x7B (F1 .. F12, Scene_speak): the
+ * Remark action picks one of them (our F keys do other things), as the
+ * Enhanced release's Random Remark. Keys are not gated by the cursor. */
+static void viewer_remark(void)
+{
+    if (!input_pressed(INPUT_REMARK) || g_world.encounter || puzzle_current() >= 0) {
+        return;
+    }
+    if (speech_remark(0x70 + game_rand() % 12)) {
+        wr_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_LAST_UPDATE, (int)g_world.frames);
+        printf("frame %u: a remark (%s)\n", (unsigned)g_world.frames,
+               speech_sound() != 0 ? "playing" : "silent");
+    }
+}
+
 static void viewer_update(struct viewer *v)
 {
     int menu = debug_update(), blocked = menu, gated = 0;
@@ -503,6 +518,9 @@ static void viewer_update(struct viewer *v)
         focus_reset();
     }
     viewer_steer(v, blocked, gated);
+    if (!menu) {
+        viewer_remark();
+    }
     if (!menu && !gated && !g_world.encounter && puzzle_current() < 0 && input_pointer_mode()
         && g_input.pointer_inside
         && input_pressed(INPUT_POINTER_PRIMARY)) {
@@ -560,6 +578,7 @@ int viewer_action_from_name(const char *name)
         { "down", INPUT_DOWN }, { "left", INPUT_LEFT }, { "right", INPUT_RIGHT },
         { "hotspots", INPUT_SHOW_HOTSPOTS }, { "menu", INPUT_MENU }, { "erase", INPUT_ERASE },
         { "skip", INPUT_SKIP }, { "quicksave", INPUT_QUICK_SAVE }, { "quickload", INPUT_QUICK_LOAD },
+        { "remark", INPUT_REMARK },
     };
     size_t i;
 
@@ -948,6 +967,7 @@ int viewer_run(const struct viewer_options *opt)
                         }
                     }
                     viewer_steer(&walker, gated ? 0 : focus_update(), gated);
+                    viewer_remark();
                 }
             }
             world_update(t - paused);

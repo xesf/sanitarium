@@ -53,6 +53,7 @@ static const struct {
     { 'h', BIT(INPUT_SHOW_HOTSPOTS) },
     { 'q', BIT(INPUT_PREV_TARGET) },
     { 'r', BIT(INPUT_NEXT_TARGET) },
+    { 't', BIT(INPUT_REMARK) },
     { KEY_UP, BIT(INPUT_UP) },
     { KEY_DOWN, BIT(INPUT_DOWN) },
     { KEY_LEFT, BIT(INPUT_LEFT) },
@@ -77,7 +78,7 @@ static const u32 s_pad_bindings[PAD_BUTTON_COUNT] = {
     [PAD_L2] = BIT(INPUT_SHOW_HOTSPOTS),
     [PAD_R2] = BIT(INPUT_RUN),
     [PAD_L3] = 0,
-    [PAD_R3] = 0,
+    [PAD_R3] = BIT(INPUT_REMARK),
     [PAD_START] = BIT(INPUT_MENU),
     [PAD_SELECT] = 0,   /* pad_select */
     [PAD_UP] = BIT(INPUT_UP),
