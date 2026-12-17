@@ -47,11 +47,9 @@ case "$VNAME" in
     *) VNAME=0.0.0 ;;
 esac
 VCODE=$(echo "$VNAME" | awk -F. '{ print $1 * 10000 + $2 * 100 + $3 }')
-# A development build (no version) counts its commits instead, so each new
-# build has a higher code and launchers drop the icon they cached.
-if [ "$VCODE" -eq 0 ]; then
-    VCODE=$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)
-fi
+# Then times 100000 plus the commit count, so each new build has a higher
+# code and launchers drop the icon they cached (fits an int up to 21.x.x).
+VCODE=$((VCODE * 100000 + $(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)))
 [ "$VCODE" -gt 0 ] || VCODE=1
 
 rm -rf "$OUT/apk"

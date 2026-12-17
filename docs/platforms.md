@@ -110,6 +110,6 @@ foreground layers, 108 dp) with the older single icons (`ic_launcher`,
   `ANDROID_ICON=default` keeps the drawn icon even with data there.
 
 A launcher may keep the icon it cached for the same version code until it
-restarts (the AYA launcher does). A development build's version code is
-its commit count, so each new build is newer and the launcher shows the
-new icon.
+restarts (the AYA launcher does). The version code ends in the commit
+count (MAJOR*10000 + MINOR*100 + PATCH, times 100000, plus the count), so
+each new build is newer and the launcher shows the new icon.
