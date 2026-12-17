@@ -21,7 +21,7 @@ and a fix it inspired credits it.
 
 ## Players' reports
 
-### Chapter 2: buildings no longer open (open)
+### Chapter 2: buildings no longer open (not reproduced)
 
 After a while in the town, walls and roofs stop fading out when Max walks
 up to a building, so he cannot enter any of them and the game cannot go
@@ -29,6 +29,10 @@ on. The original's 1.01 patch fixed it (the version shows with "v"); our
 data is from the GOG release. Check that we behave as 1.01: the fade of
 the buildings' objects (the action areas' scripts and the objects'
 fades) after long play and after loading.
+
+`--walkthrough=2` walks in and out of the shed ten times (its enter and
+leave scripts 16 and 35 each run ten times) and plays the whole chapter:
+the buildings keep opening. Not yet tried after a load.
 
 ### Chapter 3: the water control box before Morgan's door (not reproduced)
 
@@ -101,10 +105,10 @@ left out: they concern ScummVM only.
 |---|---|---|
 | 13089 | 1 | The interface freezes after climbing the stairs in the first scene. Checked: control comes back 25 .. 42 frames after each of the 3 staircases (`--walkthrough=1`). Lead: each stairs script jumps to a bare `RETURN` when its first walk fails, before the lines that give control back (NOTES.md); seen once, not reproduced. |
 | 13173 | all | The player can move during cut scenes. Checked in chapter 1: held Right and Confirm through the stairs do nothing (`--walkthrough=1`). |
-| 13130 | 2 | A crash on an invalid direction in the town. |
-| 13147 | 2 | The town's Easter egg cannot be triggered. |
-| 13577 | 2 | The general store's door is open when it should not be (open in ScummVM). |
-| 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. |
+| 13130 | 2 | A crash on an invalid direction in the town. Open: no trigger found through the game; directions are masked with `& 7` (actor.c) and the fight folds 5 .. 7 (chapters/chapter2.c); nothing crashed in `--walkthrough=2`. |
+| 13147 | 2 | The town's Easter egg cannot be triggered. Not reproduced: object 0xC01 runs script 196 ("Publisher's head", 0xBFD) and the player is free after it (`--walkthrough=2`). |
+| 13577 | 2 | The general store's door is open when it should not be. Not reproduced: door 0x355 used twice without the key leaves flag 48 clear and the player free (`--walkthrough=2`). |
+| 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. Open: the portal (script 185) changes the scene with no movie, as the original's CHANGE_SCENE does; where such a movie would come from is not found yet. |
 | 13109 | 3 | The fountain is not triggered. Not reproduced: script 55 fills it (flag 101) and the fountain then changes the scene (`--walkthrough=3`). |
 | 13558 | 4 | The bodies in the water animate faster than in the original. Not reproduced: Object_update (0x40CBD0) steps a frame when 1000/fps ms have passed, checked each 55 ms scene frame, so an object never runs faster than its data (SCN.008's bodies: 5, 6 and 4 fps in the data, 4.55, 4.55 and 3.64 measured). |
 | 16653 | all | Animations faster than in the original. Not reproduced in chapter 4: the same rule as 13558, nothing runs faster than its data. |
