@@ -65,6 +65,7 @@
 #define TEXT_MOVIE(n) TEXT(0x54F + (n)) /* the movies' names */
 #define TEXT_CREDITS TEXT(0x5A7)        /* the first of the credits' lines */
 #define CREDITS_LINES 362               /* 8688 pixels of 24 */
+#define CREDITS_START 480               /* the first line's y */
 
 #define FLAG_FINISHED 901               /* kGameFlagFinishGame */
 
@@ -134,6 +135,7 @@ static struct {
     int music_changed;      /* the menu played its own music */
     int start;              /* g_menu_startIndex: the page, or the credits' y */
     int credits_frame;      /* g_menu_creditsFrameIndex */
+    float credits_part;     /* the scroll's fraction of a pixel (ours) */
     int end_music;          /* g_menu_dword_455D4C */
     int confirm;            /* g_menu_dword_455C80: the Yes / No question */
     int message;            /* g_menu_dword_455C78 */
@@ -505,7 +507,8 @@ static void choose_icon(int i)
         }
         break;
     case MENU_CREDITS:
-        s.start = 480;
+        s.start = CREDITS_START;
+        s.credits_part = 0.0f;
         s.credits_frame = 0;
         credits_setup();
         break;
@@ -1329,6 +1332,34 @@ static void return_choose(int action)
     }
 }
 
+/* Not in the original, whose credits always scroll at 2 pixels a tick:
+ * the speed from the stick, the d-pad or the arrows (down or right
+ * faster, up to CREDITS_FAST times; up or left slower, then back), and
+ * Confirm held (A, Enter, Space) at least CREDITS_HOLD times. */
+#define CREDITS_STEP 2.0f   /* pixels a tick, the original's */
+#define CREDITS_FAST 6.0f
+#define CREDITS_BACK (-0.5f)
+#define CREDITS_HOLD 4.0f
+#define CREDITS_DEAD 0.2f
+
+static float credits_speed(void)
+{
+    float ay = g_input.move_y < 0.0f ? -g_input.move_y : g_input.move_y;
+    float ax = g_input.move_x < 0.0f ? -g_input.move_x : g_input.move_x;
+    float v = ay >= ax ? g_input.move_y : g_input.move_x;
+    float speed = 1.0f;
+
+    if (v > CREDITS_DEAD) {
+        speed = 1.0f + (CREDITS_FAST - 1.0f) * (v - CREDITS_DEAD) / (1.0f - CREDITS_DEAD);
+    } else if (v < -CREDITS_DEAD) {
+        speed = 1.0f + (CREDITS_BACK - 1.0f) * (-v - CREDITS_DEAD) / (1.0f - CREDITS_DEAD);
+    }
+    if (input_down(INPUT_CONFIRM)) {
+        speed = SAN_MAX(speed, CREDITS_HOLD);
+    }
+    return speed;
+}
+
 /* sntrm.exe 0x41A240 Menu_update_showcredits: the lines scroll up 2
  * pixels a tick, fading in and out through the translucency tables at
  * the top and bottom 32 pixels. */
@@ -1375,7 +1406,20 @@ static void credits_screen(void)
         s.music_changed = 1;
     }
     if (s.ticking) {
-        s.start -= 2;
+        s.credits_part += CREDITS_STEP * credits_speed();
+        while (s.credits_part >= 1.0f) {
+            s.start--;
+            s.credits_part -= 1.0f;
+        }
+        while (s.credits_part <= -1.0f) {
+            s.start++;
+            s.credits_part += 1.0f;
+        }
+        if (s.start > CREDITS_START) {
+            /* Back no further than where they began. */
+            s.start = CREDITS_START;
+            s.credits_part = 0.0f;
+        }
         if (s.start + LINE_H * CREDITS_LINES < -24) {
             close_credits();
         }
@@ -1490,9 +1534,18 @@ static void input(void)
     int i;
 
     if (s.screen == MENU_CREDITS) {
+        /* The original leaves on any click or key. Not in the original:
+         * Confirm (A, Enter, Space) and the directions set the speed
+         * instead (credits_speed); a click, Cancel, the menu button, Skip
+         * or another key still leave. */
+        int typed = 0;
+
+        for (i = 0; i < g_input.text_count; i++) {
+            typed |= g_input.text[i] != ' ';
+        }
         if (input_pressed(INPUT_POINTER_PRIMARY) || input_pressed(INPUT_POINTER_SECONDARY)
-            || input_pressed(INPUT_CONFIRM) || input_pressed(INPUT_CANCEL)
-            || input_pressed(INPUT_MENU) || input_pressed(INPUT_SKIP) || g_input.text_count > 0) {
+            || input_pressed(INPUT_CANCEL) || input_pressed(INPUT_MENU)
+            || (input_pressed(INPUT_SKIP) && !input_down(INPUT_CONFIRM)) || typed) {
             close_credits();
         }
         return;
@@ -1664,7 +1717,8 @@ void menu_show(void)
 {
     menu_open(0);
     s.screen = MENU_CREDITS;
-    s.start = 480;
+    s.start = CREDITS_START;
+    s.credits_part = 0.0f;
     s.credits_frame = 0;
     credits_setup();
 }

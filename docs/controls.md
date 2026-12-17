@@ -151,6 +151,18 @@ or Fill, chosen in turn with a click or A (`--movie-view` and the debug
 menu set it too). Settings' gamma level now brightens the scenes as
 well as the menu, as in the original.
 
+### The credits
+
+The menu's Credits and the end credits scroll at the original's speed.
+Not in the original, which leaves them on any key or click:
+
+| Input | Effect |
+|---|---|
+| Down or right (stick, d-pad, arrows) | faster, up to 6 times, as far as the stick is pushed |
+| Up or left | slower, then back up (no further than the start) |
+| A, Enter or Space held | 4 times as fast while held |
+| B, Escape, Start, a click, another key | leave the credits |
+
 ### Rumble
 
 Planned for hits and other strong moments in the story. Hosts
