@@ -1558,6 +1558,43 @@ static void pad_input(void)
     }
 }
 
+/* Not in the original: for the walkthrough's autoplay, which asks about
+ * everything as a thorough player does. Puts the pad's focus on the
+ * first keyword shown that was never chosen (but "Goodbye"), scrolling
+ * down to it. 1: in focus (Confirm asks it); 0: none left; -1: not now
+ * (the box opens, or it scrolled); -2: a line is under way. */
+int encounter_focus_unasked(void)
+{
+    int n = 0, i;
+
+    if (!g_world.encounter) {
+        return 0;
+    }
+    if (s.script_running) {
+        return -2;
+    }
+    if (!idle()) {
+        return -1;
+    }
+    for (i = s.top; i < KEYWORDS && n / 3 < 8; i++) {
+        int k = s.keywords[i];
+
+        if (!keyword_ok(k)) {
+            continue;
+        }
+        if (!(keyword(s.item, k) & KEYWORD_CHOSEN) && strcmp(text_get(keyword_text(k)), "Goodbye") != 0) {
+            s.focus = n;
+            return 1;
+        }
+        n++;
+    }
+    if (more_below()) {
+        scroll(1);
+        return -1;
+    }
+    return 0;
+}
+
 void encounter_input(int pointer_x, int pointer_y)
 {
     if (!g_world.encounter) {

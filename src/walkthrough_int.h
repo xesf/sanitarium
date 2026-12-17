@@ -42,8 +42,10 @@ enum wt_op_kind {
     WT_PART,            /* press the open puzzle's part a (the pad focus on it, A) */
     WT_WAIT,            /* a frames */
     WT_TAKE_STAIRS,     /* walk into link area id a; done once its script takes over */
-    WT_HOLD             /* hold actions mask a while a script holds the player (the
+    WT_HOLD,            /* hold actions mask a while a script holds the player (the
                          * cursor hidden), from the next frame until he is free */
+    WT_USE_ACTOR,       /* use actor a (a talk with someone who walks about) */
+    WT_ASK_ALL          /* the step's talks ask about every keyword before leaving */
 };
 
 struct wt_op {
@@ -72,9 +74,11 @@ struct wt_op {
 #define WAIT(frames)        { WT_WAIT, (frames), 0 }
 #define TAKE_STAIRS(id)     { WT_TAKE_STAIRS, (id), 0 }
 #define HOLD(mask)          { WT_HOLD, (mask), 0 }
+#define USE_ACTOR(n)        { WT_USE_ACTOR, (n), 0 }
+#define ASK_ALL             { WT_ASK_ALL, 0, 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
-#define WT_OPS 12
+#define WT_OPS 24
 
 /* A step's kind. A bug check tries the trigger of one of the original's
  * known lock ups (docs/bugs.md) in the order that caused it; it passes

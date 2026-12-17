@@ -312,6 +312,7 @@ void walkthrough_panel_draw(void)
 #define TRIES 3                 /* a step's ops at most this many times */
 #define BUG_WAIT 110            /* world frames (6 s) a bug check waits for the game to come back */
 #define CANCEL_EVERY 12         /* frames between presses that leave an encounter */
+#define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
 
 static struct {
     const struct wt_chapter *ch;
@@ -325,6 +326,9 @@ static struct {
     int approached;     /* near the hotspot used next */
     int ops_done;       /* the world frame + 1 when its actions were done; 0 not yet */
     u32 release;        /* actions to let go this frame */
+    int goal_x, goal_y; /* where a USE_ACTOR walks (the actor moves) */
+    int ask;            /* ASK_ALL: the talks ask every keyword before leaving */
+    int asked;          /* keywords asked in this step */
     int failed;
 } s_auto;
 
@@ -619,6 +623,30 @@ static int route_leg(int x, int y)
     return 0;
 }
 
+/* The point nearest (x, y) the player can walk to, for someone who stands
+ * outside the player's areas (Meg skips in a region of her own). */
+static void nearest_reached(int *x, int *y)
+{
+    int sx, sy, n, best = -1, best_d = 0x7FFFFFFF;
+
+    player_feet(&sx, &sy);
+    memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
+    s_optimistic = 0;
+    route_search(sx, sy);
+    for (n = 0; n < GRID_W * GRID_H; n++) {
+        int dx = (n % GRID_W) * GRID - *x, dy = (n / GRID_W) * GRID - *y;
+
+        if (s_from[n] != 0 && cell(n) == CELL_OPEN && dx * dx + dy * dy < best_d) {
+            best_d = dx * dx + dy * dy;
+            best = n;
+        }
+    }
+    if (best >= 0) {
+        *x = (best % GRID_W) * GRID;
+        *y = (best / GRID_W) * GRID;
+    }
+}
+
 static int player_near(int x, int y)
 {
     int px, py;
@@ -728,13 +756,15 @@ static void next_step(void)
     s_auto.step++;
     s_auto.op = s_auto.phase = s_auto.tries = s_auto.since = s_auto.ops_done = 0;
     s_auto.wait = 0;
+    s_auto.ask = s_auto.asked = 0;
+    s_auto.walking = s_auto.legs = s_auto.approached = 0;  /* a walk the last step left */
 }
 
 static const char *op_name(enum wt_op_kind kind)
 {
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
-        "open puzzle", "part", "wait", "take stairs", "hold"
+        "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -852,6 +882,39 @@ static int do_op(const struct wt_op *o)
         world_use_hotspot(index, area ? WORLD_HIT_AREA : WORLD_HIT_OBJECT);
         s_auto.approached = 0;
         return 1;
+    case WT_USE_ACTOR:
+        if (!player_ready()) {
+            return 0;
+        }
+        if (o->a < 0 || o->a >= scene_actor_count(&g_world.file)) {
+            fail("no such actor in the scene");
+            return 1;
+        }
+        if (!s_auto.approached) {
+            /* Where its script walks the player, else to the actor: the
+             * game's walk beside him (opcode 0x56) goes only so far. */
+            const u8 *a = scene_actor(&g_world.file, o->a);
+            int r;
+
+            if (s_auto.legs == 0 && !s_auto.walking) {
+                s_auto.goal_x = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2);
+                s_auto.goal_y = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2);
+                if (!script_walk_target(rd_s32(a + ACTOR_SCRIPT), &s_auto.goal_x, &s_auto.goal_y)) {
+                    nearest_reached(&s_auto.goal_x, &s_auto.goal_y);
+                }
+            }
+            r = walk_step(s_auto.goal_x, s_auto.goal_y);
+            if (r == 0) {
+                return 0;
+            }
+            s_auto.approached = 1;
+        }
+        world_use_hotspot(o->a, WORLD_HIT_ACTOR);
+        s_auto.approached = 0;
+        return 1;
+    case WT_ASK_ALL:
+        s_auto.ask = 1;
+        return 1;
     case WT_OPEN_PUZZLE:
         if (puzzle_current() >= 0) {
             s_auto.approached = 0;
@@ -962,6 +1025,9 @@ static int do_op(const struct wt_op *o)
         g_input.last_device = INPUT_DEVICE_PAD;
         return 0;
     case WT_PART:
+        if (puzzle_current() < 0 && step_done(s_auto.ch, &s_auto.ch->steps[s_auto.step])) {
+            return 1;   /* it ended as the step wanted (a game won early) */
+        }
         if (puzzle_current() < 0 || !game_takes_clicks()) {
             return 0;
         }
@@ -1004,10 +1070,21 @@ int walkthrough_autoplay_frame(void)
         return 1;
     }
     /* An encounter the steps started (a talk, the files): leave it, as B
-     * does, once its line ends. */
+     * does, once its line ends. With ASK_ALL, every keyword is asked
+     * first (A on it; A also cuts a line short). */
     if (g_world.encounter) {
         if (s_auto.frame % CANCEL_EVERY == 0) {
-            press(INPUT_CANCEL);
+            int r = s_auto.ask && s_auto.asked < ASK_MAX ? encounter_focus_unasked() : 0;
+
+            if (r == 1) {
+                s_auto.asked++;
+                printf("  frame %u: asks a keyword (%d)\n", (unsigned)g_world.frames, s_auto.asked);
+                press(INPUT_CONFIRM);
+            } else if (r == -2) {
+                press(INPUT_CONFIRM);
+            } else if (r == 0) {
+                press(INPUT_CANCEL);
+            }
         }
         return 0;
     }

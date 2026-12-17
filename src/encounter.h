@@ -44,6 +44,11 @@ void encounter_draw(void);
  * Without a pointer the directions move between the keywords. */
 void encounter_input(int pointer_x, int pointer_y);
 
+/* Not in the original (the walkthrough's autoplay): the pad's focus on
+ * the first keyword shown never chosen. 1 in focus, 0 none left, -1 not
+ * now, -2 a line under way. */
+int encounter_focus_unasked(void);
+
 /* The variables (Encounter_getVariable / setVariable), for the
  * scripts and the save files. */
 int encounter_variable(int index);
