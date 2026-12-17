@@ -717,7 +717,10 @@ placed by the machine code (queue at 0x543428):
   a copy of graphic 5. With item 3 (the glass) the lens (graphic 9,
   mask 8, rim 7 at frames 0 .. 26) shows that copy shrunk by 95 / 75
   around the pointer; flag 481. The palette flickers to graphic 6
-  seven times in 10.
+  seven times in 10. Text_drawEx's width there is 24 pixels, less than
+  any first word: its line of length -1 draws each text whole, and the
+  byte before each of the 12 texts is 0 (checked), which ends its loop.
+  So each text is one line (writings.c), not a column of words.
 - Puzzle 10 (Puzzle_11_*, 0x42B530 .. 0x42C470) is a cut furnace:
   script 60 (area 1259, "Furnace Controls") returns at line 18 before
   its puzzle line 21, and scene 11's graphics 11 .. 18 are all
