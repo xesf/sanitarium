@@ -115,7 +115,7 @@ int main(int argc, char **argv)
 {
     struct viewer_options opt;
     const char *value;
-    int letterbox = 0;
+    int letterbox = 0, fit_4_3 = 0;
     int straight = 0, flow = 0;    /* into a scene, or the whole start */
     int i;
 
@@ -155,6 +155,24 @@ int main(int argc, char **argv)
     config_load();
     opt.aspect = g_config.aspect;
     letterbox = g_config.letterbox;
+    {
+        /* A display whose shape counts (a handheld): a 4:3 one shows the
+         * 4:3 view on the whole output and starts in it; a wider one gets
+         * the nearest wide shape. The options below still override. */
+        int dw, dh;
+
+        platform_display_size(&dw, &dh);
+        if (dw > 0 && dh > 0) {
+            int ratio = dw * 100 / dh;     /* 4:3 133, 16:10 160, 16:9 177 */
+
+            if (ratio < 147) {
+                fit_4_3 = 1;
+                letterbox = 1;
+            } else {
+                opt.aspect = ratio < 169 ? SCREEN_ASPECT_16_10 : SCREEN_ASPECT_16_9;
+            }
+        }
+    }
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
             setenv("SANITARIUM_DATA_DIR", value, 1);
@@ -302,7 +320,9 @@ int main(int argc, char **argv)
     opt.flow = flow || !straight;
 
     resource_init();
-    screen_init(opt.aspect, letterbox ? SCREEN_ASPECT_4_3 : opt.aspect);
+    screen_init(opt.aspect, opt.aspect);
+    g_screen.fit_4_3 = fit_4_3;
+    screen_set_aspect(letterbox ? SCREEN_ASPECT_4_3 : opt.aspect);
     if (!resource_pack_exists(1)) {
         san_fatal("The game data was not found in \"%s\". Copy the game's files there, or "
                   "point SANITARIUM_DATA_DIR at them.", platform_data_dir());

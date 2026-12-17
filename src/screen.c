@@ -62,7 +62,8 @@ void screen_set_aspect(enum screen_aspect aspect)
         g_screen.wide = aspect;
     }
     g_screen.aspect = aspect;
-    g_screen.out_width = s_aspects[g_screen.wide].width;
+    g_screen.out_width = g_screen.fit_4_3 && aspect == SCREEN_ASPECT_4_3
+                         ? s_aspects[SCREEN_ASPECT_4_3].width : s_aspects[g_screen.wide].width;
     g_screen.width = s_aspects[aspect].width;
     g_screen.view_x = (g_screen.out_width - g_screen.width) / 2;
     g_screen.pixels = g_screen.base + g_screen.view_x;

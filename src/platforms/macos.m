@@ -455,6 +455,13 @@ void platform_video_set_palette(const u8 *rgb)
     CGColorSpaceRelease(base);
 }
 
+void platform_display_size(int *width, int *height)
+{
+    /* The window takes the output's shape (16:10 or 16:9). */
+    *width = 0;
+    *height = 0;
+}
+
 void platform_video_toggle_fullscreen(void)
 {
     [s_window toggleFullScreen:nil];

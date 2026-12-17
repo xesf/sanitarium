@@ -160,6 +160,11 @@ void platform_video_present(const u8 *pixels, int pitch);
  * set by Screen_setupPalette (0x4320E0). */
 void platform_video_set_palette(const u8 *rgb);
 
+/* The display's size in pixels when the output should follow its shape
+ * (a handheld's or phone's screen), else 0 x 0: a desktop's window takes
+ * the output's shape instead. */
+void platform_display_size(int *width, int *height);
+
 void platform_video_toggle_fullscreen(void);
 int platform_video_is_fullscreen(void);
 

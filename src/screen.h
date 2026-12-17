@@ -14,7 +14,9 @@
  *   4:3    640 x 480 centred, black bars on both sides: the original
  *
  * The output never changes shape, so the window or display mode does not
- * change on a toggle. `pixels` points at the view's top left corner, so
+ * change on a toggle. Except on a 4:3 display (`fit_4_3`, set from the
+ * display's shape by main.c): there the 4:3 view is the whole output,
+ * 640 x 480 with no bars, and the wide view is shown letterboxed. `pixels` points at the view's top left corner, so
  * drawing code never sees the bars.
  *
  * Screens drawn for exactly 640 x 480 (menus, encounters, puzzles, the
@@ -55,6 +57,7 @@ struct screen {
     int origin_x;       /* left edge of the centred 640 wide area, in the view */
     enum screen_aspect aspect;  /* of the view */
     enum screen_aspect wide;    /* of the output: 16:10 or 16:9 */
+    int fit_4_3;        /* a 4:3 display: the 4:3 view fills the output */
     u8 *base;           /* the output */
     int out_width;      /* the output's width */
     int view_x;         /* the view's left edge in the output */
