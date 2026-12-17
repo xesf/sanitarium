@@ -177,6 +177,8 @@ int screen_load_palette(resource_id id);
 /* sntrm.exe 0x4153F0 Screen_setPaletteGamma: brightens the palette of
  * graphic `id` by `level` (0..), writing 8 bit RGB into `rgb`. */
 void screen_palette_gamma(resource_id id, int level, u8 *rgb);
+/* The palette of `id` brightened by the gamma setting, when it is on. */
+void screen_gamma_level(resource_id id);
 
 /* sntrm.exe 0x432460 Screen_palette_doFade: fades from the current palette
  * to the one of `id` in `steps` steps of `ms` each. The original ran it in

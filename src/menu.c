@@ -230,16 +230,10 @@ static void label(int y, resource_id text)
     text_draw_right(ox(LABEL_X), y, text_get(text));
 }
 
+/* Menu_setup's palette, with the gamma level (screen_load_palette). */
 static void menu_palette(resource_id id)
 {
     screen_load_palette(id);
-    if (g_config.gamma > 0) {
-        u8 rgb[256 * 3];
-
-        memcpy(rgb, g_screen.palette, sizeof(rgb));
-        screen_palette_gamma(id, g_config.gamma, rgb);
-        screen_set_palette(rgb);
-    }
 }
 
 static void menu_tables(resource_id first)

@@ -9,6 +9,7 @@
 
 #include "platform.h"
 #include "screen.h"
+#include "config.h"
 
 struct screen g_screen;
 
@@ -794,7 +795,26 @@ int screen_load_palette(resource_id id)
     }
     screen_fade_stop();
     screen_set_palette(rgb);
+    screen_gamma_level(id);
     return 1;
+}
+
+/* sntrm.exe 0x415360 Screen_setGammaLevel: with the gamma setting on,
+ * the palette of `id` brightened (Screen_setPaletteGamma) over the one
+ * now. The original calls it after nearly every Screen_setPalette (the
+ * scenes, their areas, the puzzles, encounters, titles, the menu), so
+ * screen_load_palette does it here. Its second form, a raw palette with
+ * id 0, is never used: every caller gives an id. */
+void screen_gamma_level(resource_id id)
+{
+    u8 rgb[256 * 3];
+
+    if (g_config.gamma <= 0) {
+        return;
+    }
+    memcpy(rgb, g_screen.palette, sizeof(rgb));
+    screen_palette_gamma(id, g_config.gamma, rgb);
+    screen_set_palette(rgb);
 }
 
 /* sntrm.exe 0x4153F0 Screen_setPaletteGamma. Every channel is scaled so
@@ -841,8 +861,7 @@ static void fade_step(const u8 *from, const u8 *to, int step, int steps)
 
 /* sntrm.exe 0x432460 Screen_palette_doFade. The target is the current
  * palette with the block of `id` laid over it, then brightened by the
- * gamma level (screen_palette_gamma is applied by the caller when the
- * gamma setting is on). The thread did steps + 1 steps; the last one
+ * gamma level. The thread did steps + 1 steps; the last one
  * lands on the target. */
 void screen_fade_to_palette(resource_id id, int steps, int ms)
 {
@@ -851,6 +870,12 @@ void screen_fade_to_palette(resource_id id, int steps, int ms)
     memcpy(to, g_screen.palette, sizeof(to));
     if (!graphic_palette(id, to) || steps <= 0 || ms < 0) {
         return;
+    }
+    /* The original brightens the target even at level 0, where its
+     * rounding lifts each channel by 1 or 2 of 255: not done at 0, so
+     * that the fades land on the palette as stored. */
+    if (g_config.gamma > 0) {
+        screen_palette_gamma(id, g_config.gamma, to);
     }
     memcpy(s_fade.from, g_screen.palette, sizeof(s_fade.from));
     memcpy(s_fade.to, to, sizeof(s_fade.to));
