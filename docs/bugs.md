@@ -94,8 +94,8 @@ left out: they concern ScummVM only.
 
 | Ticket | Chapter | What to check |
 |---|---|---|
-| 13089 | 1 | The interface freezes after climbing the stairs in the first scene. |
-| 13173 | all | The player can move during cut scenes (our cursor gate). |
+| 13089 | 1 | The interface freezes after climbing the stairs in the first scene. Checked: control comes back 25 .. 42 frames after each of the 3 staircases (`--walkthrough=1`). Lead: each stairs script jumps to a bare `RETURN` when its first walk fails, before the lines that give control back (NOTES.md); seen once, not reproduced. |
+| 13173 | all | The player can move during cut scenes. Checked in chapter 1: held Right and Confirm through the stairs do nothing (`--walkthrough=1`). |
 | 13130 | 2 | A crash on an invalid direction in the town. |
 | 13147 | 2 | The town's Easter egg cannot be triggered. |
 | 13577 | 2 | The general store's door is open when it should not be (open in ScummVM). |
