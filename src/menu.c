@@ -138,6 +138,8 @@ static struct {
     int message;            /* g_menu_dword_455C78 */
     int message_ticks;      /* g_menu_dword_456288 */
     int typing;             /* g_menu_dword_455DD8: a save's name */
+    int osk_x, osk_y;       /* the on-screen keyboard's focused key */
+    int osk_lower;          /* its letters in lower case */
     int blink;              /* g_menu_dword_4562C0 */
     int slot;               /* g_savegame_index */
     int prefix_width;       /* g_menu_savegame_prefix_width */
@@ -658,12 +660,139 @@ static void load_choose(int action)
     }
 }
 
+/* Not in the original: an on-screen keyboard for a save's name, shown
+ * while the last device used is a pad (the keyboard types as before).
+ * The directions move over the keys, Confirm types one; the last row
+ * switches case, types a space, erases a letter or saves. Cancel brings
+ * the old name back and Erase (X) takes a letter off, as when typing. */
+#define OSK_COLUMNS 10
+#define OSK_ROWS 5          /* 4 rows of keys and the commands' row */
+#define OSK_KEY_W 28
+#define OSK_KEY_H 25
+#define OSK_X 165           /* the box, in the 640 x 480 menu */
+#define OSK_Y 146
+#define OSK_W 310
+#define OSK_H 184
+
+static const char *const s_osk_keys[4] = { "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ.,'-", "0123456789" };
+
+enum { OSK_CASE, OSK_SPACE, OSK_ERASE, OSK_DONE, OSK_COMMANDS };
+
+static const char *const s_osk_commands[OSK_COMMANDS] = { "Aa", "Space", "Erase", "Done" };
+
+static int osk_shown(void)
+{
+    return s.typing && g_input.last_device == INPUT_DEVICE_PAD;
+}
+
+/* The character of a key, or 0 for the commands' row. */
+static int osk_char(int x, int y)
+{
+    int c;
+
+    if (y >= 4) {
+        return 0;
+    }
+    c = (unsigned char)s_osk_keys[y][x];
+    return s.osk_lower && c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
+static void osk_draw(void)
+{
+    int x0 = ox(OSK_X), y0 = OSK_Y, kx, ky;
+    char line[SAVEGAME_NAME_SIZE + 2];
+
+    screen_fill_rect(x0, y0, OSK_W, OSK_H, 0);
+    text_load_font(MENU_FONT);
+    snprintf(line, sizeof(line), "%s_", s.names[s.slot]);
+    text_draw_centered(x0, y0 + 6, OSK_W, line);
+    for (ky = 0; ky < 4; ky++) {
+        for (kx = 0; kx < OSK_COLUMNS; kx++) {
+            char key[2];
+
+            key[0] = (char)osk_char(kx, ky);
+            key[1] = 0;
+            lit_font(s.osk_x == kx && s.osk_y == ky);
+            text_draw_centered(x0 + 15 + kx * OSK_KEY_W, y0 + 36 + ky * OSK_KEY_H, OSK_KEY_W, key);
+        }
+    }
+    for (kx = 0; kx < OSK_COMMANDS; kx++) {
+        lit_font(s.osk_y == 4 && s.osk_x == kx);
+        text_draw_centered(x0 + 15 + kx * 70, y0 + 36 + 4 * OSK_KEY_H + 8, 70, s_osk_commands[kx]);
+    }
+}
+
+static void osk_type(int c)
+{
+    char *name = s.names[s.slot];
+    size_t n = strlen(name);
+    int right = s.slot % LIST_PAGE >= 6;
+
+    if (n >= SAVEGAME_NAME_SIZE - 1) {
+        return;
+    }
+    /* As Menu_key_savegame: only while the name fits its column. */
+    if (width_of(name) + s.prefix_width + (right ? LIST_RIGHT : LIST_LEFT) < (right ? 630 : 340)) {
+        name[n] = (char)c;
+        name[n + 1] = 0;
+    }
+}
+
+static void save_now(void);
+
+/* Returns 1 when it took the input. */
+static int osk_input(void)
+{
+    int columns;
+
+    if (!osk_shown()) {
+        return 0;
+    }
+    columns = s.osk_y == 4 ? OSK_COMMANDS : OSK_COLUMNS;
+    if (input_pressed(INPUT_LEFT)) {
+        s.osk_x = (s.osk_x + columns - 1) % columns;
+    } else if (input_pressed(INPUT_RIGHT)) {
+        s.osk_x = (s.osk_x + 1) % columns;
+    } else if (input_pressed(INPUT_UP) || input_pressed(INPUT_DOWN)) {
+        int from = s.osk_y;
+
+        s.osk_y = (s.osk_y + (input_pressed(INPUT_UP) ? OSK_ROWS - 1 : 1)) % OSK_ROWS;
+        /* Between the keys and the wider commands: the nearest one. */
+        if (from == 4 && s.osk_y != 4) {
+            s.osk_x = SAN_MIN(s.osk_x * 70 / OSK_KEY_W + 1, OSK_COLUMNS - 1);
+        } else if (from != 4 && s.osk_y == 4) {
+            s.osk_x = SAN_MIN(s.osk_x * OSK_KEY_W / 70, OSK_COMMANDS - 1);
+        }
+    } else if (input_pressed(INPUT_CONFIRM)) {
+        if (s.osk_y < 4) {
+            osk_type(osk_char(s.osk_x, s.osk_y));
+        } else if (s.osk_x == OSK_CASE) {
+            s.osk_lower ^= 1;
+        } else if (s.osk_x == OSK_SPACE) {
+            osk_type(' ');
+        } else if (s.osk_x == OSK_ERASE) {
+            size_t n = strlen(s.names[s.slot]);
+
+            if (n > 0) {
+                s.names[s.slot][n - 1] = 0;
+            }
+        } else {
+            save_now();
+        }
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 /* Typing a save's name (Menu_click_savegame's LABEL_63). */
 static void start_typing(int with_chapter)
 {
     char prefix[16];
 
     s.typing = 1;
+    s.osk_x = 0;
+    s.osk_y = 0;
     memcpy(s.previous, s.names[s.slot], SAVEGAME_NAME_SIZE);
     if (with_chapter) {
         chapter_name(s.names[s.slot]);
@@ -696,6 +825,9 @@ static void typing_input(void)
     char *name = s.names[s.slot];
     int k, text = g_input.text_count > 0;
 
+    if (osk_input()) {
+        return;
+    }
     if (input_pressed(INPUT_ERASE)) {
         size_t n = strlen(name);
 
@@ -755,6 +887,9 @@ static void save_screen(void)
         text_draw_resource(TEXT(0x539));
         at(300, 340);
         text_draw_resource(TEXT(0x53A));
+        if (osk_shown()) {
+            osk_draw();
+        }
     } else {
         list_pager(TEXT(0x538), TEXT(0x53A), TEXT(0x539));
     }
