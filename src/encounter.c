@@ -1521,6 +1521,46 @@ static void arrow_release(int i)
     }
 }
 
+/* Not in the original: for the walkthrough's autoplay, which asks one
+ * keyword as a player picks it. Puts the pad's focus on keyword `number`
+ * (its number, as the scripts name it), scrolling the list to it. 1: in
+ * focus (Confirm asks it); 0: not shown; -1: not now (a line, the box
+ * opening or closing, the script due, or it scrolled). */
+int encounter_focus_keyword(int number)
+{
+    int i, n = 0, at = -1;
+
+    if (!g_world.encounter) {
+        return 0;
+    }
+    /* The script's first run, or its next after an animation, is due
+     * (object_wait 1) until object_wait is 2. */
+    if (s.script_running || s.quit || s.object_wait != 2 || !idle()) {
+        return -1;
+    }
+    for (i = 0; i < KEYWORDS && at < 0; i++) {
+        if (keyword_ok(s.keywords[i]) && (keyword(s.item, s.keywords[i]) & KEYWORD_NUMBER) == number) {
+            at = i;
+        }
+    }
+    if (at < 0) {
+        return 0;
+    }
+    if (at < s.top) {
+        scroll(0);
+        return -1;
+    }
+    for (i = s.top; i < at; i++) {
+        n += keyword_ok(s.keywords[i]);
+    }
+    if (n / 3 >= 8) {
+        scroll(1);
+        return -1;
+    }
+    s.focus = n;
+    return 1;
+}
+
 /* Without a pointer: the directions move the focus over the keywords
  * shown, scrolling at the list's ends; A chooses (or cuts a line short),
  * B leaves as the right button does. */

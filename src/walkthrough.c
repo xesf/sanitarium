@@ -33,13 +33,15 @@ static const struct wt_chapter *const s_chapters[] = {
     &g_wt_chapter6, &g_wt_chapter7, &g_wt_chapter8, &g_wt_chapter9
 };
 
-/* The walkthrough chapter of each scene, from the scenes' object names:
- * 1 the tower (5), 2 the town (6), 3 the courtyard and chapel (7), 4 the
- * circus (8), 5 the laboratory (9), 6 the hive (10), 7 the morgue and
- * cemetery (11), 8 the village and maze (12), 9 the gauntlet to the end
- * (13 .. 17). */
+/* The walkthrough chapter of each scene, from the scenes' object names
+ * and the scenes' order (each one's opcode 0x2B: 5, 6, 7, 8, 15, 14, 9,
+ * 10, 11, 12, 16, 13, 17): 1 the tower (5), 2 the town (6), 3 the
+ * courtyard and chapel (7), 4 the circus (8) with the cave below it (15)
+ * and the mansion (14), 5 the laboratory (9), 6 the hive (10), 7 the
+ * morgue and cemetery (11), 8 the village and maze (12), 9 the gauntlet
+ * to the end (16, 13, 17). */
 static const int s_scene_chapter[SCENE_LAST - SCENE_FIRST + 1] = {
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9, 9
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 4, 9, 9
 };
 
 int walkthrough_chapter_of_scene(int scene)
@@ -136,6 +138,8 @@ static int cond_true(const struct wt_cond *c)
         return rd_s32(p + ACTOR_X1) + rd_s32(p + ACTOR_X2) == c->a
                && rd_s32(p + ACTOR_Y1) + rd_s32(p + ACTOR_Y2) == c->b;
     }
+    case WT_ITEM_COUNT:
+        return script_has_item(g_world.player, c->a, SAN_MAX(c->b, 1));
     case WT_NONE:
     default:
         return 0;
@@ -312,6 +316,10 @@ void walkthrough_panel_draw(void)
 #define TRIES 3                 /* a step's ops at most this many times */
 #define BUG_WAIT 110            /* world frames (6 s) a bug check waits for the game to come back */
 #define CANCEL_EVERY 12         /* frames between presses that leave an encounter */
+#define REPEAT_TRIES 40         /* a WT_REPEAT step's ops at most this many times */
+#define NO_TALK_WAIT 20         /* frames free with no talk before a KEYWORD gives up */
+#define STEER_MAX 40            /* frames the stick holds into a link at most */
+#define STRIKE_REACH 70         /* pixels: an attacker this near is struck (the cave's REACH is 75) */
 #define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
 
 static struct {
@@ -331,6 +339,13 @@ static struct {
     int goal_x, goal_y; /* where a USE_ACTOR walks (the actor moves) */
     int ask;            /* ASK_ALL: the talks ask every keyword before leaving */
     int asked;          /* keywords asked in this step */
+    int steer;          /* a direction + 1 the stick holds; 0 none */
+    int steer_frames;   /* frames it has held it */
+    int steer_tries;    /* TAKE_STAIRS: walks in by the stick */
+    int strike_first, strike_last; /* STRIKE: the attackers; last 0 none */
+    u32 struck;         /* the world frame of the last strike */
+    int ready_frames;   /* how long the player could act, ops done */
+    int script;         /* the last hotspot's script, or -1 */
     int failed;
 } s_auto;
 
@@ -345,14 +360,15 @@ static struct {
  * the player walks it in legs, each as far as the game's walk reaches.
  * The routes keep out of the links' areas but the one they go to. */
 #define GRID 4
-#define GRID_W (1200 / GRID)
-#define GRID_H (1000 / GRID)
+#define GRID_W (2880 / GRID)    /* the widest background (SCN.006) */
+#define GRID_H (1320 / GRID)    /* the tallest (SCN.010) */
 #define LEG_TRIES 32        /* route points tried for one leg */
 #define ROUTE_LEGS 60       /* legs before a walk gives up */
 #define NEAR 3              /* pixels: arrived */
 #define REACHED 6           /* a route ends this near its goal: any point of a grid cell */
 #define MAX_HOPS 4          /* links in one route */
 #define DOORSTEP 12         /* pixels: the floor before a link's point */
+#define LINK_DEEP 48        /* pixels: how far in its area a link's point may lie */
 #define BLOCKED_WAIT 1500   /* frames to wait when no leg goes (an actor in the way) */
 #define BLOCKED_RETRY 10    /* frames between tries then */
 
@@ -428,7 +444,6 @@ static int link_at(int x, int y)
 }
 
 static u8 s_cells[2][GRID_W * GRID_H];  /* by s_optimistic */
-
 static int cell(int n)
 {
     u8 *c = &s_cells[s_optimistic][n];
@@ -436,7 +451,9 @@ static int cell(int n)
     if (*c == CELL_UNKNOWN) {
         int x = (n % GRID_W) * GRID, y = (n / GRID_W) * GRID;
 
-        if (!world_in_scene_rect(x, y) || area_at(x, y) == -1) {
+        /* Past a link the scene's rectangle may be another (the
+         * mansion's floors): only the one he is in counts here. */
+        if ((!s_optimistic && !world_in_scene_rect(x, y)) || area_at(x, y) == -1) {
             *c = CELL_SHUT;
         } else {
             *c = link_at(x, y) >= 0 ? CELL_LINK : s_actors && actor_in_way(x, y) ? CELL_SHUT : CELL_OPEN;
@@ -514,6 +531,26 @@ static int route_reached(int x, int y)
     return best;
 }
 
+/* Whether the search reached the edge of link i's area near its point:
+ * a point deep in the area (the seer's stairs) is not reached itself, as
+ * the search does not go through links. */
+static int link_reached(int link)
+{
+    const struct wt_link *l = &s_auto.ch->links[link];
+    int gx = l->from_x / GRID, gy = l->from_y / GRID, r = LINK_DEEP / GRID, i, j;
+
+    for (j = SAN_MAX(gy - r, 0); j <= gy + r && j < GRID_H; j++) {
+        for (i = SAN_MAX(gx - r, 0); i <= gx + r && i < GRID_W; i++) {
+            int n = j * GRID_W + i;
+
+            if (s_from[n] != 0 && cell(n) == CELL_LINK && link_at(i * GRID, j * GRID) == link) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Whether (x, y) is reached from (sx, sy) in at most `hops` links; the
  * first link to take goes in *first (-1: none, walk straight there). */
 static int route_plan(int sx, int sy, int x, int y, int hops, int *first)
@@ -530,7 +567,7 @@ static int route_plan(int sx, int sy, int x, int y, int hops, int *first)
         return 0;
     }
     for (i = 0; i < n; i++) {
-        reach[i] = route_reached(ch->links[i].from_x, ch->links[i].from_y) >= 0;
+        reach[i] = route_reached(ch->links[i].from_x, ch->links[i].from_y) >= 0 || link_reached(i);
     }
     for (i = 0; i < n; i++) {
         int next;
@@ -609,16 +646,18 @@ static int try_walk(int x, int y, int allowed)
  * when he stands there (or there is none). */
 static int doorstep(int sx, int sy, int *x, int *y)
 {
-    int gx = *x / GRID, gy = *y / GRID, best = -1, best_d = 0x7FFFFFFF, i, j, r = DOORSTEP / GRID + 1;
+    int gx = *x / GRID, gy = *y / GRID, best = -1, best_d = 0x7FFFFFFF, i, j, r = LINK_DEEP / GRID + 1;
 
     s_optimistic = 0;
     route_search(sx, sy);
+    /* The nearest: within DOORSTEP for a point at the area's edge, up to
+     * LINK_DEEP for one deep in it. */
     for (j = gy - r; j <= gy + r; j++) {
         for (i = gx - r; i <= gx + r; i++) {
             int n = j * GRID_W + i, d = (i * GRID - *x) * (i * GRID - *x) + (j * GRID - *y) * (j * GRID - *y);
 
             if (i >= 0 && j >= 0 && i < GRID_W && j < GRID_H && s_from[n] != 0 && cell(n) == CELL_OPEN
-                && d < best_d && d <= DOORSTEP * DOORSTEP) {
+                && d < best_d && d <= LINK_DEEP * LINK_DEEP) {
                 best_d = d;
                 best = n;
             }
@@ -632,6 +671,26 @@ static int doorstep(int sx, int sy, int *x, int *y)
     return 1;
 }
 
+/* Holds the stick from (sx, sy) towards (x, y), in the nearest of the
+ * 8 directions, until a script takes over (walkthrough_autoplay_frame). */
+static int steer_into(int sx, int sy, int x, int y)
+{
+    int dx = x - sx, dy = y - sy, k;
+    int ux = 2 * abs(dx) < abs(dy) ? 0 : dx > 0 ? 1 : dx < 0 ? -1 : 0;
+    int uy = 2 * abs(dy) < abs(dx) ? 0 : dy > 0 ? 1 : dy < 0 ? -1 : 0;
+
+    for (k = 0; k < 8; k++) {
+        if ((ux != 0 || uy != 0) && walk_delta[k][0] == ux && walk_delta[k][1] == uy) {
+            s_auto.steer = k + 1;
+            s_auto.steer_frames = 0;
+            g_input.move_x = (float)ux;     /* from this frame */
+            g_input.move_y = (float)uy;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Starts the next leg towards (x, y), around the other actors where
  * they stand with `actors` (else through them: they move). */
 static int route_leg_actors(int x, int y, int actors)
@@ -639,19 +698,22 @@ static int route_leg_actors(int x, int y, int actors)
     int sx, sy, first, goal_x = x, goal_y = y, end, i, step;
 
     player_feet(&sx, &sy);
-    for (s_actors = actors; s_actors >= 0; s_actors--) {
-        memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
-        s_optimistic = 0;
-        for (i = 0; i <= MAX_HOPS; i++) {   /* the fewest stairs first */
+    /* The fewest stairs first, around the actors or through them: a
+     * detour by the stairs around someone who walks about in a narrow
+     * way (Like I among the flowers) only goes back and forth. */
+    for (i = 0; i <= MAX_HOPS; i++) {
+        for (s_actors = actors; s_actors >= 0; s_actors--) {
+            memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
+            s_optimistic = 0;
             if (route_plan(sx, sy, x, y, i, &first)) {
                 break;
             }
         }
-        if (i <= MAX_HOPS) {
+        if (s_actors >= 0) {
             break;
         }
     }
-    if (s_actors < 0) {
+    if (i > MAX_HOPS) {
         s_actors = 0;
         return 0;
     }
@@ -659,9 +721,25 @@ static int route_leg_actors(int x, int y, int actors)
         goal_x = s_auto.ch->links[first].from_x;
         goal_y = s_auto.ch->links[first].from_y;
         /* To its doorstep first, as a stairs script started while the
-         * player still walks gives up; then the last step in. */
+         * player still walks gives up; then in by the stick, as a player
+         * walks (status 1): the script's walk (opcode 0x13) goes on from
+         * that one, where it does nothing while a path walk (status 2)
+         * goes on. */
         if (doorstep(sx, sy, &goal_x, &goal_y)) {
             first = -1;
+        } else {
+            /* Towards the area's middle: its from point may lie on its
+             * edge (the mansion's cellar stairs). */
+            int a = world_action_index(s_auto.ch->links[first].area);
+
+            if (a >= 0) {
+                const u8 *poly = scene_polygon(&g_world.file,
+                                               rd_s32(scene_action(&g_world.file, a) + ACTION_POLYGON));
+
+                goal_x = (rd_s32(poly + POLYGON_RECT) + rd_s32(poly + POLYGON_RECT + 8)) / 2;
+                goal_y = (rd_s32(poly + POLYGON_RECT + 4) + rd_s32(poly + POLYGON_RECT + 12)) / 2;
+            }
+            return steer_into(sx, sy, goal_x, goal_y);
         }
     } else {
         first = link_at(x, y);  /* a walk to the stairs themselves */
@@ -684,6 +762,13 @@ static int route_leg_actors(int x, int y, int actors)
     }
     step = SAN_MAX(s_route_len / LEG_TRIES, 1);
     for (i = 0; i < s_route_len - 1; i += step) {
+        if (try_walk((s_route[i] % GRID_W) * GRID, (s_route[i] / GRID_W) * GRID, first)) {
+            return 1;
+        }
+    }
+    /* Then each point of the stretch before the first one tried from
+     * the start: around a narrow corner only a short leg goes. */
+    for (i = SAN_MAX(s_route_len - 1 - 2 * step, 0); step > 1 && i < s_route_len - 1; i++) {
         if (try_walk((s_route[i] % GRID_W) * GRID, (s_route[i] / GRID_W) * GRID, first)) {
             return 1;
         }
@@ -767,7 +852,8 @@ static int player_ready(void)
         return 0;
     }
     status = player_status();
-    return status == ACTOR_STATUS_ENABLED || status == ACTOR_STATUS_IDLE;
+    /* 14: standing, among the scene statuses (the cave's water). */
+    return status == ACTOR_STATUS_ENABLED || status == ACTOR_STATUS_IDLE || status == ACTOR_STATUS_14;
 }
 
 static void press(int action)
@@ -833,14 +919,19 @@ static void next_step(void)
     s_auto.op = s_auto.phase = s_auto.tries = s_auto.since = s_auto.ops_done = 0;
     s_auto.wait = 0;
     s_auto.ask = s_auto.asked = 0;
+    s_auto.steer_tries = 0;
     s_auto.walking = s_auto.legs = s_auto.approached = 0;  /* a walk the last step left */
+    s_auto.strike_first = s_auto.strike_last = 0;
+    s_auto.ready_frames = 0;
+    s_auto.script = -1;
 }
 
 static const char *op_name(enum wt_op_kind kind)
 {
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
-        "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all"
+        "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all", "keyword",
+        "strike", "area wait"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -852,9 +943,11 @@ static const char *op_name(enum wt_op_kind kind)
 static int walk_step(int x, int y)
 {
     if (s_auto.walking) {
-        int px, py;
+        int px, py, st = player_status();
 
-        if (player_status() == ACTOR_STATUS_WALKING_PATH || player_status() == ACTOR_STATUS_WALKING) {
+        /* 12 and 13 are the scene statuses' walks (the cave's water). */
+        if (st == ACTOR_STATUS_WALKING_PATH || st == ACTOR_STATUS_WALKING || st == ACTOR_STATUS_12
+            || st == ACTOR_STATUS_13) {
             return 0;
         }
         s_auto.walking = 0;
@@ -943,11 +1036,12 @@ static int approach(int area, int index)
 {
     int script, x, y;
 
+    script = area ? rd_s32(scene_action(&g_world.file, index) + ACTION_SCRIPT)
+                  : rd_s32(scene_object(&g_world.file, index) + OBJ_SCRIPT);
+    s_auto.script = script;
     if (s_auto.approached) {
         return 1;
     }
-    script = area ? rd_s32(scene_action(&g_world.file, index) + ACTION_SCRIPT)
-                  : rd_s32(scene_object(&g_world.file, index) + OBJ_SCRIPT);
     if (script_walk_target(script, &x, &y)) {
         int r = walk_step(x, y);
 
@@ -972,8 +1066,8 @@ static int do_op(const struct wt_op *o)
     case WT_USE_AREA:
     case WT_USE_OBJECT:
         area = o->kind == WT_USE_AREA;
-        if (!player_ready()) {
-            return 0;
+        if (!player_ready() || (area && !area_on(o->a))) {
+            return 0;   /* an area is there to pick only while its flags hold */
         }
         if ((index = hotspot(area, o->a)) < 0) {
             return 1;
@@ -1104,9 +1198,54 @@ static int do_op(const struct wt_op *o)
             fail("no such link in the chapter");
             return 1;
         }
-        if (walk_step(ch->links[i].from_x, ch->links[i].from_y) < 0) {
-            fail("no way to the stairs");
-            return 1;
+        if (s_auto.phase == 0) {
+            int r = walk_step(ch->links[i].from_x, ch->links[i].from_y);
+
+            if (r < 0) {
+                fail("no way to the stairs");
+                return 1;
+            }
+            if (r > 0) {
+                s_auto.phase = 1;   /* there, and its script gave up */
+            }
+            return 0;
+        }
+        /* A script that walks the player on (opcode 0x13) gives up while
+         * a path's walk goes on (chapter 2's portal): out to the
+         * doorstep, then in by the stick, as a player walks. */
+        if (s_auto.steer || !player_ready()) {
+            return 0;
+        }
+        if (s_auto.phase == 1 || s_auto.phase == 3) {
+            int px, py;
+
+            if (s_auto.phase == 3 && ++s_auto.steer_tries > TRIES) {
+                fail("the stairs' script never took over");
+                return 1;
+            }
+            player_feet(&px, &py);
+            s_auto.goal_x = ch->links[i].from_x;
+            s_auto.goal_y = ch->links[i].from_y;
+            if (!doorstep(px, py, &s_auto.goal_x, &s_auto.goal_y)) {
+                fail("no doorstep to the stairs");
+                return 1;
+            }
+            s_auto.phase = 2;
+        }
+        if (s_auto.phase == 2) {
+            int r = walk_step(s_auto.goal_x, s_auto.goal_y), px, py;
+
+            if (r < 0) {
+                fail("no way to the stairs' doorstep");
+                return 1;
+            }
+            if (r == 0) {
+                return 0;
+            }
+            player_feet(&px, &py);
+            steer_into(px, py, ch->links[i].from_x, ch->links[i].from_y);
+            s_auto.walking = 1;
+            s_auto.phase = 3;
         }
         return 0;
     }
@@ -1127,14 +1266,45 @@ static int do_op(const struct wt_op *o)
         g_input.last_device = INPUT_DEVICE_PAD;
         return 0;
     case WT_PART:
-        if (puzzle_current() < 0 && step_done(s_auto.ch, &s_auto.ch->steps[s_auto.step])) {
-            return 1;   /* it ended as the step wanted (a game won early) */
+        if (puzzle_current() < 0 && (player_ready() || step_done(s_auto.ch, &s_auto.ch->steps[s_auto.step]))) {
+            return 1;   /* it ended already (a game won or lost early) */
         }
         if (puzzle_current() < 0 || !game_takes_clicks()) {
             return 0;
         }
         puzzle_focus_part(o->a);
         press(INPUT_CONFIRM);
+        return 1;
+    case WT_KEYWORD: {
+        int r;
+
+        if (!g_world.encounter) {
+            /* No talk opened (a first use may only remark on it): this
+             * try ends, and the step's next one uses it again. */
+            if (player_ready() && ++s_auto.phase > NO_TALK_WAIT) {
+                printf("  frame %u: no talk opened for keyword %d\n", (unsigned)g_world.frames, o->a);
+                s_auto.op = WT_OPS;
+                s_auto.phase = 0;
+                s_auto.wait = SETTLE;
+            }
+            return 0;
+        }
+        s_auto.phase = 0;
+        if ((r = encounter_focus_keyword(o->a)) < 0) {
+            return 0;
+        }
+        if (r == 0) {
+            fail("the keyword is not shown in the talk");
+            return 1;
+        }
+        press(INPUT_CONFIRM);
+        return 1;
+    }
+    case WT_AREA_WAIT:
+        return area_on(o->a);
+    case WT_STRIKE:
+        s_auto.strike_first = o->a;
+        s_auto.strike_last = o->b;
         return 1;
     case WT_WAIT:
         if (s_auto.phase < o->a) {
@@ -1146,6 +1316,70 @@ static int do_op(const struct wt_op *o)
     case WT_END:
     default:
         return 1;
+    }
+}
+
+/* STRIKE: one of the attackers shown in reach is used, as a player
+ * picks it, while the player stands or walks under his control. 1 when
+ * one was. */
+static int strike(void)
+{
+    int px, py, i, st = player_status();
+
+    if (s_auto.strike_last <= 0 || s_auto.struck == g_world.frames || cursor_hidden() || g_world.encounter
+        || g_world.busy
+        || (st != ACTOR_STATUS_ENABLED && st != ACTOR_STATUS_IDLE && st != ACTOR_STATUS_12
+            && st != ACTOR_STATUS_13 && st != ACTOR_STATUS_14 && st != ACTOR_STATUS_WALKING_PATH)) {
+        return 0;
+    }
+    player_feet(&px, &py);
+    for (i = s_auto.strike_first; i <= s_auto.strike_last && i < scene_actor_count(&g_world.file); i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+        int dx = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2) - px;
+        int dy = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2) - py;
+        int s = rd_s32(a + ACTOR_STATUS);
+
+        if ((rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && (s == ACTOR_STATUS_14 || s == ACTOR_STATUS_15)
+            && dx * dx + dy * dy < STRIKE_REACH * STRIKE_REACH) {
+            printf("  frame %u: strike actor %d\n", (unsigned)g_world.frames, i);
+            world_use_hotspot(i, WORLD_HIT_ACTOR);
+            s_auto.struck = g_world.frames;
+            s_auto.walking = s_auto.legs = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whether the step still has a puzzle's part to press (or a wait
+ * between presses). */
+static int presses_left(const struct wt_step *st)
+{
+    int i;
+
+    for (i = s_auto.op; i < WT_OPS && st->ops[i].kind != WT_END; i++) {
+        if (st->ops[i].kind == WT_PART || st->ops[i].kind == WT_OPEN_PUZZLE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The step's next op, as far as it goes this frame. */
+static void run_op(const struct wt_step *st)
+{
+    if (s_auto.since > STEP_TIMEOUT) {
+        fail("timed out doing its actions");
+        next_step();
+        return;
+    }
+    if (do_op(&st->ops[s_auto.op])) {
+        const struct wt_op *o = &st->ops[s_auto.op];
+
+        printf("  frame %u: %s %d %d\n", (unsigned)g_world.frames, op_name(o->kind), o->a, o->b);
+        s_auto.op++;
+        s_auto.phase = 0;
+        s_auto.wait = SETTLE;
     }
 }
 
@@ -1161,6 +1395,16 @@ int walkthrough_autoplay_frame(void)
     g_input.down &= ~s_auto.release;
     s_auto.release = 0;
     s_auto.frame++;
+    if (s_auto.steer) {
+        /* Let go once a script took over, or the walk stopped. */
+        if (cursor_hidden() || ++s_auto.steer_frames > STEER_MAX
+            || (s_auto.steer_frames > SETTLE && player_status() != ACTOR_STATUS_WALKING)) {
+            s_auto.steer = 0;
+        } else {
+            g_input.move_x = (float)walk_delta[s_auto.steer - 1][0];
+            g_input.move_y = (float)walk_delta[s_auto.steer - 1][1];
+        }
+    }
     if (s_auto.failed) {
         s_auto.active = 0;
         return -1;
@@ -1170,6 +1414,21 @@ int walkthrough_autoplay_frame(void)
         printf("walkthrough: chapter %d done at frame %u, scene %d\n", s_auto.ch->number,
                (unsigned)g_world.frames, g_world.scene);
         return 1;
+    }
+    if (strike()) {
+        s_auto.wait = SETTLE;
+        return 0;
+    }
+    /* A KEYWORD op asks its keyword in the talk, in place of leaving it. */
+    st = &s_auto.ch->steps[s_auto.step];
+    if (g_world.encounter && s_auto.op < WT_OPS && st->ops[s_auto.op].kind == WT_KEYWORD) {
+        s_auto.since++;
+        if (s_auto.wait > 0) {
+            s_auto.wait--;
+        } else {
+            run_op(st);
+        }
+        return 0;
     }
     /* An encounter the steps started (a talk, the files): leave it, as B
      * does, once its line ends. With ASK_ALL, every keyword is asked
@@ -1191,6 +1450,15 @@ int walkthrough_autoplay_frame(void)
         return 0;
     }
     st = &s_auto.ch->steps[s_auto.step];
+    /* A puzzle the step has no more presses for (a game drawn, or one a
+     * talk opens again) is left, as B does; not while it hides the
+     * cursor (the clock's hand turning to the hour pressed). */
+    if (puzzle_current() >= 0 && !presses_left(st)) {
+        if (s_auto.frame % (4 * CANCEL_EVERY) == 0 && !cursor_hidden()) {
+            press(INPUT_CANCEL);
+        }
+        return 0;
+    }
     s_auto.since++;
     if (s_auto.op == 0 && s_auto.phase == 0 && s_auto.tries == 0 && st->kind != WT_BUG_CHECK
         && step_done(s_auto.ch, st)) {
@@ -1203,19 +1471,14 @@ int walkthrough_autoplay_frame(void)
         return 0;
     }
     if (s_auto.op < WT_OPS && st->ops[s_auto.op].kind != WT_END) {
-        if (s_auto.since > STEP_TIMEOUT) {
-            fail("timed out doing its actions");
+        if (st->kind == WT_REPEAT && s_auto.tries > 0 && step_done(s_auto.ch, st) && player_ready()) {
+            /* A round that began before the last one's result showed. */
+            printf("walkthrough: step %d \"%s\" PASS at frame %u\n", s_auto.step + 1, st->text,
+                   (unsigned)g_world.frames);
             next_step();
             return 0;
         }
-        if (do_op(&st->ops[s_auto.op])) {
-            const struct wt_op *o = &st->ops[s_auto.op];
-
-            printf("  frame %u: %s %d %d\n", (unsigned)g_world.frames, op_name(o->kind), o->a, o->b);
-            s_auto.op++;
-            s_auto.phase = 0;
-            s_auto.wait = SETTLE;
-        }
+        run_op(st);
         return 0;
     }
     /* Every op done: the step passes once its condition holds and the
@@ -1245,11 +1508,19 @@ int walkthrough_autoplay_frame(void)
         next_step();
         return 0;
     }
-    if (player_ready() && puzzle_current() < 0) {
-        if (++s_auto.tries < TRIES) {
+    s_auto.ready_frames = player_ready() && puzzle_current() < 0
+                          && (s_auto.script <= 0 || !script_in_queue(s_auto.script)) ? s_auto.ready_frames + 1 : 0;
+    /* Not while the hotspot's script goes on with the cursor shown (the
+     * clock's, after its puzzle, waits for a sound). */
+    if (s_auto.ready_frames > SETTLE) {
+        s_auto.ready_frames = 0;
+        if (++s_auto.tries < (st->kind == WT_REPEAT ? REPEAT_TRIES : TRIES)) {
             s_auto.op = 0;
             s_auto.ops_done = 0;
             s_auto.wait = SETTLE;
+            if (st->kind == WT_REPEAT) {
+                s_auto.since = 0;   /* each round has the whole time */
+            }
             return 0;
         }
         fail("its condition never held");

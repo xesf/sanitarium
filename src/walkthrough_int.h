@@ -20,7 +20,8 @@ enum wt_cond_kind {
     WT_PLAYER_FREE,     /* the player can act: cursor shown, no script holds him */
     WT_AREA_ON,         /* action area id a can still be used (its game flags hold) */
     WT_PLAYER_IN,       /* the player's feet are in walkable area id a */
-    WT_PLAYER_AT        /* the player's feet are at (a, b) */
+    WT_PLAYER_AT,       /* the player's feet are at (a, b) */
+    WT_ITEM_COUNT       /* the player carries item a, at least b of it */
 };
 
 struct wt_cond {
@@ -45,7 +46,12 @@ enum wt_op_kind {
     WT_HOLD,            /* hold actions mask a while a script holds the player (the
                          * cursor hidden), from the next frame until he is free */
     WT_USE_ACTOR,       /* use actor a (a talk with someone who walks about) */
-    WT_ASK_ALL          /* the step's talks ask about every keyword before leaving */
+    WT_ASK_ALL,         /* the step's talks ask about every keyword before leaving */
+    WT_KEYWORD,         /* in the talk that opens, ask keyword number a (when none
+                         * opens, as a first use may only remark, the try ends) */
+    WT_STRIKE,          /* from now to the step's end, use actors a .. b (they
+                         * attack) whenever one is shown in reach of the player */
+    WT_AREA_WAIT        /* wait until action area id a can be used (its flags hold) */
 };
 
 struct wt_op {
@@ -64,6 +70,7 @@ struct wt_op {
 #define AREA_ON(id)         { WT_AREA_ON, (id), 0 }
 #define PLAYER_IN(id)       { WT_PLAYER_IN, (id), 0 }
 #define PLAYER_AT(x, y)     { WT_PLAYER_AT, (x), (y) }
+#define ITEM_COUNT(i, n)    { WT_ITEM_COUNT, (i), (n) }
 #define USE_AREA(id)        { WT_USE_AREA, (id), 0 }
 #define USE_OBJECT(id)      { WT_USE_OBJECT, (id), 0 }
 #define ITEM_ON_AREA(i, id) { WT_ITEM_ON_AREA, (i), (id) }
@@ -76,6 +83,9 @@ struct wt_op {
 #define HOLD(mask)          { WT_HOLD, (mask), 0 }
 #define USE_ACTOR(n)        { WT_USE_ACTOR, (n), 0 }
 #define ASK_ALL             { WT_ASK_ALL, 0, 0 }
+#define KEYWORD(n)          { WT_KEYWORD, (n), 0 }
+#define STRIKE(a, b)        { WT_STRIKE, (a), (b) }
+#define AREA_WAIT(id)       { WT_AREA_WAIT, (id), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
 #define WT_OPS 24
@@ -87,7 +97,9 @@ struct wt_op {
 enum {
     WT_REQUIRED = 0,
     WT_OPTIONAL = 1,            /* talks and extras: the chapter goes on without it */
-    WT_BUG_CHECK = 2
+    WT_BUG_CHECK = 2,
+    WT_REPEAT = 3               /* required, and its actions run until its condition
+                                 * holds (a game of chance), up to REPEAT_TRIES times */
 };
 
 struct wt_step {

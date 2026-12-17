@@ -62,6 +62,10 @@ int encounter_item_count(void);
 u8 *encounter_items(void);
 int encounter_variable_count(void);
 
+/* Not in the original (the walkthrough's autoplay): the pad's focus on
+ * keyword `number`. 1 in focus, 0 not shown, -1 not now. */
+int encounter_focus_keyword(int number);
+
 /* Show the lines' text (cfgShowEncounterSubtitles). */
 extern int g_encounter_subtitles;
 
