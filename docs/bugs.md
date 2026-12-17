@@ -1,0 +1,99 @@
+# Bugs of the original
+
+Bugs that players of the original game run into. We aim to fix each one;
+the walkthrough runs (`docs/walkthrough.md`) check the ones they can
+reach. A fix is marked in the code:
+
+```c
+/* Original bug: <what goes wrong>. Fixed: <how>.
+ * Also found by the ScummVM Asylum engine (<file or commit>). */
+```
+
+ScummVM's Asylum engine may be read only to learn about one of these bugs,
+and a fix it inspired credits it.
+
+| Status | Meaning |
+|---|---|
+| open | not reproduced or fixed yet |
+| fixed | fixed, with how it was checked |
+| not ours | the bug cannot happen in this engine, and why |
+
+## Players' reports
+
+### Chapter 2: buildings no longer open (open)
+
+After a while in the town, walls and roofs stop fading out when Max walks
+up to a building, so he cannot enter any of them and the game cannot go
+on. The original's 1.01 patch fixed it (the version shows with "v"); our
+data is from the GOG release. Check that we behave as 1.01: the fade of
+the buildings' objects (the action areas' scripts and the objects'
+fades) after long play and after loading.
+
+### Chapter 3: the water control box before Morgan's door (open)
+
+Using the control box (looking at it or using an item on it) before the
+door of Dr. Morgan's office was ever opened: the cursor goes away and the
+game waits forever, as in a cut scene. A save made then has lost the
+box's hotspot. Check the box's and the door's scripts: a script waiting
+on something the closed door never does.
+
+### Chapter 3: the record player stops (open)
+
+Sometimes the record player's hotspot goes away, or a record put on it
+never plays and the game waits. Taking a record off and putting another
+on seems to cause it; swapping records directly much less. If the man
+with the fish keeps dancing, the control box cannot be reached. Check
+the phonograph's scripts for a state they can leave unfinished.
+
+### Chapter 5: the chalkboard letters (open)
+
+Moving letters in the bottom row before every letter was brought down:
+a letter's hotspot goes away and it never comes down. Bringing all the
+letters down first avoids it. Check the boards puzzle (src/puzzles/
+boards.c) for that order.
+
+### Chapter 5: the microphone forgets the words (open)
+
+After the message on the board is solved, the door's microphone can show
+an empty dialogue, as if the clues were never found. Unknown cause:
+check which flags or encounter variables the board sets and the
+microphone reads, and whether a load or the order of the steps loses
+them.
+
+### Chapter 8: the angel statue (open)
+
+Max sometimes does not put the angel statue together although every part
+is held. Saving and loading on the spot makes it work, so some state
+outside the save file is stale. Check what the statue's script tests.
+
+### The cinematics list (open)
+
+The menu's cinematics screen counts 49 movies, but there are only 40
+files (no Mov011, 014, 018, 024, 030 .. 032, 038, 040 in our data). Our
+list shows only the movies marked as seen, so a missing one is never
+listed. But the church entrance movie, seen in chapter 3, is reported as
+never playable from the menu: check that the "seen" mark is set for the
+movie that played, under the number the menu uses. Movies 31 .. 33 are
+parts of Mov029.
+
+### Saving after the end (open)
+
+After the end credits the menu still offered Save, and that save loads
+as a black screen. Our menu saves only while a game runs (`s.game`), and
+the end credits leave no game: check it at the end of the walkthrough's
+last chapter.
+
+## Found by us
+
+- `actor.c`: an animation missing from the actor's graphics.
+- `world.c`: an object at 0 frames a second divided by zero.
+- `walk.c`: the walkable area test.
+- `text.c`: a first word wider than the line.
+
+See each place in the code for the details.
+
+### The cursor stays hidden (open)
+
+`SCN.011` script 49 and `SCN.015` script 36 have `RETURN` before
+`SHOW_CURSOR`, so the cursor stays hidden after them; the Enhanced
+release swaps the two (docs/releases.md). Not fixed in our engine yet.
