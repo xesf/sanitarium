@@ -320,6 +320,7 @@ void walkthrough_panel_draw(void)
 #define NO_TALK_WAIT 20         /* frames free with no talk before a KEYWORD gives up */
 #define STEER_MAX 40            /* frames the stick holds into a link at most */
 #define STRIKE_REACH 70         /* pixels: an attacker this near is struck (the cave's REACH is 75) */
+#define STUCK_MAX 8             /* dead ends a step's routes keep out of */
 #define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
 
 static struct {
@@ -339,6 +340,8 @@ static struct {
     int goal_x, goal_y; /* where a USE_ACTOR walks (the actor moves) */
     int ask;            /* ASK_ALL: the talks ask every keyword before leaving */
     int asked;          /* keywords asked in this step */
+    int stuck_x[STUCK_MAX], stuck_y[STUCK_MAX]; /* where no leg started, this step */
+    int stuck;          /* how many */
     int steer;          /* a direction + 1 the stick holds; 0 none */
     int steer_frames;   /* frames it has held it */
     int steer_tries;    /* TAKE_STAIRS: walks in by the stick */
@@ -371,6 +374,7 @@ static struct {
 #define LINK_DEEP 48        /* pixels: how far in its area a link's point may lie */
 #define BLOCKED_WAIT 1500   /* frames to wait when no leg goes (an actor in the way) */
 #define BLOCKED_RETRY 10    /* frames between tries then */
+#define STEP_ASIDE 24       /* pixels a player steps away from someone beside him */
 
 enum { CELL_UNKNOWN, CELL_OPEN, CELL_LINK, CELL_SHUT };
 
@@ -444,6 +448,22 @@ static int link_at(int x, int y)
 }
 
 static u8 s_cells[2][GRID_W * GRID_H];  /* by s_optimistic */
+static short s_area[2][GRID_W * GRID_H]; /* the area of a known cell */
+
+/* Whether (x, y) is by a point where the player stood and no leg
+ * started (a polygon's corner a grid cell hides). */
+static int dead_end(int x, int y)
+{
+    int i;
+
+    for (i = 0; i < s_auto.stuck; i++) {
+        if (abs(x - s_auto.stuck_x[i]) <= GRID && abs(y - s_auto.stuck_y[i]) <= GRID) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int cell(int n)
 {
     u8 *c = &s_cells[s_optimistic][n];
@@ -451,12 +471,14 @@ static int cell(int n)
     if (*c == CELL_UNKNOWN) {
         int x = (n % GRID_W) * GRID, y = (n / GRID_W) * GRID;
 
+        s_area[s_optimistic][n] = (short)area_at(x, y);
         /* Past a link the scene's rectangle may be another (the
          * mansion's floors): only the one he is in counts here. */
-        if ((!s_optimistic && !world_in_scene_rect(x, y)) || area_at(x, y) == -1) {
+        if ((!s_optimistic && !world_in_scene_rect(x, y)) || s_area[s_optimistic][n] == -1) {
             *c = CELL_SHUT;
         } else {
-            *c = link_at(x, y) >= 0 ? CELL_LINK : s_actors && actor_in_way(x, y) ? CELL_SHUT : CELL_OPEN;
+            *c = link_at(x, y) >= 0 ? CELL_LINK
+                 : (s_actors && actor_in_way(x, y)) || dead_end(x, y) ? CELL_SHUT : CELL_OPEN;
         }
     }
     return *c;
@@ -467,6 +489,25 @@ static int node_of(int x, int y)
     x = SAN_CLAMP((x + GRID / 2) / GRID, 0, GRID_W - 1);
     y = SAN_CLAMP((y + GRID / 2) / GRID, 0, GRID_H - 1);
     return y * GRID_W + x;
+}
+
+/* Whether the pixels between the nodes c and n, in two areas, are floor
+ * too: two areas that only touch at a corner leave a one pixel gap, which
+ * no walk crosses (the church's front hall and the way to the tree). */
+static int areas_meet(int c, int n)
+{
+    int x0 = (c % GRID_W) * GRID, y0 = (c / GRID_W) * GRID;
+    int dx = (n % GRID_W) * GRID - x0, dy = (n / GRID_W) * GRID - y0, k;
+
+    if (s_area[s_optimistic][c] == s_area[s_optimistic][n]) {
+        return 1;
+    }
+    for (k = 1; k < GRID; k++) {
+        if (area_at(x0 + dx * k / GRID, y0 + dy * k / GRID) == -1) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /* The search from (sx, sy): every node it reaches, s_from set. Link
@@ -500,6 +541,9 @@ static void route_search(int sx, int sy)
             /* No corners cut on a diagonal. */
             if (walk_delta[d][0] != 0 && walk_delta[d][1] != 0
                 && (cell(c / GRID_W * GRID_W + nx) == CELL_SHUT || cell(ny * GRID_W + c % GRID_W) == CELL_SHUT)) {
+                continue;
+            }
+            if (!areas_meet(c, n)) {
                 continue;
             }
             s_from[n] = c + 1;
@@ -919,6 +963,7 @@ static void next_step(void)
     s_auto.op = s_auto.phase = s_auto.tries = s_auto.since = s_auto.ops_done = 0;
     s_auto.wait = 0;
     s_auto.ask = s_auto.asked = 0;
+    s_auto.stuck = 0;
     s_auto.steer_tries = 0;
     s_auto.walking = s_auto.legs = s_auto.approached = 0;  /* a walk the last step left */
     s_auto.strike_first = s_auto.strike_last = 0;
@@ -935,6 +980,30 @@ static const char *op_name(enum wt_op_kind kind)
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
+}
+
+/* A short walk from (px, py) a way no one stands in: someone who stops
+ * beside the player (Lumpy after his talk) keeps every step towards him
+ * from starting (Actor_canMoveCheckActors), and the route may go by him. */
+static int step_aside(int px, int py)
+{
+    int d;
+
+    for (d = 0; d < 8; d++) {
+        int x = px + walk_delta[d][0] * STEP_ASIDE, y = py + walk_delta[d][1] * STEP_ASIDE;
+
+        if (actor_clear_of_others(g_world.player, px, py, d) && walk_find_path(g_world.player, x, y)
+            && rd_s32(scene_path(&g_world.file, g_world.player) + PATH_COUNT) == 1) {
+            walk_path_set(g_world.player, 0, 0);
+            if (actor_walk_to(g_world.player, x, y, 0)) {
+                s_auto.walking = 1;
+                s_auto.leg_x = px;
+                s_auto.leg_y = py;
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /* Does op `o`: returns 1 when it is done (it may take a few frames). */
@@ -955,6 +1024,9 @@ static int walk_step(int x, int y)
         if (px == s_auto.leg_x && py == s_auto.leg_y && s_auto.blocked < BLOCKED_WAIT) {
             /* The leg went nowhere: someone stands in the way. */
             s_auto.blocked += BLOCKED_RETRY;
+            if (step_aside(px, py)) {
+                return 0;
+            }
             s_auto.legs--;
             s_auto.wait = BLOCKED_RETRY;
             return 0;
@@ -975,8 +1047,21 @@ static int walk_step(int x, int y)
         return -1;
     }
     if (!route_leg(x, y)) {
-        /* No leg starts: someone may stand in a narrow way. He moves on
-         * now and then; a player waits for him. */
+        int px, py;
+
+        /* No leg starts: he may stand on an area's very edge, where only
+         * a step inwards goes (knocked there in chapter 2's fight). */
+        player_feet(&px, &py);
+        if (s_auto.blocked == 0 && s_auto.stuck < STUCK_MAX) {
+            s_auto.stuck_x[s_auto.stuck] = px;
+            s_auto.stuck_y[s_auto.stuck++] = py;
+        }
+        if (s_auto.blocked == 0 && step_aside(px, py)) {
+            s_auto.blocked = BLOCKED_RETRY;
+            return 0;
+        }
+        /* Or someone may stand in a narrow way. He moves on now and
+         * then; a player waits for him. */
         if (s_auto.blocked < BLOCKED_WAIT) {
             s_auto.blocked += BLOCKED_RETRY;
             s_auto.legs--;
