@@ -83,6 +83,37 @@ as a black screen. Our menu saves only while a game runs (`s.game`), and
 the end credits leave no game: check it at the end of the walkthrough's
 last chapter.
 
+## From ScummVM's tracker
+
+ScummVM's Asylum tickets, sorted by their titles only (the tracker's
+pages could not be read here). Most could be bugs of ScummVM's own
+code rather than of the original; each is something our engine could
+get wrong too, so the walkthrough runs check it. The tickets about
+detection, versions, save thumbnails, start-up crashes and blitting are
+left out: they concern ScummVM only.
+
+| Ticket | Chapter | What to check |
+|---|---|---|
+| 13089 | 1 | The interface freezes after climbing the stairs in the first scene. |
+| 13173 | all | The player can move during cut scenes (our cursor gate). |
+| 13130 | 2 | A crash on an invalid direction in the town. |
+| 13147 | 2 | The town's Easter egg cannot be triggered. |
+| 13577 | 2 | The general store's door is open when it should not be (open in ScummVM). |
+| 13185 | 2 to 3 | A movie between chapters 2 and 3 was missing. |
+| 13109 | 3 | The fountain is not triggered. |
+| 13558 | 4 | The bodies in the water animate faster than in the original. |
+| 16653 | all | Animations faster than in the original (our object timing). |
+| 13853 | 6 | A crash in the furnace room of the hive. |
+| 13145 | 7 | The magnifying glass is drawn corrupted (open in ScummVM). |
+| 16967 | ? | The game stops responding while talking to Timber. |
+| 13143 | ? | "A strange apparition": something shows that should not. |
+| 13136 | all | The player yawns (the idle animation) during play. |
+| 13135 | all | A subtitle line shows twice. |
+| 17044 | all | The encounter's cursor still shows after the encounter. |
+| 14059 | all | Holding Escape skips only one line of dialogue. |
+| 13912 | all | The effects volume also changes the voices' volume. |
+| 13579 | all | Hot keys behave inconsistently. |
+
 ## Found by us
 
 - `actor.c`: an animation missing from the actor's graphics.
