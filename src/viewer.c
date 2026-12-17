@@ -252,6 +252,8 @@ static void viewer_step_scene(struct viewer *v, int step)
  * Scene_updateScreen (0x40B297) does when g_sceneFlag1 is set: the
  * palette from black over 100 steps of 10 ms, blocking in the original.
  * Returns 0 to quit. */
+static void viewer_scene_speech(int scene);
+
 static int viewer_follow_world(struct viewer *v, int headless)
 {
     if (g_world.next_scene < 0) {
@@ -267,6 +269,7 @@ static int viewer_follow_world(struct viewer *v, int headless)
             viewer_scene_title();
         }
         viewer_center(v);
+        viewer_scene_speech(scene);
     }
     if (g_world.scene_flag1) {
         static const u8 black[256 * 3];
@@ -614,6 +617,7 @@ static int viewer_wants_menu(void)
 /* Game_playIntro's line, after the opening movie: nothing moves until
  * it ends (the original waits in a loop); Skip ends it. */
 static int s_intro_voice;
+static resource_id s_intro_sound;   /* the line waited for */
 static u32 s_intro_start;   /* the wait's clock when the line began */
 
 /* Not in the original, which shows no text over black. Its text is in
@@ -671,15 +675,37 @@ static int viewer_intro_wait(u32 now)
         s_intro_voice = 2;
     }
     sound_clock(now);   /* the sounds' time, without output */
-    if (!sound_is_playing(SOUND_INTRO_VOICE) || input_pressed(INPUT_SKIP)) {
-        sound_stop(SOUND_INTRO_VOICE);
+    if (!sound_is_playing(s_intro_sound) || input_pressed(INPUT_SKIP)) {
+        sound_stop(s_intro_sound);
         s_intro_voice = 0;
-        printf("new game: the opening line ends\n");
+        printf("%s ends\n", s_intro_sound == SOUND_INTRO_VOICE ? "new game: the opening line"
+                                                                 : "the scene's opening line");
         return 0;
     }
     screen_clear(0);
-    viewer_intro_caption(now - s_intro_start);
+    if (s_intro_sound == SOUND_INTRO_VOICE) {
+        viewer_intro_caption(now - s_intro_start);
+    } else {
+        speech_draw(0);     /* not in the original: its subtitle */
+    }
     return 1;
+}
+
+/* sntrm.exe 0x40E750 Scene_playIntroSpeech, at the end of Scene_load:
+ * scenes 7, 9 and 11 open with a line over black, waited for (the
+ * original waits in a loop, its palette black; Skip ends it here, and
+ * its subtitle shows). Only on a scene change: a --scene start or a
+ * load goes straight in. */
+static void viewer_scene_speech(int scene)
+{
+    int offset = scene == 7 ? 3 : scene == 9 ? 6 : scene == 11 ? 7 : -1;
+
+    if (offset < 0) {
+        return;
+    }
+    s_intro_sound = speech_play_scene(4, offset);
+    s_intro_voice = s_intro_sound != 0;
+    printf("scene %d: its opening line\n", scene);
 }
 
 /* sntrm.exe 0x415830 Game_restart, 0x41B970 Game_startGame (mode 0,
@@ -709,6 +735,7 @@ static int viewer_new_game(struct viewer *v, int headless)
     game_flag_set(GAME_FLAG_4);
     game_flag_set(GAME_FLAG_12);
     sound_play(SOUND_INTRO_VOICE, 0, g_sound_voice_volume, 0);
+    s_intro_sound = SOUND_INTRO_VOICE;
     s_intro_voice = 1;
     cursor_show();
     return 1;
@@ -969,7 +996,7 @@ int viewer_run(const struct viewer_options *opt)
             }
         }
         printf("after %u ms: %s, scene %d\n", (unsigned)opt->time_ms,
-               menu_active() ? "the menu" : s_intro_voice ? "the opening line" : "the game", g_world.scene);
+               menu_active() ? "the menu" : s_intro_voice ? "an opening line" : "the game", g_world.scene);
         if (menu_active() || s_intro_voice || g_world.file.world == NULL) {
             /* The menu, or the opening line's wait, drew its last frame. */
             if (!screen_write_ppm(opt->shot)) {
