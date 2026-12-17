@@ -112,3 +112,86 @@
 00430610 Utils_resetCdDriveChar: no disc changes; every scene's data is in the one folder
 00419FF0 Menu_key_keyboardconfig: changing keys; the engine sees only actions (input.h), whose bindings are input.c's
 0041A7E0 Game_preloadGraphics: resources are read on first use and kept (resource.c)
+
+# The C runtime (MSVC's CRT): our build uses the system's C library.
+0043A300 _forc: CRT startup; main.c's main and the platform backend start the game
+0043A0A0 _forc_sub_43A0A0: CRT startup helper; the system's C library
+0043D850 _forc_sub_43D850: CRT helper; the system's C library
+0043DBD0 _forc_sub_43DBD0: CRT helper; the system's C library
+0043E130 _fp_sub_43E130: CRT floating point helper; the compiler's
+0043E150 _fp_sub_43E150: CRT floating point helper; the compiler's
+0043E170 _fp_sub_43E170: CRT floating point helper; the compiler's
+0043E1B0 _fp_sub_43E1B0: CRT floating point helper; the compiler's
+0043C190 _fprintf_sub: CRT fprintf; the system's C library
+0043D550 _mbc_sub_43D550: CRT multibyte character helper; the system's C library
+0043EB90 _nullreturn_1: an empty CRT stub
+00418180 _nullreturn_2: an empty stub
+00438B14 _unkownLib: library code (a CRT thunk); the system's C library
+004304A0 Utils_snprintf: a wrapper of the CRT's; snprintf where needed
+004054A0 Utils_strToInt: atoi with a NULL check; atoi where needed
+004304D0 Utils_allocMem: malloc with a fatal error; malloc with san_fatal where needed
+
+# Win32 and the process: the platform backend owns the window, the
+# clock, the command line and errors (platform.h, main.c, san_fatal).
+00430E40 Game_timerThread: a thread ticking the game; the main loop runs on platform_ticks
+00435BE0 Game_pauseProgram: the timer thread paused when the window is minimised; the backend's loop
+00435C00 Game_resumeProgram: the timer thread resumed; the backend's loop
+00430130 Game_setDrawCallback: a function pointer for the timer thread's drawing; the main loop draws
+00436D70 Game_quit: Win32 shutdown (DirectDraw, sound, files); main.c's exit path and the backend
+00437530 Game_InitRand: srand from the clock; game_srand (game.c), seeded once
+0041BB90 Game_computeSinCosOffset: the sum 0 .. n-1 (the inventory ring's first slot); world_item_place computes n * (n - 1) / 2 inline
+00411CC0 Global_getConstantOne: returns 1 (Speech_process asks it whether sound plays); inlined in speech.c
+00430490 Global_getLastErrorCode: Win32 GetLastError for error boxes; san_fatal prints the reason
+004302A0 Utils_fatalErrorEx: a Win32 message box and exit; san_fatal (sanitarium.h)
+00430470 Utils_fatalErrorEx2: as Utils_fatalErrorEx; san_fatal
+00410CA0 Screen_formatErrorCode: DirectDraw error names for the error box; san_fatal
+00437260 Utils_ParseCommandLine: the Win32 command line split; main.c's argv
+0040F220 Utils_parseCommandLine: the original's command line options; main.c's own
+00437A30 Utils_parseCommandLineSub01: as Utils_parseCommandLine; main.c
+00436550 Utils_SetDirectory: the working folder from the exe's path; platform_data_dir
+00411CD0 Utils_writeSntrmK: a developer's dump of the encounter keywords to c:\sntrm_k.txt; never called in play
+00410120 Scene_event_debug: the developers' typed debug commands; our debug menu (debug.c) does this with actions
+
+# The mouse and its buttons as Win32 messages: the engine sees actions
+# (input.h); viewer.c's gate (0x40F5A0) decides what reaches the scene.
+004353E0 Game_getMousePosition: the Win32 cursor position; g_input.pointer_x/y
+004078D0 Actor_getMousePosition: the same into a POINT; g_input.pointer_x/y
+00407890 Scene_adjustCoordinates: the mouse plus the camera; viewer.c adds world_camera_x/y
+00435050 Cursor_getState: the buttons held, from Win32 messages; input_down
+00436D00 Cursor_setState: the buttons held, set from Win32 messages; input.c
+004367B0 Cursor_resetState: the buttons cleared; input.c on focus lost
+
+# Files: resources are read through resource.c from the data folder.
+00430B60 Resource_IsOpen: a file handle test; resource.c opens on first use
+00430C00 Resource_closeAllCdResourceFiles: the CD's file handles; no disc changes
+00436FD0 Resource_closeAllGlobalResourceFiles: file handles at exit; resource_shutdown
+00430B90 Resource_closeFile: a file handle; resource.c
+00430770 Resource_openFile: a file handle with a CD retry box; resource.c
+00430C40 Resource_openGlobalResourceFiles: the packs opened at start; resource.c opens on first use
+00431E40 Resource_subSeek: a seek in an open pack; resource.c
+00410EA0 Resource_touch: loads every frame of a graphic into DirectDraw surfaces; frames are drawn from the resource bytes
+
+# DirectDraw drawing helpers and screenshots.
+004335F0 Screen_setColorkey: a DirectDraw surface's colour key; screen.c skips colour 0 itself
+00406920 Screen_sub_406920: a line drawn with GDI (debug drawing); debug.c draws its own lines
+00436400 Screen_sub_436400: the same line with a GDI pen; debug.c
+004364C0 Screen_sub_4364C0: one pixel through a surface lock; screen.c writes g_screen.pixels
+00432720 Screen_setupPaletteAndStartFade: a solid palette and the fade thread stopped; screen_set_palette
+00432440 Screen_stopFadeAndSetPalette: the fade thread stopped, a fade started; screen_fade_to_palette
+00410A30 Screen_takeScreenshot: Tab writes a BMP; the Screenshot action (F12) writes a PPM (viewer.c), everywhere
+00410BE0 Screen_makeScreenshotSub01: the BMP file for Screen_takeScreenshot; screen_write_ppm
+00410C70 Screen_makeScreenshotSub02: as Screen_makeScreenshotSub01; screen_write_ppm
+00410C80 Screen_makeScreenshotSub03: as Screen_makeScreenshotSub01; screen_write_ppm
+004261B0 Puzzle_key: Tab in a puzzle takes a screenshot; the Screenshot action works in puzzles too
+00432DD0 Screen_clear: two black frames blitted; screen_clear(0) and the next present
+
+# One-line helpers our code does inline.
+0040CB80 Actor_incrementFrameNumber: frame + 1 modulo the count (only with 1); actor.c's next_frame
+0040A1F0 Actor_isVisible: flags & 1; ACTOR_VISIBLE tests in actor.c and world.c
+004093B0 Scene_isChapter9: chapter == 9; chapter() == 9 where needed
+00432820 GraphicResource_getFrameHeader: a frame's header; graphic_frame (graphic.c)
+00433730 Screen_setupTransTable: one table or none; screen.c's trans table setup
+00435910 Text_drawCenteredResource: text_draw_centered of text_get(id)
+004359B0 Text_drawPositionResource: text_set_position then text_draw_resource
+00435B70 Text_drawSpacing: text_draw_wrapped(0, 99, ...)
+00435810 Text_getWidthResource: text_width of text_get(id)
