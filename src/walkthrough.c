@@ -324,6 +324,8 @@ static struct {
     int legs;           /* legs of the walk under way */
     int walking;        /* a leg under way */
     int approached;     /* near the hotspot used next */
+    int blocked;        /* frames waited for a way to open */
+    int leg_x, leg_y;   /* where the leg under way started */
     int ops_done;       /* the world frame + 1 when its actions were done; 0 not yet */
     u32 release;        /* actions to let go this frame */
     int goal_x, goal_y; /* where a USE_ACTOR walks (the actor moves) */
@@ -350,6 +352,9 @@ static struct {
 #define NEAR 3              /* pixels: arrived */
 #define REACHED 6           /* a route ends this near its goal: any point of a grid cell */
 #define MAX_HOPS 4          /* links in one route */
+#define DOORSTEP 12         /* pixels: the floor before a link's point */
+#define BLOCKED_WAIT 1500   /* frames to wait when no leg goes (an actor in the way) */
+#define BLOCKED_RETRY 10    /* frames between tries then */
 
 enum { CELL_UNKNOWN, CELL_OPEN, CELL_LINK, CELL_SHUT };
 
@@ -359,6 +364,22 @@ static int s_route[GRID_W * GRID_H];    /* [0] the end, back to the start */
 static int s_route_len;
 
 static int s_optimistic;    /* areas count whatever their game flags */
+static int s_actors;        /* the other actors where they stand block the way */
+
+/* Whether an actor standing there stops the player's walk: a step from
+ * (x, y), whichever way, meets another actor (Actor_canMoveCheckActors).
+ * The game's walk stops there, so the routes go around them. */
+static int actor_in_way(int x, int y)
+{
+    int d;
+
+    for (d = 0; d < 8; d++) {
+        if (!actor_clear_of_others(g_world.player, x, y, d)) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 /* The walkable area at (x, y), or -1: as Scene_findActionArea (type 1).
  * With s_optimistic, an area's "flag clear" conditions count as held:
@@ -418,7 +439,7 @@ static int cell(int n)
         if (!world_in_scene_rect(x, y) || area_at(x, y) == -1) {
             *c = CELL_SHUT;
         } else {
-            *c = link_at(x, y) >= 0 ? CELL_LINK : CELL_OPEN;
+            *c = link_at(x, y) >= 0 ? CELL_LINK : s_actors && actor_in_way(x, y) ? CELL_SHUT : CELL_OPEN;
         }
     }
     return *c;
@@ -432,10 +453,11 @@ static int node_of(int x, int y)
 }
 
 /* The search from (sx, sy): every node it reaches, s_from set. Link
- * nodes are reached but not gone through. */
+ * nodes are reached but not gone through, but for those of the link the
+ * player stands in. */
 static void route_search(int sx, int sy)
 {
-    int head = 0, tail = 0, start = node_of(sx, sy), d;
+    int head = 0, tail = 0, start = node_of(sx, sy), here = link_at(sx, sy), d;
 
     memset(s_from, 0, sizeof(s_from));
     s_from[start] = -1;
@@ -443,7 +465,9 @@ static void route_search(int sx, int sy)
     while (head < tail) {
         int c = s_queue[head++];
 
-        if (c != start && cell(c) == CELL_LINK) {
+        /* The stairs he stands on are left as a floor. */
+        if (c != start && cell(c) == CELL_LINK
+            && (here < 0 || link_at((c % GRID_W) * GRID, (c / GRID_W) * GRID) != here)) {
             continue;
         }
         for (d = 0; d < 8; d++) {
@@ -548,9 +572,12 @@ static int path_clear(int allowed)
 
         walk_path_point(g_world.player, i, &x1, &y1, &dir);
         for (k = 1; k <= 16; k++) {
-            int l = link_at(x0 + (x1 - x0) * k / 16, y0 + (y1 - y0) * k / 16);
+            int x = x0 + (x1 - x0) * k / 16, y = y0 + (y1 - y0) * k / 16, l = link_at(x, y);
 
             if (l >= 0 && l != allowed && l != here) {
+                return 0;
+            }
+            if (s_actors && (i > 0 || k > 2) && actor_in_way(x, y)) {
                 return 0;
             }
         }
@@ -576,25 +603,66 @@ static int try_walk(int x, int y, int allowed)
     return ok && actor_walk_to(g_world.player, x, y, 0);
 }
 
-/* Starts the next leg towards (x, y). */
-static int route_leg(int x, int y)
+/* The floor next to the link point (*x, *y), on the side the player
+ * comes from: a reached node outside the links, nearest the point. 1
+ * and the point in (*x, *y) when the player has still to go there, 0
+ * when he stands there (or there is none). */
+static int doorstep(int sx, int sy, int *x, int *y)
+{
+    int gx = *x / GRID, gy = *y / GRID, best = -1, best_d = 0x7FFFFFFF, i, j, r = DOORSTEP / GRID + 1;
+
+    s_optimistic = 0;
+    route_search(sx, sy);
+    for (j = gy - r; j <= gy + r; j++) {
+        for (i = gx - r; i <= gx + r; i++) {
+            int n = j * GRID_W + i, d = (i * GRID - *x) * (i * GRID - *x) + (j * GRID - *y) * (j * GRID - *y);
+
+            if (i >= 0 && j >= 0 && i < GRID_W && j < GRID_H && s_from[n] != 0 && cell(n) == CELL_OPEN
+                && d < best_d && d <= DOORSTEP * DOORSTEP) {
+                best_d = d;
+                best = n;
+            }
+        }
+    }
+    if (best < 0 || (abs(sx - (best % GRID_W) * GRID) <= NEAR && abs(sy - (best / GRID_W) * GRID) <= NEAR)) {
+        return 0;
+    }
+    *x = (best % GRID_W) * GRID;
+    *y = (best / GRID_W) * GRID;
+    return 1;
+}
+
+/* Starts the next leg towards (x, y), around the other actors where
+ * they stand with `actors` (else through them: they move). */
+static int route_leg_actors(int x, int y, int actors)
 {
     int sx, sy, first, goal_x = x, goal_y = y, end, i, step;
 
-    memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
-    s_optimistic = 0;
     player_feet(&sx, &sy);
-    for (i = 0; i <= MAX_HOPS; i++) {   /* the fewest stairs first */
-        if (route_plan(sx, sy, x, y, i, &first)) {
+    for (s_actors = actors; s_actors >= 0; s_actors--) {
+        memset(s_cells, CELL_UNKNOWN, sizeof(s_cells));
+        s_optimistic = 0;
+        for (i = 0; i <= MAX_HOPS; i++) {   /* the fewest stairs first */
+            if (route_plan(sx, sy, x, y, i, &first)) {
+                break;
+            }
+        }
+        if (i <= MAX_HOPS) {
             break;
         }
     }
-    if (i > MAX_HOPS) {
+    if (s_actors < 0) {
+        s_actors = 0;
         return 0;
     }
     if (first >= 0) {
         goal_x = s_auto.ch->links[first].from_x;
         goal_y = s_auto.ch->links[first].from_y;
+        /* To its doorstep first, as a stairs script started while the
+         * player still walks gives up; then the last step in. */
+        if (doorstep(sx, sy, &goal_x, &goal_y)) {
+            first = -1;
+        }
     } else {
         first = link_at(x, y);  /* a walk to the stairs themselves */
     }
@@ -645,6 +713,14 @@ static void nearest_reached(int *x, int *y)
         *x = (best % GRID_W) * GRID;
         *y = (best / GRID_W) * GRID;
     }
+}
+
+/* Starts the next leg towards (x, y): around the other actors first;
+ * through them when that finds none (one may stand at the goal or in a
+ * narrow way, and they move). */
+static int route_leg(int x, int y)
+{
+    return route_leg_actors(x, y, 1) || route_leg_actors(x, y, 0);
 }
 
 static int player_near(int x, int y)
@@ -776,23 +852,49 @@ static const char *op_name(enum wt_op_kind kind)
 static int walk_step(int x, int y)
 {
     if (s_auto.walking) {
+        int px, py;
+
         if (player_status() == ACTOR_STATUS_WALKING_PATH || player_status() == ACTOR_STATUS_WALKING) {
             return 0;
         }
         s_auto.walking = 0;
+        player_feet(&px, &py);
+        if (px == s_auto.leg_x && py == s_auto.leg_y && s_auto.blocked < BLOCKED_WAIT) {
+            /* The leg went nowhere: someone stands in the way. */
+            s_auto.blocked += BLOCKED_RETRY;
+            s_auto.legs--;
+            s_auto.wait = BLOCKED_RETRY;
+            return 0;
+        }
+        if (px != s_auto.leg_x || py != s_auto.leg_y) {
+            s_auto.blocked = 0;
+        }
     }
     if (!player_ready()) {
         return 0;
     }
     if (player_near(x, y)) {
-        s_auto.legs = 0;
+        s_auto.legs = s_auto.blocked = 0;
         return 1;
     }
-    if (++s_auto.legs > ROUTE_LEGS || !route_leg(x, y)) {
-        s_auto.legs = 0;
+    if (++s_auto.legs > ROUTE_LEGS) {
+        s_auto.legs = s_auto.blocked = 0;
+        return -1;
+    }
+    if (!route_leg(x, y)) {
+        /* No leg starts: someone may stand in a narrow way. He moves on
+         * now and then; a player waits for him. */
+        if (s_auto.blocked < BLOCKED_WAIT) {
+            s_auto.blocked += BLOCKED_RETRY;
+            s_auto.legs--;
+            s_auto.wait = BLOCKED_RETRY;
+            return 0;
+        }
+        s_auto.legs = s_auto.blocked = 0;
         return -1;
     }
     s_auto.walking = 1;
+    player_feet(&s_auto.leg_x, &s_auto.leg_y);
     return 0;
 }
 
@@ -1090,7 +1192,8 @@ int walkthrough_autoplay_frame(void)
     }
     st = &s_auto.ch->steps[s_auto.step];
     s_auto.since++;
-    if (s_auto.op == 0 && s_auto.phase == 0 && s_auto.tries == 0 && step_done(s_auto.ch, st)) {
+    if (s_auto.op == 0 && s_auto.phase == 0 && s_auto.tries == 0 && st->kind != WT_BUG_CHECK
+        && step_done(s_auto.ch, st)) {
         printf("walkthrough: step %d \"%s\" already done\n", s_auto.step + 1, st->text);
         next_step();
         return 0;
