@@ -85,5 +85,24 @@ shots: $(TARGET)
 	done
 	@echo "shots in $(BUILD)/shots"
 
+# Android: build/android/sanitarium.apk (arm64-v8a, armeabi-v7a, x86_64),
+# with the SDK's NDK and build-tools, no Gradle; see docs/platforms.md.
+# android-install installs it on the device adb sees; android-data copies
+# the game's files (data/) to the app's folder there. ADB_SERIAL picks a
+# device when more than one is connected.
+ADB := adb $(if $(ADB_SERIAL),-s $(ADB_SERIAL))
+ANDROID_DATA := /sdcard/Android/data/io.github.xesf.sanitarium/files
+
+.PHONY: android android-install android-data
+android:
+	sh platforms/android/build.sh $(VERSION)
+
+android-install: android
+	$(ADB) install -r $(BUILD)/android/sanitarium.apk
+
+android-data:
+	$(ADB) shell mkdir -p $(ANDROID_DATA)
+	$(ADB) push data/. $(ANDROID_DATA)/
+
 clean:
 	rm -rf $(BUILD) $(TARGET)
