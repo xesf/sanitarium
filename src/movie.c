@@ -329,15 +329,15 @@ static int draw_caption_text(const char *t, int top)
     return fits;
 }
 
-void movie_caption(resource_id text)
+void movie_caption(const char *text)
 {
     resource_id font;
 
-    if (!g_movie_subtitles || text == 0) {
+    if (!g_movie_subtitles || text == NULL) {
         return;
     }
     font = text_load_font(CAPTION_FONT);
-    draw_caption_text(text_get(text), CAPTION_TOP);
+    draw_caption_text(text, CAPTION_TOP);
     text_load_font(font);
 }
 

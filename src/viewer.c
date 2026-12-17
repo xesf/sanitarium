@@ -586,8 +586,8 @@ static u32 s_intro_start;   /* the wait's clock when the line began */
 /* Not in the original, which shows no text over black. Its text is in
  * res.000 all the same: 0x80000441 .. 0x80000443, between text groups 9
  * and 10 of Speech_playScene, used by nothing; the Enhanced release
- * shows them (reworded to match the voice). They start at 0, 6.2 and
- * 9.0 s: the line's quiet spots, which fit the texts' lengths. */
+ * shows them. They start at 0, 6.2 and 9.0 s: the line's quiet spots,
+ * which fit the texts' lengths. */
 static const struct {
     u32 ms;
     resource_id text;
@@ -597,15 +597,32 @@ static const struct {
     { 9000, 0x80000443u }    /* "Aaa, leave him. ..." */
 };
 
+/* Two of those texts are not what the voice says: the Enhanced release
+ * rewords them in its res.000, and so do we when the text read is the
+ * original English one (other releases and languages keep theirs). */
+static const struct {
+    const char *original, *fixed;
+} s_intro_fixes[] = {
+    { "Move yer asses!  Come on!  That generator is going to blow any minute!",
+      "Move yer asses!  Come on!  That generator got hotter . . . the fire's gonna spread!" },
+    { "Aaa, leave him.  That's the bastard who stole some nurse's car.",
+      "Aaa, leave him.  That's the bastard who stole my car." }
+};
+
 /* The caption of the line at `ms` into it. */
 static void viewer_intro_caption(u32 ms)
 {
-    resource_id text = 0;
+    const char *text = NULL;
     size_t i;
 
     for (i = 0; i < SAN_ARRAY_SIZE(s_intro_captions); i++) {
         if (ms >= s_intro_captions[i].ms) {
-            text = s_intro_captions[i].text;
+            text = text_get(s_intro_captions[i].text);
+        }
+    }
+    for (i = 0; text != NULL && i < SAN_ARRAY_SIZE(s_intro_fixes); i++) {
+        if (strcmp(text, s_intro_fixes[i].original) == 0) {
+            text = s_intro_fixes[i].fixed;
         }
     }
     movie_caption(text);

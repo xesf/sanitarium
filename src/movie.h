@@ -55,6 +55,6 @@ int movie_shot(int number, int ms);
 
 /* Not in the original: one caption in the movies' style, on rows
  * 400 .. 480 of the screen as it is, when subtitles are on. */
-void movie_caption(resource_id text);
+void movie_caption(const char *text);
 
 #endif /* SAN_MOVIE_H */
