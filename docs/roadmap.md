@@ -41,8 +41,7 @@ logged at the same point.
       opcode names from 2010 are in `decomp/scripts/sanityscene.py`).
 - [x] Clicks: `Scene_hitTest`, `Scene_handleHit`, scene changes.
 - [x] The inventory (`Scene_event_playerReaction`, `Actor_updateAndDraw`).
-- [ ] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none):
-      2 and 7 done, 11 left.
+- [x] The chapter hit hooks (chapters 2, 7 and 11; chapter 1 has none).
 - [x] `Object_` updates and their sounds.
 
 At this point chapter 1 can be walked through with the mouse: Max wakes
@@ -56,8 +55,8 @@ which come with the rest of the game.
 - [x] Audio backend (CoreAudio), the engine's own mixer, panning and
       volume as in `Sound_calculatePanningAtPoint`.
 - [x] Music (`Music/MUS.xxx`), speech (packs 3 and 4), subtitles,
-      ambient and object sounds. Not yet: the other chapters' item names
-      (`Reaction_chapter2` ..), the actors' own sounds.
+      ambient and object sounds, every chapter's item names
+      (`Reaction_chapter2` ..).
 - [x] Smacker decoder and `Movie_`, the captions (vids.cap), the matte
       bars and the grey fade around movies.
 - [x] Movie views (`--movie-view`): original scan lines, lines doubled,
@@ -105,9 +104,13 @@ See `controls.md`.
       command 5).
 - [x] Encounter variables and keywords in the save files.
 - [x] The subtitles setting in the menu.
-- [ ] `Speech_` (the rest), `Reaction_` for chapters 2 .. 11.
-- [ ] `Spec_` for each chapter, and the 16 puzzles (chapter 1 and the
-      VCR done).
+- [x] `Speech_`, and `Reaction_` for every chapter.
+- [x] `Spec_` for each chapter, and the puzzles (puzzle 10, a furnace
+      cut from the game, discarded).
+- [x] The scene openings over black (`Scene_playIntroSpeech`, scenes 7,
+      9 and 11), with their subtitle (new).
+- [x] Remark (`Scene_speak`): the player says one of his lines; T or
+      R3 picks one of the original's twelve F keys.
 - [x] Chapter 2's code (src/chapters/chapter2.c): the villagers' sounds, the
       creatures' fight (statuses 12 .. 18), the big one, hit tests,
       reactions, Scene_changePlayer 666 .. 668.
@@ -141,9 +144,10 @@ See `controls.md`.
       reaches a frame's edge is left out, so the box shows behind them.
 - [x] Run (new): Shift, R2 or a double click makes the player walk
       twice as fast (a second walk step each frame).
-- [ ] The cursor's gate on the scene's clicks (no clicks while it is
-      hidden, unless g_flag1) and the click that skips a line (script
-      opcodes 0x40 .. 0x42 with g_flag1 / g_flag2).
+- [x] The cursor's gate on the scene's clicks (no clicks while it is
+      hidden, unless g_flag1) and the click that cuts a line heard before
+      (script opcodes 0x40 .. 0x42 and 0x63, g_flag1 / g_flag2); the
+      pad's Confirm, Skip and Cancel count as clicks.
 - [x] `Savegame_`: the original's save files, byte for byte; the debug
       menu's save and load lines, `--save` and `--load`.
 - [x] `Config_`: config.ini in the save folder, the original's values by
@@ -152,11 +156,17 @@ See `controls.md`.
       a new game, the opening movie; Escape and Start open the menu in
       the game; the end of the game rolls the credits. The scene titles.
       The CD prompt is discarded (one data folder).
-- [ ] The menu: a movie view setting; the gamma level in the scenes (the
-      menu applies it); reverse stereo heard; save names typed with a
-      pad (an on-screen keyboard; the pad saves the default name now).
+- [x] Reverse stereo heard (`Game_updateReverseStereo`), kept across
+      scene changes.
+- [ ] The menu: a movie view setting; the gamma level in the scenes
+      (`Screen_setGammaLevel`, the one routine left; the menu applies
+      it); save names typed with a pad (an on-screen keyboard; the pad
+      saves the default name now).
 - [ ] Load a save made by the original game (none at hand to check).
-- [ ] Play through every chapter, and compare with the original.
+- [ ] Play through every chapter, and compare with the original. Points
+      only a playthrough settles: chapter 11's flag 990, chapter 13's
+      switches firing again, the timings of chapter 5's lightning and
+      chapter 8's lights.
 
 ## 7. Widescreen
 
