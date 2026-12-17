@@ -28,7 +28,10 @@
 #define LINE_H 16
 #define ENCOUNTER_RUNS 0x6C                 /* an encounter record's run count */
 
-static const struct wt_chapter *const s_chapters[] = { &g_wt_chapter1 };
+static const struct wt_chapter *const s_chapters[] = {
+    &g_wt_chapter1, &g_wt_chapter2, &g_wt_chapter3, &g_wt_chapter4, &g_wt_chapter5,
+    &g_wt_chapter6, &g_wt_chapter7, &g_wt_chapter8, &g_wt_chapter9
+};
 
 /* The walkthrough chapter of each scene, from the scenes' object names:
  * 1 the tower (5), 2 the town (6), 3 the courtyard and chapel (7), 4 the

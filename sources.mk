@@ -58,6 +58,14 @@ ENGINE_SRC := \
 	src/debug.c \
 	src/walkthrough.c \
 	src/walkthrough/chapter1.c \
+	src/walkthrough/chapter2.c \
+	src/walkthrough/chapter3.c \
+	src/walkthrough/chapter4.c \
+	src/walkthrough/chapter5.c \
+	src/walkthrough/chapter6.c \
+	src/walkthrough/chapter7.c \
+	src/walkthrough/chapter8.c \
+	src/walkthrough/chapter9.c \
 	src/viewer.c
 
 # Shared by the POSIX hosts (macOS, Linux, iOS, Android).

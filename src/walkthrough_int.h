@@ -113,5 +113,13 @@ struct wt_chapter {
 };
 
 extern const struct wt_chapter g_wt_chapter1;
+extern const struct wt_chapter g_wt_chapter2;
+extern const struct wt_chapter g_wt_chapter3;
+extern const struct wt_chapter g_wt_chapter4;
+extern const struct wt_chapter g_wt_chapter5;
+extern const struct wt_chapter g_wt_chapter6;
+extern const struct wt_chapter g_wt_chapter7;
+extern const struct wt_chapter g_wt_chapter8;
+extern const struct wt_chapter g_wt_chapter9;
 
 #endif /* SAN_WALKTHROUGH_INT_H */
