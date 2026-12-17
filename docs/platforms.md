@@ -48,7 +48,7 @@ The order follows [aitd](../../aitd), which has the same structure.
 ## Android
 
 `src/platforms/android.c` with `platforms/android/` (manifest, CMake
-list, `build.sh`, the launcher icon). A NativeActivity with no Java code,
+list, `build.sh`, the launcher icon, see below). A NativeActivity with no Java code,
 built with the SDK's NDK, aapt2 and apksigner, without Gradle; Android
 8.0 (API 26) or later.
 
@@ -83,3 +83,32 @@ make android-data                # data/ to the device (2.1 GB: a few minutes)
 With more than one device, name one with `ADB_SERIAL=<serial>`. Without
 a release key (see the top of `build.sh`) the APK is signed with a debug
 key made in `build/android/`.
+
+### The launcher icon
+
+`platforms/android/res/` holds an adaptive icon (background and
+foreground layers, 108 dp) with the older single icons (`ic_launcher`,
+`ic_launcher_round`, 48 dp) for every density, all written by
+`tools/android_icon.py` (standard library only):
+
+- **Default** (committed): `python3 tools/android_icon.py default`. An
+  original design drawn from shapes: a dark head wrapped in bandages,
+  one amber eye glowing through the gap, a red crack, cell bars on a
+  sepia glow behind. It holds no art of the game.
+- **From your game data** (never committed): the face round the glowing
+  eyes on the main menu's background (RES.001 entry 0x00, frame 1, with
+  the palette 0x11; the crop is 150 x 150 round (312, 232), clear of the
+  menu's icons). It is written to `build/android/res-icon/` and goes
+  only into the APK:
+
+  ```sh
+  ANDROID_ICON=data ABIS=arm64-v8a make android-install
+  ```
+
+  `ANDROID_ICON_DATA=<folder>` reads another data folder. Give the
+  variable to `android-install` too: it rebuilds the APK, and without it
+  the default icon goes back in.
+
+A launcher may keep the icon it cached for the same version code until it
+restarts (the AYA launcher does); Android's app info shows the new one
+at once.

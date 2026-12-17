@@ -64,8 +64,20 @@ for abi in $ABIS; do
     "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$OUT/apk/lib/$abi/libsanitarium.so"
 done
 
-# The launcher icon: vector drawables in res/, an adaptive icon (Android 8).
-"$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/res.zip"
+# The launcher icon: res/ has the default one (tools/android_icon.py
+# default, no game art). ANDROID_ICON=data cuts one from the owner's game
+# data instead (ANDROID_ICON_DATA, default data/), into build/ only: it
+# goes in the APK, never in the repo.
+RES=$HERE/res
+if [ "${ANDROID_ICON:-}" = data ]; then
+    rm -rf "$OUT/res-icon"
+    cp -R "$HERE/res" "$OUT/res-icon"
+    python3 "$ROOT/tools/android_icon.py" data --data "${ANDROID_ICON_DATA:-$ROOT/data}" \
+        --out "$OUT/res-icon"
+    RES=$OUT/res-icon
+fi
+rm -f "$OUT/res.zip"
+"$BT/aapt2" compile --dir "$RES" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
     --manifest "$HERE/AndroidManifest.xml" "$OUT/res.zip" \
     --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
