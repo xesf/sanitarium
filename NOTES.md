@@ -901,6 +901,38 @@ placed by the machine code (queue at 0x543428):
   Actor_updateStatusEnabled's idle line is Speech_playPlayer(507) in
   chapter 13, Speech_playIndexed(4) elsewhere.
 
+## Widescreen (checked)
+
+`--camera-check` in each scene (SCN.005 .. SCN.017), at 16:10 and 16:9:
+the art's size against the WorldStats size, the camera's range for
+each scene rect through `world_update_camera`, and, at 3, 12, 30 and
+60 s, the visible objects and actors only the wide view shows.
+
+- Backgrounds: SCN.007, 008, 009, 015 are 1 pixel wider or taller than
+  their WS size, SCN.011 3 pixels narrower and shorter (1195 x 892 art,
+  1198 x 895 WS). With no rect the camera could show 3 columns and rows
+  past SCN.011's art, as in the original's 640 view; its rect 0
+  (0, 0) - (1194, 891) is the one in use and keeps it inside.
+- The bytes after a scene's own rects read as rects with huge values
+  (rects 4 and 5 in several scenes); SCN.011's rect 1
+  (2000, 50) - (2879, 150) lies outside its art (a copy of SCN.006's
+  numbers?). Neither is ever in use here.
+- Rooms 640 wide, narrower than the wide view, now drawn centred with
+  black sides: SCN.010 rect 1 (1762, 0) - (2401, 1316), SCN.012 rect 1
+  (0, 838) - (639, 1313), SCN.014 rects 0 .. 3 (the house's rooms). Before,
+  16:10 and 16:9 showed the rooms beside them (SCN.014's cellar with the
+  house's upstairs rooms at its left).
+- Only in the wide view's sides: scenery (walls, fences, rails, rocks,
+  traps, drops of water) and three ever-present actors (SCN.006 Meg on
+  her swing and the blowing paper, SCN.007 orderlies 3 and 4 in the
+  courtyard). No actor or object waits off screen for a cue there, so
+  nothing is hidden on purpose.
+- SCN.017 is 640 x 480, drawn centred; its rect 0 is 641 wide.
+- Fixed screens at 16:9 (lit columns 107 .. 746 of 854): the chapter
+  title, a puzzle (the fisherman), SCN.017, a movie in the original view;
+  the main menu 108 .. 723; an encounter's box is centred over the
+  scene.
+
 ## Draw order (checked)
 
 `Scene_drawScene` (0x40DD30) sorts the visible actors by their feet

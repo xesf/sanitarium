@@ -170,10 +170,16 @@ See `controls.md`.
 
 ## 7. Widescreen
 
-- [ ] Camera limits for the wide frame. Check in each scene for things
-      that must stay hidden.
-- [ ] Fixed screens drawn centred, with extension art.
-- [ ] The extension art tool and format (`widescreen.md`).
+- [x] Camera limits for the wide frame, checked in each scene with
+      `--camera-check` (NOTES.md): rooms narrower than the view drawn
+      centred with black sides (scenes 10, 12, 14); nothing found that
+      must stay hidden.
+- [x] Fixed screens drawn centred, with extension art when a pack has
+      it.
+- [x] The extension art pack format, its loading, and
+      `tools/extension_pack.py` (`widescreen.md`). No art is made yet.
+- [ ] Extension art for the narrow rooms' sides (parts of a larger
+      background, not images of their own).
 - [ ] Smoother turns: generated in-between frames for the player's
       sprites between his 8 directions (and maybe more walk frames), as
       optional extension art in its own pack; off by default, the
