@@ -47,6 +47,11 @@ case "$VNAME" in
     *) VNAME=0.0.0 ;;
 esac
 VCODE=$(echo "$VNAME" | awk -F. '{ print $1 * 10000 + $2 * 100 + $3 }')
+# A development build (no version) counts its commits instead, so each new
+# build has a higher code and launchers drop the icon they cached.
+if [ "$VCODE" -eq 0 ]; then
+    VCODE=$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)
+fi
 [ "$VCODE" -gt 0 ] || VCODE=1
 
 rm -rf "$OUT/apk"
@@ -65,14 +70,19 @@ for abi in $ABIS; do
 done
 
 # The launcher icon: res/ has the default one (tools/android_icon.py
-# default, no game art). ANDROID_ICON=data cuts one from the owner's game
-# data instead (ANDROID_ICON_DATA, default data/), into build/ only: it
-# goes in the APK, never in the repo.
+# default, no game art). When the owner's game data is there
+# (ANDROID_ICON_DATA, default data/), the icon is cut from it instead,
+# into build/ only: it goes in the APK, never in the repo.
+# ANDROID_ICON=default keeps the drawn one, ANDROID_ICON=data insists.
 RES=$HERE/res
+ICON_DATA=${ANDROID_ICON_DATA:-$ROOT/data}
+if [ -z "${ANDROID_ICON:-}" ] && { [ -f "$ICON_DATA/RES.001" ] || [ -f "$ICON_DATA/res.001" ]; }; then
+    ANDROID_ICON=data
+fi
 if [ "${ANDROID_ICON:-}" = data ]; then
     rm -rf "$OUT/res-icon"
     cp -R "$HERE/res" "$OUT/res-icon"
-    python3 "$ROOT/tools/android_icon.py" data --data "${ANDROID_ICON_DATA:-$ROOT/data}" \
+    python3 "$ROOT/tools/android_icon.py" data --data "$ICON_DATA" \
         --out "$OUT/res-icon"
     RES=$OUT/res-icon
 fi

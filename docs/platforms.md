@@ -95,20 +95,21 @@ foreground layers, 108 dp) with the older single icons (`ic_launcher`,
   original design drawn from shapes: a dark head wrapped in bandages,
   one amber eye glowing through the gap, a red crack, cell bars on a
   sepia glow behind. It holds no art of the game.
-- **From your game data** (never committed): the face round the glowing
+- **From your game data**, the default when `data/` holds the game
+  (never committed): the face round the glowing
   eyes on the main menu's background (RES.001 entry 0x00, frame 1, with
   the palette 0x11; the crop is 150 x 150 round (312, 232), clear of the
   menu's icons). It is written to `build/android/res-icon/` and goes
   only into the APK:
 
   ```sh
-  ANDROID_ICON=data ABIS=arm64-v8a make android-install
+  ABIS=arm64-v8a make android-install
   ```
 
-  `ANDROID_ICON_DATA=<folder>` reads another data folder. Give the
-  variable to `android-install` too: it rebuilds the APK, and without it
-  the default icon goes back in.
+  `ANDROID_ICON_DATA=<folder>` reads another data folder, and
+  `ANDROID_ICON=default` keeps the drawn icon even with data there.
 
 A launcher may keep the icon it cached for the same version code until it
-restarts (the AYA launcher does); Android's app info shows the new one
-at once.
+restarts (the AYA launcher does). A development build's version code is
+its commit count, so each new build is newer and the launcher shows the
+new icon.
