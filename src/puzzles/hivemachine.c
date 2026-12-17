@@ -271,13 +271,14 @@ static void hive_mouse_up(void)
 {
 }
 
-/* The pad's focus: on each button at rest, near its middle (still
- * while the buttons sway). */
+/* The pad's focus: on each button as it is drawn now, near its middle
+ * (find_button tests the frame drawn: at rest, the button sways, and a
+ * point on its rest frame can miss it). */
 static void hive_target(int i, int *x, int *y)
 {
     int px = 0, py = 0;
 
-    puzzle_solid_point(puzzle_graphic(G_BUTTON + i), 0, &px, &py);
+    puzzle_solid_point(puzzle_graphic(s.button[i].graphic), s.button[i].frame / 2, &px, &py);
     *x = points[i][0] + px;
     *y = points[i][1] + py;
 }
