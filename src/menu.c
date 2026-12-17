@@ -218,6 +218,20 @@ static void button(int x, int y, resource_id text, int action)
     text_draw_resource(text);
 }
 
+/* button and label for text of our own (the game's text has none). */
+static void button_text(int x, int y, const char *text, int action)
+{
+    lit_font(item(x, y, width_of(text), LINE_H, action));
+    at(x, y);
+    text_draw(text);
+}
+
+static void label_text(int y, const char *text)
+{
+    text_load_font(MENU_FONT);
+    text_draw_right(ox(LABEL_X), y, text);
+}
+
 static void title(resource_id text)
 {
     text_load_font(MENU_FONT);
@@ -891,6 +905,13 @@ static void text_screen(void)
     title(TEXT(0x583));
     toggle(0, 150, TEXT(0x584), g_movie_subtitles, TEXT(0x586));
     toggle(1, 179, TEXT(0x585), g_encounter_subtitles, TEXT(0x586));
+    /* Not in the original: how movies are shown (movie.h). */
+    {
+        static const char *const views[4] = { "Original", "Lines Doubled", "Fit", "Fill" };
+
+        label_text(208, "Movie View");
+        button_text(VALUE_X, 208, views[g_movie_view & 3], ACT_TOGGLE + 2);
+    }
     button(300, 340, TEXT(0x588), ACT_BACK);
 }
 
@@ -900,6 +921,8 @@ static void text_choose(int action)
         g_movie_subtitles ^= 1;
     } else if (action == ACT_TOGGLE + 1) {
         g_encounter_subtitles ^= 1;
+    } else if (action == ACT_TOGGLE + 2) {
+        g_movie_view = (enum movie_view)((g_movie_view + 1) % 4);
     } else if (action == ACT_BACK) {
         config_save();
         menu_leave();
