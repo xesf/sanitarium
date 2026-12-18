@@ -103,20 +103,30 @@ run.
    them, each with a point on screen where a click hits it. While Max
    holds an item, only what takes items (action flag 8) is collected, as
    `Scene_hitTestScene` (0x40E8A0) does.
-2. Each one gets a score from its distance to Max (the floor is drawn at
-   half height, so up and down count twice) and from how well it lines
-   up with the way he faces. Those further than 260 pixels count only
-   when nothing is nearer. While Max stands, the focus changes only
-   when another hotspot is clearly better, so it does not flicker;
-   while he walks, the best one ahead takes it at once.
+2. Each one gets a score: its distance to Max (the floor is drawn at
+   half height, so up and down count twice), times a cost for where it
+   lies from the way he faces: 1 straight ahead, 3 to the side, 5
+   behind. So the stick held towards something focuses it, even when
+   something else off to the side is nearer. A hotspot is in reach
+   when any part of its box (an area's polygon, an object's or an
+   actor's frame) lies within 260 pixels of his feet; those out of
+   reach count only when none is in reach. While Max stands, the focus
+   changes only when another hotspot is clearly better, so it does not
+   flicker; while he walks, the best one takes it at once.
 3. The hotspot in focus is drawn with the icon of the cursor the
    pointer would show over it (look, use, talk, grab, or the held
    item), without the pointer's arrow, and the button to press. Its
    outline (action areas) shows only with `--debug`.
-4. R1 and L1 step through the others in reach, in screen order from
-   left to right. A choice made with R1 or L1 stays until Max walks
-   with the stick, the d-pad or the arrows, or walks away from where
-   he was.
+4. A push into a wall or a desk (Max walks that way and stays in place)
+   that starts while what lies that way is already in focus moves the
+   focus on to the next hotspot beyond it, as the d-pad does with X
+   held. A hotspot behind another one is reached so: in chapter 1's
+   control tower, Max stands at the filing cabinet, pushes up (the
+   cabinet), lets go and pushes up again (the key on top of it).
+   R1 and L1 step through the others in reach, in screen order from
+   left to right. A choice made with R1, L1 or a push stays until Max
+   walks with the stick, the d-pad or the arrows (into a wall does not
+   count), or walks away from where he was.
 5. A does what a left click on the hotspot does: its script runs, and
    the script walks Max there.
 

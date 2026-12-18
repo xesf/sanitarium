@@ -279,10 +279,12 @@ void world_update_cursor(int x, int y, int walking);
 int world_hotspot_cursor(u32 action_type);
 
 /* Hotspots for the direct controls: what a click could use now, with a
- * background point on screen where it lies. */
+ * background point on screen where it lies and the background box
+ * around it (an area's polygon, an object's or an actor's frame). */
 struct world_hotspot {
     int index, type;    /* as world_hit_test gives */
     int x, y;
+    int left, top, right, bottom;
     u32 action;         /* its action flags */
 };
 int world_hotspots(struct world_hotspot *out, int max);

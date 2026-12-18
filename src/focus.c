@@ -20,17 +20,30 @@
 
 #define MAX_HOTSPOTS 128
 #define REACH 260.0f        /* background pixels, y counted twice */
+#define FACING 2.0f         /* how much a hotspot off to the side costs */
 #define KEEP 0.8f           /* a new best must beat the focus by this */
 #define LEAVE_MANUAL 90     /* walking this far ends a choice by L1 / R1 */
+#define PUSH_FRAMES 6       /* world frames a push must leave him in place */
+#define PUSH_STILL 14       /* in place: his feet stay this near (they jitter) */
+#define STICK_HELD 0.38f    /* a direction counts held past this, as in viewer.c */
 #define PROMPT_FONT RESOURCE_ID(1, 0x20)
 
 static struct {
     int index, type;        /* in focus, or -1 */
-    int manual;             /* chosen with L1 / R1 or the d-pad */
+    int manual;             /* chosen with L1 / R1, the d-pad or a push */
     int anchor_x, anchor_y; /* where the player stood then */
     int marking;            /* the hotspots are shown */
     int scene;
 } s_focus = { -1, 0, 0, 0, 0, 0, 0 };
+
+/* A push of the stick or the d-pad: which way, what was in focus then,
+ * and where and when he began to walk that way. */
+static struct {
+    int active, walking;
+    u32 frame;
+    int x, y, dx, dy;
+    int index, type;
+} s_push;
 
 static struct world_hotspot s_spots[MAX_HOTSPOTS];
 static int s_count;
@@ -40,6 +53,7 @@ void focus_reset(void)
     s_focus.index = -1;
     s_focus.manual = 0;
     s_focus.marking = 0;
+    s_push.active = 0;
 }
 
 int focus_current(int *type)
@@ -62,17 +76,32 @@ static float distance(int dx, int dy)
     return sqrtf((float)dx * (float)dx + 4.0f * (float)dy * (float)dy);
 }
 
-/* Lower is better: near, and ahead of where the player faces. */
+/* In reach: some part of its box lies within REACH of the player. A
+ * point inside a large polygon (a desk, a walkway) can be far from the
+ * part he stands at. */
+static int in_reach(const struct world_hotspot *h, int px, int py)
+{
+    int x = SAN_CLAMP(px, h->left, h->right), y = SAN_CLAMP(py, h->top, h->bottom);
+
+    return distance(x - px, y - py) <= REACH;
+}
+
+/* How well (dx, dy) lines up with direction `dir`: 1 straight ahead, 0
+ * to the side, -1 behind. */
+static float facing(int dx, int dy, int dir)
+{
+    float d = distance(dx, dy), sx = (float)walk_delta[dir & 7][0], sy = (float)walk_delta[dir & 7][1];
+
+    return d > 0.5f ? ((float)dx * sx + 2.0f * (float)dy * sy) / (d * sqrtf(sx * sx + sy * sy)) : 0.0f;
+}
+
+/* Lower is better: near, and ahead of where the player faces. Ahead
+ * counts once its distance, to the side three times, behind five. */
 static float score(const struct world_hotspot *h, int px, int py, int dir)
 {
     int dx = h->x - px, dy = h->y - py;
-    float d = distance(dx, dy), sx = (float)walk_delta[dir & 7][0], sy = (float)walk_delta[dir & 7][1];
-    float dot = 0.0f;
 
-    if (d > 0.5f) {
-        dot = ((float)dx * sx + 2.0f * (float)dy * sy) / (d * sqrtf(sx * sx + sy * sy));
-    }
-    return d * (1.25f - 0.5f * dot);
+    return distance(dx, dy) * (1.0f + FACING * (1.0f - facing(dx, dy, dir)));
 }
 
 static int find(int index, int type)
@@ -95,40 +124,45 @@ static void set_focus(int i, int manual)
     player_feet(&s_focus.anchor_x, &s_focus.anchor_y);
 }
 
-/* The best hotspot in reach, or the nearest one on screen. While the
- * player is steered (`moving`) the one ahead wins at once: a choice by
- * L1 / R1 and the current focus do not hold. */
-static void choose(int px, int py, int dir, int moving)
+/* The best hotspot in reach, or the best one on screen. */
+static int best_of(int px, int py, int dir)
 {
-    int i, best = -1, cur = find(s_focus.index, s_focus.type);
+    int i, best = -1;
     float best_score = 0.0f;
 
-    if (moving) {
-        s_focus.manual = 0;
-        cur = -1;
-    }
-    if (s_focus.manual && cur >= 0
-        && distance(px - s_focus.anchor_x, py - s_focus.anchor_y) < LEAVE_MANUAL) {
-        return;
-    }
     for (i = 0; i < s_count; i++) {
-        float sc = score(&s_spots[i], px, py, dir);
+        float sc = score(&s_spots[i], px, py, dir) + (in_reach(&s_spots[i], px, py) ? 0.0f : 100000.0f);
 
-        if (distance(s_spots[i].x - px, s_spots[i].y - py) > REACH) {
-            sc += 100000.0f;    /* only when nothing is in reach */
-        }
         if (best < 0 || sc < best_score) {
             best = i;
             best_score = sc;
         }
     }
-    if (cur >= 0 && best != cur) {
-        float keep = score(&s_spots[cur], px, py, dir);
+    return best;
+}
 
-        if (distance(s_spots[cur].x - px, s_spots[cur].y - py) > REACH) {
-            keep += 100000.0f;
-        }
-        if (best_score > keep * KEEP) {
+/* While the player is steered (`moving`) the best one wins at once, and
+ * a choice by L1 / R1 or a push holds only while he stays in place
+ * (against a wall). Standing, the focus holds until another one is
+ * clearly better, and a choice until he walks away. */
+static void choose(int px, int py, int dir, int moving)
+{
+    int best, cur = find(s_focus.index, s_focus.type);
+
+    if (s_focus.manual && cur >= 0
+        && distance(px - s_focus.anchor_x, py - s_focus.anchor_y) < (moving ? PUSH_STILL : LEAVE_MANUAL)) {
+        return;
+    }
+    if (moving) {
+        s_focus.manual = 0;
+        cur = -1;
+    }
+    best = best_of(px, py, dir);
+    if (cur >= 0 && best >= 0 && best != cur) {
+        float keep = score(&s_spots[cur], px, py, dir) + (in_reach(&s_spots[cur], px, py) ? 0.0f : 100000.0f);
+        float sc = score(&s_spots[best], px, py, dir) + (in_reach(&s_spots[best], px, py) ? 0.0f : 100000.0f);
+
+        if (sc > keep * KEEP) {
             best = cur;
         }
     }
@@ -142,13 +176,13 @@ static void cycle(int px, int py, int step)
     int i, cur = find(s_focus.index, s_focus.type), any = 0, pick = -1;
 
     for (i = 0; i < s_count; i++) {
-        any |= distance(s_spots[i].x - px, s_spots[i].y - py) <= REACH;
+        any |= in_reach(&s_spots[i], px, py);
     }
     for (i = 0; i < s_count; i++) {
         const struct world_hotspot *h = &s_spots[i];
         int key, best_key, cur_key;
 
-        if (any && distance(h->x - px, h->y - py) > REACH) {
+        if (any && !in_reach(h, px, py)) {
             continue;
         }
         key = h->x * 4096 + h->y;
@@ -166,7 +200,7 @@ static void cycle(int px, int py, int step)
         for (i = 0; i < s_count; i++) {
             const struct world_hotspot *h = &s_spots[i];
 
-            if (any && distance(h->x - px, h->y - py) > REACH) {
+            if (any && !in_reach(h, px, py)) {
                 continue;
             }
             if (pick < 0 || (step > 0 ? h->x * 4096 + h->y < s_spots[pick].x * 4096 + s_spots[pick].y
@@ -221,6 +255,69 @@ static int pressed_direction(int *dx, int *dy)
         was = now;
     }
     return *dx != 0 || *dy != 0;
+}
+
+/* A push that leaves the player in place (a wall, a desk): he walks
+ * that way and his feet stay put. The first push focuses what lies that
+ * way (the walk did); one made while that was already in focus moves
+ * on to the next hotspot beyond it, as the d-pad does with the hotspots
+ * shown. A hotspot behind another one (a key on a cabinet) is reached
+ * so. A push is a new direction of the stick, the d-pad or the keys,
+ * not their repeat. */
+static void push(int px, int py)
+{
+    static int was_x, was_y;
+    const u8 *p = scene_actor(&g_world.file, g_world.player);
+    int dx = g_input.move_x > STICK_HELD ? 1 : g_input.move_x < -STICK_HELD ? -1 : 0;
+    int dy = g_input.move_y > STICK_HELD ? 1 : g_input.move_y < -STICK_HELD ? -1 : 0;
+    int fresh = (dx != 0 || dy != 0) && (dx != was_x || dy != was_y);
+
+    was_x = dx;
+    was_y = dy;
+    if (fresh) {
+        s_push.active = 1;
+        s_push.walking = 0;
+        s_push.dx = dx;
+        s_push.dy = dy;
+        s_push.index = s_focus.index;
+        s_push.type = s_focus.type;
+        return;
+    }
+    if (!s_push.active) {
+        return;
+    }
+    if (dx != s_push.dx || dy != s_push.dy) {
+        s_push.active = 0;     /* let go, or turned */
+    } else if (!s_push.walking) {
+        /* From when he walks that way (he may turn first, or wait for
+         * a line to end). */
+        if (rd_s32(p + ACTOR_STATUS) == ACTOR_STATUS_WALKING
+            && walk_delta[rd_s32(p + ACTOR_DIRECTION) & 7][0] == dx
+            && walk_delta[rd_s32(p + ACTOR_DIRECTION) & 7][1] == dy) {
+            s_push.walking = 1;
+            s_push.frame = g_world.frames;
+            s_push.x = px;
+            s_push.y = py;
+        }
+    } else if (distance(px - s_push.x, py - s_push.y) >= PUSH_STILL) {
+        s_push.active = 0;     /* he walks */
+    } else if (g_world.frames - s_push.frame >= PUSH_FRAMES) {
+        int cur = find(s_focus.index, s_focus.type);
+
+        s_push.active = 0;
+        if (cur >= 0 && s_focus.index == s_push.index && s_focus.type == s_push.type) {
+            int points[MAX_HOTSPOTS][2], i, k;
+
+            for (i = 0; i < s_count; i++) {
+                points[i][0] = s_spots[i].x;
+                points[i][1] = s_spots[i].y;
+            }
+            k = towards((const int (*)[2])points, s_count, cur, s_spots[cur].x, s_spots[cur].y, dx, dy);
+            if (k >= 0) {
+                set_focus(k, 1);
+            }
+        }
+    }
 }
 
 /* The ring: the directions move between the items, A takes one, B or Y
@@ -302,6 +399,7 @@ int focus_update(void)
         cycle(px, py, input_pressed(INPUT_NEXT_TARGET) ? 1 : -1);
     } else {
         choose(px, py, rd_s32(p + ACTOR_DIRECTION), g_world.steer == 2);
+        push(px, py);
     }
     if (find(s_focus.index, s_focus.type) < 0) {
         s_focus.index = -1;

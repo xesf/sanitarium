@@ -2943,10 +2943,17 @@ int world_hotspots(struct world_hotspot *out, int max)
 
         if (object_on_screen(o) && (need == HOTSPOT_TAKES_ITEMS ? (flags & HOTSPOT_TAKES_ITEMS) : flags != 0)
             && world_object_point(i, &x, &y) && on_view(x, y)) {
+            struct graphic_frame f;
+
+            graphic_frame(rd_u32(o + OBJ_RESOURCE), rd_s32(o + OBJ_FRAME), &f);
             out[n].index = i;
             out[n].type = WORLD_HIT_OBJECT;
             out[n].x = x;
             out[n].y = y;
+            out[n].left = rd_s32(o + OBJ_X) + f.x;
+            out[n].top = rd_s32(o + OBJ_Y) + f.y;
+            out[n].right = out[n].left + f.width - 1;
+            out[n].bottom = out[n].top + f.height - 1;
             out[n].action = flags;
             n++;
         }
@@ -2958,10 +2965,16 @@ int world_hotspots(struct world_hotspot *out, int max)
         int x, y;
 
         if ((type & need) && area_enabled(a) && area_point(i, &x, &y) && on_view(x, y)) {
+            const u8 *poly = scene_polygon(&g_world.file, rd_s32(a + ACTION_POLYGON));
+
             out[n].index = i;
             out[n].type = WORLD_HIT_AREA;
             out[n].x = x;
             out[n].y = y;
+            out[n].left = rd_s32(poly + POLYGON_RECT);
+            out[n].top = rd_s32(poly + POLYGON_RECT + 4);
+            out[n].right = rd_s32(poly + POLYGON_RECT + 8);
+            out[n].bottom = rd_s32(poly + POLYGON_RECT + 12);
             out[n].action = type;
             n++;
         }
@@ -2984,6 +2997,10 @@ int world_hotspots(struct world_hotspot *out, int max)
             out[n].type = WORLD_HIT_ACTOR;
             out[n].x = x;
             out[n].y = y;
+            out[n].left = x - f.width / 2;
+            out[n].top = y - f.height / 2;
+            out[n].right = out[n].left + f.width - 1;
+            out[n].bottom = out[n].top + f.height - 1;
             out[n].action = flags;
             n++;
         }
