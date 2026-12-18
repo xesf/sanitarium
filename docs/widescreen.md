@@ -62,13 +62,27 @@ What to look for in a scene, because the original never showed it:
 ## Fixed screens
 
 Some screens are exactly 640 x 480 and cannot show more: the main menu,
-the encounter (dialogue) screens, the puzzle close-ups, the chapter
-titles, the movies and the last chapter's scene (`SCN.017`). In the wide
-modes they are drawn in the centre, at `g_screen.origin_x`, and the sides
-are:
+the puzzle close-ups, the chapter titles, the movies and the last
+chapter's scene (`SCN.017`). In the wide modes they are drawn in the
+centre, at `g_screen.origin_x`, and the sides are:
 
 1. extension art for that image, if it is installed; or
 2. black.
+
+The encounter (dialogue) screens are not fixed screens: their box is
+drawn centred over the scene, which fills the wide view. The movies keep
+black sides (no extension art for them).
+
+The fixed screens, 34 in all, as `--extension-shots` finds them:
+
+| Screens | Images | Palette |
+|---|---|---|
+| The menu | 0x80010000 frames 0 (behind a screen) and 1 (the main menu) | 0x80010011 |
+| The credits | 0x80010017 | 0x8001001A |
+| The credits after the end | 0x80010021 | 0x8001001F |
+| The scene titles (SCN.005 .. 017) | each scene's WorldStats +0x2B8 | +0x2BC |
+| The puzzles (15) | each puzzle's opaque 640 x 480 background, the writings' two walls | the puzzle's own |
+| SCN.017 | its background 0x80110000 | the scene's |
 
 ## Extension art
 
@@ -107,22 +121,96 @@ the credits, the puzzles, the chapter titles) and beside a background
 narrower than the view (scene 17). Without a pack, or for an image the
 pack does not have, the sides are black. The 4:3 view never shows them.
 
+### The record
+
+After the last strip the pack holds a record of how each strip was
+made: `NOTE`, a u32 length, then UTF-8 text with a line an image (its
+id and frame, the method, and what the screen is). The engine does not
+read it; `tools/extension_pack.py list` prints it, and `check` warns
+when a pack has none. The methods are:
+
+- `procedural ambient fill (...)`: made by `fill`, with every
+  parameter it used;
+- the first line of `<name>.art.txt` for art the owner put in place of
+  the fill (see below), or `hand-made, no record` without that file;
+- the `--method="..."` given to `build`.
+
 ### The tool
 
 `tools/extension_pack.py` (Python 3, standard library only) makes the
-pack on the owner's computer, from the owner's copy of the game:
+pack on the owner's computer, from the owner's copy of the game.
 
-1. A shot of the screen in the 16:9 view, with its palette:
-   `./sanitarium ... --aspect=16:9 --shot=s.ppm --palette=s.pal`.
-2. The black sides of `s.ppm` painted or outpainted, with any tool, at the
-   same size. The tool never reads the middle 640 columns.
-3. `tools/extension_pack.py build Extension.pak 0x80010000:1:s.ppm:s.pal ...`
-   cuts the two strips, maps their colours to the palette and writes the
-   pack. `list` and `check` read one back.
+All the screens at once:
 
-Neither the shots nor the original pixels go into the pack. The
+```sh
+mkdir shots
+./sanitarium --extension-shots=shots
+tools/extension_pack.py generate shots data/Extension.pak
+```
+
+1. `--extension-shots=<folder>` writes every fixed screen in the 16:9
+   view, with black sides, as `<id>_<frame>.ppm` (854 x 480), its
+   palette as `<id>_<frame>.pal` (768 bytes RGB), and the list,
+   `screens.txt`. It finds them from the data (`extension_shots.c`):
+   the menu's screens, each scene's title, a background narrower than
+   the view, and the puzzles that each scene's scripts start (opcode
+   0x37), each started and drawn once. It also prints a scene's 640 x
+   480 graphics that no puzzle drew (SCN.006's graphic 17 is the tic tac
+   toe's colour-keyed overlay, not a background).
+2. `generate <folder> <pack>` fills the sides of each shot into
+   `<folder>/filled/` and builds the pack, with the record.
+
+Neither the shots nor the original pixels go into the pack. The pack
+stays on the owner's computer (`data/` is never published); the
 extensions are shipped (if ever) separately from the engine, with their
-own licence and a record of how each strip was made.
+own licence and the record.
+
+#### The procedural ambient fill
+
+`tools/extension_pack.py fill shot.ppm shot.pal painted.ppm` makes new
+side pixels from statistics of the image, never from its pixels:
+
+1. For each row, the mean colour of the image's outermost 6 columns on
+   that side; then blurred over the rows (a 49 row box, 3 times), and
+   mixed 30 % with the side's overall mean. No row's detail remains.
+2. The image's dark tone: the mean of its darkest 10 % of pixels, times
+   0.6.
+3. From the image outwards, the colour goes from the row's mean to the
+   dark tone as `(1 - d / width) ** 1.6`, with a vertical vignette
+   (35 % darker at the top and bottom).
+4. An 8 x 8 ordered dither (10 RGB units peak to peak), then the nearest
+   colour among the ones the image itself uses, so every strip pixel is
+   one of the image's palette entries and its fades and flashes apply.
+
+The result is a calm light that continues the image's edge into the
+dark; the inner 64 columns that 16:10 shows hold most of it. The
+parameters are at the top of the tool (`FILL`), and go into the record.
+
+#### Replacing one screen's art
+
+Hand-made or outpainted art takes the place of the fill for one screen:
+
+1. Take `shots/<id>_<frame>.ppm` (the original in the middle, black
+   sides), paint or outpaint the sides with any tool, keep the size
+   (854 x 480), and save it as `shots/<id>_<frame>.art.ppm`. Only the
+   sides are read; any colour is mapped to the nearest palette entry.
+2. Write how it was made (the tool or model, its settings, the changes
+   by hand) on the first line of `shots/<id>_<frame>.art.txt`.
+3. Run `generate` again: that screen takes the art, the others the fill.
+
+A single image can also be built by hand, from any shot with its
+palette (`--shot=s.ppm --palette=s.pal` in the 16:9 view):
+`tools/extension_pack.py build Extension.pak --method="how" 0x80140000:0:s.ppm:s.pal ...`
+(a `--method` applies to the images after it).
+
+`make shots` never loads the pack (it points `SANITARIUM_EXTENSION` at
+a missing file), so its shots keep the black sides with or without
+`data/Extension.pak`.
+
+On the 4:3 console (Android), the 4:3 view fills the display and the
+wide view is letterboxed: the art shows only in the wide view. Copy the
+pack next to the game's files (`make android-data` copies all of
+`data/`, or `adb push data/Extension.pak` to the app's files folder).
 
 ## Changing the mode
 

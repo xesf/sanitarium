@@ -963,6 +963,19 @@ each scene rect through `world_update_camera`, and, at 3, 12, 30 and
   title, a puzzle (the fisherman), SCN.017, a movie in the original view;
   the main menu 108 .. 723; an encounter's box is centred over the
   scene.
+- `--extension-shots` finds 34 fixed screens: the menu (0x80010000
+  frames 0 and 1), the credits (0x80010017), the end's credits
+  (0x80010021), the 13 scene titles, 15 puzzle backgrounds (the writings
+  have two walls, 0x800B0119 and 0x800B011A) and SCN.017's background.
+  The puzzles come from opcode 0x37 in each scene's scripts: SCN.005
+  puzzle 0, 006 puzzles 2 and 3, 007 1, 009 5 .. 8, 010 15 and 16, 011
+  9, 10 (the cut furnace: no screen), 11 and 13, 012 14, 014 12. Each
+  one, started and drawn once, draws its background opaque at the 4:3
+  middle. The only other 640 x 480 graphic among a scene's resources
+  (+0x128) is SCN.006's 17 (0x8006027A), the tic tac toe's overlay,
+  drawn colour-keyed over everything: not a background, so no art.
+- With extension art, 4:3 shots of the menu, the credits, a title, the
+  VCR, the fisherman and SCN.017 are byte for byte the ones without it.
 
 ## Draw order (checked)
 

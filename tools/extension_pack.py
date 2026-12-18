@@ -1,28 +1,43 @@
 #!/usr/bin/env python3
-"""extension_pack.py - build, list and check an extension art pack.
+"""extension_pack.py - make, build, list and check an extension art pack.
 
 Extension art fills the black sides of the fixed 640 x 480 screens in the
 wide views (docs/widescreen.md). The pack holds only the new pixels, the
 strip left and the strip right of each image: never any of the original.
 
-Making one image's strips:
+All the screens at once:
+
+  mkdir shots
+  ./sanitarium --extension-shots=shots
+      one 854 x 480 shot (black sides) and palette per fixed screen, and
+      shots/screens.txt, the list
+  tools/extension_pack.py generate shots Extension.pak
+      fills every shot's sides (procedural ambient fill, see `fill`) into
+      shots/filled/, or takes shots/<name>.art.ppm in its place when there
+      is one (hand-made or outpainted art; its record in
+      shots/<name>.art.txt), and builds the pack with a record of how each
+      strip was made
+
+One image by hand:
 
   1. A shot of the screen in the wide view, with its palette:
        ./sanitarium <how to reach it> --aspect=16:9 --shot=s.ppm --palette=s.pal
      (16:9 gives the widest strips; 16:10 uses their inner part.)
   2. Paint or outpaint the black sides of s.ppm with any tool, keeping
-     the size (854 x 480). The middle 640 columns are not read.
+     the size (854 x 480), or `fill s.ppm s.pal painted.ppm`.
   3. Build the pack; the strips are mapped to the palette:
-       tools/extension_pack.py build Extension.pak 0x80140000:0:s.ppm:s.pal ...
+       tools/extension_pack.py build Extension.pak --method="how" 0x80140000:0:s.ppm:s.pal ...
      and put Extension.pak in the data folder (or point
      SANITARIUM_EXTENSION at it).
 
-  tools/extension_pack.py list Extension.pak
+  tools/extension_pack.py fill shot.ppm shot.pal painted.ppm
+  tools/extension_pack.py list Extension.pak     (with the record)
   tools/extension_pack.py check Extension.pak
 
 The format is in src/extension.c. Python 3, standard library only.
 """
 
+import os
 import struct
 import sys
 
@@ -31,6 +46,22 @@ VERSION = 1
 HEADER = 12
 ENTRY = 20
 BASE_WIDTH = 640
+NOTE_MAGIC = b"NOTE"            # the record, after the last strip
+
+# The procedural ambient fill. Every number here goes into the pack's
+# record, so a strip can be made again.
+FILL = {
+    "edge_columns": 6,          # the image's outermost columns averaged
+    "row_radius": 24,           # the box blur over rows, run 3 times
+    "side_mix": 0.3,            # of the side's mean colour in each row's
+    "dark_share": 0.1,          # the darkest share of the image's pixels ...
+    "dark_scale": 0.6,          # ... their mean, scaled: the tone it fades to
+    "fall_power": 1.6,          # (1 - distance / width) ** power
+    "vignette": 0.35,           # darker towards the top and bottom
+    "dither": 10.0,             # 8 x 8 ordered dither, RGB units peak to peak
+}
+FILL_METHOD = "procedural ambient fill (tools/extension_pack.py fill: %s)" % ", ".join(
+    "%s %s" % (k, v) for k, v in FILL.items())
 
 
 def read_ppm(path):
@@ -56,6 +87,12 @@ def read_ppm(path):
     return width, height, pixels
 
 
+def write_ppm(path, width, height, pixels):
+    with open(path, "wb") as f:
+        f.write(b"P6\n%d %d\n255\n" % (width, height))
+        f.write(bytes(pixels))
+
+
 def read_palette(path):
     pal = open(path, "rb").read()
     if len(pal) != 768:
@@ -63,15 +100,137 @@ def read_palette(path):
     return [tuple(pal[3 * i:3 * i + 3]) for i in range(256)]
 
 
-def nearest(palette, cache, rgb):
-    index = cache.get(rgb)
-    if index is None:
+def nearest_in(colours, cache, rgb):
+    """The nearest of `colours` (a list of (index, (r, g, b)))."""
+    hit = cache.get(rgb)
+    if hit is None:
         r, g, b = rgb
-        index = min(range(256), key=lambda i: (palette[i][0] - r) ** 2 + (palette[i][1] - g) ** 2
-                    + (palette[i][2] - b) ** 2)
-        cache[rgb] = index
-    return index
+        hit = min(colours, key=lambda c: (c[1][0] - r) ** 2 + (c[1][1] - g) ** 2 + (c[1][2] - b) ** 2)
+        cache[rgb] = hit
+    return hit
 
+
+def nearest(palette, cache, rgb):
+    return nearest_in(list(enumerate(palette)), cache, tuple(rgb))[0]
+
+
+# ---------------------------------------------------------------------
+# fill: the procedural ambient fill
+
+def box_blur(values, radius):
+    """A running mean over a list of (r, g, b), clamped at the ends."""
+    n = len(values)
+    out = []
+    for i in range(n):
+        lo, hi = max(0, i - radius), min(n, i + radius + 1)
+        s = [0.0, 0.0, 0.0]
+        for v in values[lo:hi]:
+            s[0] += v[0]
+            s[1] += v[1]
+            s[2] += v[2]
+        k = hi - lo
+        out.append((s[0] / k, s[1] / k, s[2] / k))
+    return out
+
+
+def bayer8():
+    m = [[0]]
+    while len(m) < 8:
+        n = len(m)
+        m = [[4 * m[y % n][x % n] + (0, 2, 3, 1)[(y // n) * 2 + (x // n)] for x in range(2 * n)]
+             for y in range(2 * n)]
+    return [[(v + 0.5) / 64.0 - 0.5 for v in row] for row in m]
+
+
+def fill(width, height, pixels, palette):
+    """New side pixels for a shot: returns the painted shot (RGB). The
+    sides are made from statistics of the image (row means of its edge,
+    blurred over many rows, and its dark tone), never from its pixels."""
+    left = (width - BASE_WIDTH) // 2
+    right = width - BASE_WIDTH - left
+    x0, x1 = left, left + BASE_WIDTH
+
+    def px(x, y):
+        p = 3 * (y * width + x)
+        return pixels[p], pixels[p + 1], pixels[p + 2]
+
+    # The colours the image itself uses: the strips use only those.
+    used = set()
+    lum = []
+    for y in range(height):
+        for x in range(x0, x1):
+            c = px(x, y)
+            used.add(c)
+            lum.append((c[0] * 299 + c[1] * 587 + c[2] * 114, c))
+    colours = [(i, c) for i, c in enumerate(palette) if c in used]
+    seen, unique = set(), []
+    for i, c in colours:
+        if c not in seen:
+            seen.add(c)
+            unique.append((i, c))
+    colours = unique
+
+    # Its dark tone: the mean of its darkest pixels, darker still.
+    lum.sort(key=lambda t: t[0])
+    dark_n = max(1, int(len(lum) * FILL["dark_share"]))
+    dark = [sum(t[1][k] for t in lum[:dark_n]) / dark_n * FILL["dark_scale"] for k in range(3)]
+
+    # Each side's row means of the outermost columns, blurred over rows.
+    def edge_means(cols):
+        rows = []
+        for y in range(height):
+            s = [0, 0, 0]
+            for x in cols:
+                c = px(x, y)
+                s[0] += c[0]
+                s[1] += c[1]
+                s[2] += c[2]
+            rows.append((s[0] / len(cols), s[1] / len(cols), s[2] / len(cols)))
+        mean = [sum(r[k] for r in rows) / height for k in range(3)]
+        for _ in range(3):
+            rows = box_blur(rows, FILL["row_radius"])
+        mix = FILL["side_mix"]
+        return [tuple(r[k] * (1 - mix) + mean[k] * mix for k in range(3)) for r in rows]
+
+    n = FILL["edge_columns"]
+    left_edge = edge_means(range(x0, x0 + n))
+    right_edge = edge_means(range(x1 - n, x1))
+
+    out = bytearray(pixels)
+    dither = bayer8()
+    cache = {}
+
+    def paint(x, y, edge, distance, span):
+        t = min(1.0, distance / float(span))
+        fall = (1.0 - t) ** FILL["fall_power"]
+        v = (y - (height - 1) / 2.0) / ((height - 1) / 2.0)
+        vig = 1.0 - FILL["vignette"] * v * v
+        d = dither[y & 7][x & 7] * FILL["dither"]
+        rgb = []
+        for k in range(3):
+            c = (dark[k] + (edge[k] - dark[k]) * fall) * vig + d
+            rgb.append(min(255, max(0, int(round(c)))))
+        _, c = nearest_in(colours, cache, tuple(rgb))
+        p = 3 * (y * width + x)
+        out[p:p + 3] = bytes(c)
+
+    for y in range(height):
+        for x in range(left):
+            paint(x, y, left_edge[y], x0 - 1 - x, left)
+        for x in range(x1, width):
+            paint(x, y, right_edge[y], x - x1, right)
+    return out
+
+
+def fill_file(shot, pal, painted):
+    width, height, pixels = read_ppm(shot)
+    if width <= BASE_WIDTH:
+        raise SystemExit("%s: %d wide, no sides beside the 640 middle" % (shot, width))
+    write_ppm(painted, width, height, fill(width, height, pixels, read_palette(pal)))
+
+
+# ---------------------------------------------------------------------
+# build, list, check
 
 def strip(pixels, width, height, x0, x1, palette, cache):
     out = bytearray()
@@ -79,37 +238,78 @@ def strip(pixels, width, height, x0, x1, palette, cache):
         row = y * width * 3
         for x in range(x0, x1):
             p = row + 3 * x
-            out.append(nearest(palette, cache, bytes(pixels[p:p + 3])))
+            out.append(nearest(palette, cache, pixels[p:p + 3]))
     return bytes(out)
 
 
-def build(out_path, specs):
-    entries = []
-    for spec in specs:
-        try:
-            ident, frame, ppm, pal = spec.split(":")
-            ident, frame = int(ident, 0), int(frame, 0)
-        except ValueError:
-            raise SystemExit("an image is ID:FRAME:wide.ppm:palette.pal, not %r" % spec)
-        width, height, pixels = read_ppm(ppm)
-        if width <= BASE_WIDTH:
-            raise SystemExit("%s: %d wide, no sides beside the 640 middle" % (ppm, width))
-        left = (width - BASE_WIDTH) // 2
-        right = width - BASE_WIDTH - left
-        palette, cache = read_palette(pal), {}
-        data = strip(pixels, width, height, 0, left, palette, cache)
-        data += strip(pixels, width, height, left + BASE_WIDTH, width, palette, cache)
-        entries.append((ident, frame, height, left, right, data))
-        print("%#010x frame %d: %d x %d, strips %d and %d" % (ident, frame, width, height, left, right))
+def make_entry(ident, frame, ppm, pal):
+    width, height, pixels = read_ppm(ppm)
+    if width <= BASE_WIDTH:
+        raise SystemExit("%s: %d wide, no sides beside the 640 middle" % (ppm, width))
+    left = (width - BASE_WIDTH) // 2
+    right = width - BASE_WIDTH - left
+    palette, cache = read_palette(pal), {}
+    data = strip(pixels, width, height, 0, left, palette, cache)
+    data += strip(pixels, width, height, left + BASE_WIDTH, width, palette, cache)
+    print("%#010x frame %d: %d x %d, strips %d and %d" % (ident, frame, width, height, left, right))
+    return ident, frame, height, left, right, data
+
+
+def write_pack(out_path, entries, notes):
     offset = HEADER + ENTRY * len(entries)
     head = bytearray(MAGIC + struct.pack("<II", VERSION, len(entries)))
     body = bytearray()
     for ident, frame, height, left, right, data in entries:
         head += struct.pack("<IIHHHHI", ident, frame, height, left, right, 0, offset + len(body))
         body += data
+    text = "\n".join(notes).encode("utf-8")
     with open(out_path, "wb") as f:
-        f.write(head + body)
-    print("%s: %d images, %d bytes" % (out_path, len(entries), len(head) + len(body)))
+        f.write(head + body + NOTE_MAGIC + struct.pack("<I", len(text)) + text)
+    print("%s: %d images, %d bytes" % (out_path, len(entries), len(head) + len(body) + 8 + len(text)))
+
+
+def build(out_path, args):
+    entries, notes, method = [], [], "not recorded"
+    for arg in args:
+        if arg.startswith("--method="):
+            method = arg[len("--method="):]
+            continue
+        try:
+            ident, frame, ppm, pal = arg.split(":")
+            ident, frame = int(ident, 0), int(frame, 0)
+        except ValueError:
+            raise SystemExit("an image is ID:FRAME:wide.ppm:palette.pal, not %r" % arg)
+        entries.append(make_entry(ident, frame, ppm, pal))
+        notes.append("%#010x:%d %s" % (ident, frame, method))
+    write_pack(out_path, entries, notes)
+
+
+def generate(shots, out_path):
+    listing = os.path.join(shots, "screens.txt")
+    filled = os.path.join(shots, "filled")
+    os.makedirs(filled, exist_ok=True)
+    entries, notes = [], []
+    for line in open(listing):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        spec, _, what = line.partition(" ")
+        ident, frame, ppm, pal = spec.split(":")
+        ident, frame = int(ident, 0), int(frame, 0)
+        name = os.path.splitext(ppm)[0]
+        art = os.path.join(shots, name + ".art.ppm")
+        pal = os.path.join(shots, pal)
+        if os.path.exists(art):
+            record = os.path.join(shots, name + ".art.txt")
+            method = open(record).readline().strip() if os.path.exists(record) else "hand-made, no record"
+            painted = art
+        else:
+            painted = os.path.join(filled, ppm)
+            fill_file(os.path.join(shots, ppm), pal, painted)
+            method = FILL_METHOD
+        entries.append(make_entry(ident, frame, painted, pal))
+        notes.append("%#010x:%d %s (%s)" % (ident, frame, method, what.strip()))
+    write_pack(out_path, entries, notes)
 
 
 def entries_of(path):
@@ -127,10 +327,22 @@ def entries_of(path):
     return data, out
 
 
+def notes_of(data, entries):
+    end = max([HEADER + ENTRY * len(entries)] + [e[6] + e[2] * (e[3] + e[4]) for e in entries])
+    if data[end:end + 4] != NOTE_MAGIC:
+        return None
+    (n,) = struct.unpack_from("<I", data, end + 4)
+    return data[end + 8:end + 8 + n].decode("utf-8", "replace")
+
+
 def list_pack(path):
-    _, entries = entries_of(path)
+    data, entries = entries_of(path)
     for ident, frame, height, left, right, _, offset in entries:
         print("%#010x frame %d: height %d, strips %d and %d, at %d" % (ident, frame, height, left, right, offset))
+    notes = notes_of(data, entries)
+    print("record:" if notes else "no record")
+    if notes:
+        print(notes)
 
 
 def check(path):
@@ -148,6 +360,8 @@ def check(path):
             print("%#010x frame %d: reserved field not 0" % (ident, frame))
             ok = False
         seen.add((ident, frame))
+    if ok and notes_of(data, entries) is None:
+        print("no record of how the strips were made")
     print("%s: %d images, %s" % (path, len(entries), "ok" if ok else "errors"))
     return 0 if ok else 1
 
@@ -155,6 +369,12 @@ def check(path):
 def main(argv):
     if len(argv) >= 3 and argv[1] == "build":
         build(argv[2], argv[3:])
+        return 0
+    if len(argv) == 5 and argv[1] == "fill":
+        fill_file(argv[2], argv[3], argv[4])
+        return 0
+    if len(argv) == 4 and argv[1] == "generate":
+        generate(argv[2], argv[3])
         return 0
     if len(argv) == 3 and argv[1] == "list":
         list_pack(argv[2])

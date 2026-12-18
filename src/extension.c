@@ -17,6 +17,10 @@
  *
  * The pixels: the left strip's rows, then the right strip's, one byte a
  * pixel, colour indices into the palette the image is shown with.
+ *
+ * After the last strip, the record of how the strips were made: "NOTE",
+ * a u32 length, then that many bytes of UTF-8 text, a line an image.
+ * The engine does not read it (tools/extension_pack.py list shows it).
  */
 
 #include <stdio.h>
