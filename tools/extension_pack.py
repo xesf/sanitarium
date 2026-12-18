@@ -20,6 +20,19 @@ All the screens at once:
       shots/<name>.art.txt, whose line "inset LEFT RIGHT" after the first
       gives the insets), and builds the pack with a record of how each strip was made
 
+Sprites cut at the 4:3 edge (a cable, a lit screen) can have strips of
+their own, drawn beside the sprite in the wide views:
+
+  ./sanitarium --extension-shots=shots         (those on a puzzle's first frame)
+  ./sanitarium <a play> --aspect=16:9 --extension-sprites=shots
+      shots/<id>_<frame>.spr.ppm, .mask.pgm and .pal per frame, and
+      shots/sprites.txt, the list
+  then for each frame with art: shots/<id>_<frame>.sprite.ppm, the frame
+  widened by its strips (LEFT + width + RIGHT wide, its height), with
+  shots/<id>_<frame>.sprite.pgm (0 where see-through) and
+  shots/<id>_<frame>.sprite.txt (the record, and a line "strips LEFT
+  RIGHT"); `generate` takes them after the screens.
+
 One image by hand:
 
   1. A shot of the screen in the wide view, with its palette:
@@ -265,6 +278,48 @@ def make_entry(ident, frame, ppm, pal, inset=(0, 0)):
     return ident, frame, height, left, right, li | ri << 8, data
 
 
+def read_pgm(path):
+    data = open(path, "rb").read()
+    fields, pos = [], 0
+    while len(fields) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        end = pos
+        while not data[end:end + 1].isspace():
+            end += 1
+        fields.append(data[pos:end])
+        pos = end
+    if fields[0] != b"P5" or fields[3] != b"255":
+        raise SystemExit("%s: not an 8 bit PGM (P5)" % path)
+    width, height = int(fields[1]), int(fields[2])
+    return width, height, data[pos + 1:pos + 1 + width * height]
+
+
+def make_sprite_entry(ident, frame, ppm, pgm, pal, left, right):
+    """The strips of a sprite: the columns left and right of the frame in
+    its widened art, colour 0 where the mask is 0 (see-through), else the
+    nearest of the palette's other colours."""
+    width, height, pixels = read_ppm(ppm)
+    mw, mh, mask = read_pgm(pgm)
+    if (mw, mh) != (width, height) or left < 0 or right < 0 or left + right >= width:
+        raise SystemExit("%s: %d x %d with strips %d and %d, mask %d x %d" % (
+            ppm, width, height, left, right, mw, mh))
+    palette, cache = read_palette(pal), {}
+    colours = list(enumerate(palette))[1:]
+    data = bytearray()
+    for x0, x1 in ((0, left), (width - right, width)):
+        for y in range(height):
+            for x in range(x0, x1):
+                if mask[y * width + x] == 0:
+                    data.append(0)
+                else:
+                    p = 3 * (y * width + x)
+                    data.append(nearest_in(colours, cache, tuple(pixels[p:p + 3]))[0])
+    print("%#010x frame %d: sprite %d x %d, strips %d and %d" % (
+        ident, frame, width - left - right, height, left, right))
+    return ident, frame, height, left, right, 0, bytes(data)
+
+
 def write_pack(out_path, entries, notes):
     offset = HEADER + ENTRY * len(entries)
     version = VERSION_INSET if any(e[5] for e in entries) else VERSION
@@ -276,7 +331,7 @@ def write_pack(out_path, entries, notes):
     text = "\n".join(notes).encode("utf-8")
     with open(out_path, "wb") as f:
         f.write(head + body + NOTE_MAGIC + struct.pack("<I", len(text)) + text)
-    print("%s: %d images, %d bytes" % (out_path, len(entries), len(head) + len(body) + 8 + len(text)))
+    print("%s: %d entries, %d bytes" % (out_path, len(entries), len(head) + len(body) + 8 + len(text)))
 
 
 def build(out_path, args):
@@ -331,6 +386,25 @@ def generate(shots, out_path):
             method = FILL_METHOD
         entries.append(make_entry(ident, frame, painted, pal, inset))
         notes.append("%#010x:%d %s (%s)" % (ident, frame, method, what.strip()))
+    sprites = os.path.join(shots, "sprites.txt")
+    for line in open(sprites) if os.path.exists(sprites) else []:
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        spec, _, what = line.partition(" ")
+        fields = spec.split(":")
+        ident, frame = int(fields[0], 0), int(fields[1], 0)
+        name = os.path.join(shots, "%08X_%d" % (ident, frame))
+        if not os.path.exists(name + ".sprite.ppm"):
+            continue
+        lines = open(name + ".sprite.txt").read().splitlines()
+        strips = [l for l in lines[1:] if l.startswith("strips ")]
+        if not strips:
+            raise SystemExit("%s.sprite.txt: no line \"strips LEFT RIGHT\"" % name)
+        left, right = (int(v) for v in strips[0].split()[1:3])
+        entries.append(make_sprite_entry(ident, frame, name + ".sprite.ppm", name + ".sprite.pgm",
+                                         name + ".pal", left, right))
+        notes.append("%#010x:%d sprite: %s (%s)" % (ident, frame, lines[0].strip(), what.strip()))
     write_pack(out_path, entries, notes)
 
 

@@ -28,6 +28,15 @@
  * band between the picture and its strips. It is repainted, never a copy
  * of the original's pixels.
  *
+ * An entry can also be a sprite's: a frame drawn against the 4:3
+ * view's left or right edge, its art cut there (the VCR's black cable,
+ * the monitor's lit screen). Its height is the frame's, its strips can
+ * be narrower than the background's, its insets are 0, and its colour 0
+ * is see-through when the sprite is drawn with its colour key. The
+ * engine draws them beside the frame each time it draws the frame, in
+ * the wide views only (screen.c), so they keep the sprite's place in
+ * the draw order. An animated sprite has an entry a frame.
+ *
  * After the last strip, the record of how the strips were made: "NOTE",
  * a u32 length, then that many bytes of UTF-8 text, a line an image.
  * The engine does not read it (tools/extension_pack.py list shows it).
@@ -146,7 +155,7 @@ static void draw_strip(const u8 *src, int w, int h, int x, int y)
     }
 }
 
-int extension_draw(resource_id id, int frame, int x, int y, int width)
+static const u8 *entry_of(resource_id id, int frame)
 {
     u32 i;
 
@@ -154,17 +163,46 @@ int extension_draw(resource_id id, int frame, int x, int y, int width)
         const u8 *e = s_data + HEADER_SIZE + ENTRY_SIZE * i;
 
         if (rd_u32(e) == id && rd_u32(e + 4) == (u32)frame) {
-            int h = rd_u16(e + 8), lw = rd_u16(e + 10), rw = rd_u16(e + 12);
-            int li = e[14], ri = e[15];
-            const u8 *px = s_data + rd_u32(e + 16);
-
-            if (li + ri > width) {
-                return 0;   /* insets wider than the image: not this image */
-            }
-            draw_strip(px, lw + li, h, x - lw, y);
-            draw_strip(px + (size_t)(lw + li) * h, ri + rw, h, x + width - ri, y);
-            return 1;
+            return e;
         }
     }
-    return 0;
+    return NULL;
+}
+
+int extension_strips(resource_id id, int frame, struct extension_strips *s)
+{
+    const u8 *e = entry_of(id, frame);
+
+    if (e == NULL || e[14] != 0 || e[15] != 0) {
+        return 0;
+    }
+    s->height = rd_u16(e + 8);
+    s->left_width = rd_u16(e + 10);
+    s->right_width = rd_u16(e + 12);
+    s->left = s_data + rd_u32(e + 16);
+    s->right = s->left + (size_t)s->left_width * (size_t)s->height;
+    return 1;
+}
+
+int extension_draw(resource_id id, int frame, int x, int y, int width)
+{
+    const u8 *e = entry_of(id, frame);
+    int h, lw, rw, li, ri;
+    const u8 *px;
+
+    if (e == NULL) {
+        return 0;
+    }
+    h = rd_u16(e + 8);
+    lw = rd_u16(e + 10);
+    rw = rd_u16(e + 12);
+    li = e[14];
+    ri = e[15];
+    px = s_data + rd_u32(e + 16);
+    if (li + ri > width) {
+        return 0;   /* insets wider than the image: not this image */
+    }
+    draw_strip(px, lw + li, h, x - lw, y);
+    draw_strip(px + (size_t)(lw + li) * h, ri + rw, h, x + width - ri, y);
+    return 1;
 }

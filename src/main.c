@@ -28,7 +28,14 @@
  *   --extension-shots=<folder>  write every fixed 640 x 480 screen in the
  *                        16:9 view, with black sides, and its palette into
  *                        the folder (it must exist), and exit: the start
- *                        of extension art (docs/widescreen.md)
+ *                        of extension art (docs/widescreen.md); with
+ *                        the sprites its puzzles draw against the 4:3
+ *                        edges on their first frame (sprites.txt)
+ *   --extension-sprites=<folder>  while playing, write each sprite a
+ *                        fixed screen draws against the 4:3 view's left
+ *                        or right edge, every frame of it, into the
+ *                        folder (it must exist; sprites.txt lists them):
+ *                        the start of sprite extension art
  *   --flags=<n>,...      set these game flags (up to 8), in --shot
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
@@ -140,6 +147,7 @@ int main(int argc, char **argv)
     int straight = 0, flow = 0;    /* into a scene, or the whole start */
     const char *palette_out = NULL; /* --palette */
     const char *extension_shots = NULL; /* --extension-shots */
+    const char *extension_sprites = NULL; /* --extension-sprites */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -347,6 +355,8 @@ int main(int argc, char **argv)
             opt.camera_check = 1;
         } else if ((value = option(argv[i], "--extension-shots")) != NULL) {
             extension_shots = value;
+        } else if ((value = option(argv[i], "--extension-sprites")) != NULL) {
+            extension_sprites = value;
         } else if ((value = option(argv[i], "--palette")) != NULL) {
             palette_out = value;
         } else if (strcmp(argv[i], "--label") == 0) {
@@ -358,7 +368,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
     }
@@ -400,7 +410,11 @@ int main(int argc, char **argv)
         return i;
     }
     extension_load();
+    if (extension_sprites != NULL && !extension_sprites_open(extension_sprites)) {
+        return 1;
+    }
     i = viewer_run(&opt);
+    extension_sprites_close();
     if (palette_out != NULL) {
         /* --palette: the palette the last frame was shown with. */
         FILE *f = fopen(palette_out, "wb");

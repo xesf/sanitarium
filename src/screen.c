@@ -414,6 +414,12 @@ int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, i
     return 1;
 }
 
+/* Not in the original: a fixed 640 x 480 screen was drawn at the 4:3
+ * middle in this frame (since the draw queue was cleared or the last
+ * frame was shown), so the sprites drawn against its edges are its own,
+ * not a scene's actors. */
+static int s_fixed_shown;
+
 /* Not in the original: a fixed 640 x 480 screen drawn at the 4:3
  * middle of a wide view gets its extension art at its sides. */
 static void sides(resource_id id, int index, int x, int y, int opaque)
@@ -422,18 +428,89 @@ static void sides(resource_id id, int index, int x, int y, int opaque)
 
     if (x == g_screen.origin_x && g_screen.origin_x > 0 && y == 0 && graphic_frame(id, index, &f)
         && f.width == SCREEN_BASE_WIDTH && f.height == SCREEN_HEIGHT) {
+        s_fixed_shown = 1;
         extension_shots_seen(id, index, opaque);
         extension_draw(id, index, x, y, f.width);
+    }
+}
+
+/* Not in the original: in a wide view, a sprite of a fixed screen whose
+ * frame is cut at the 4:3 middle's left or right edge (it covers column
+ * 0 or 639 of the 640) gets its extension strips beside it, drawn as the
+ * sprite is (colour key, translucency), so they keep its place in the
+ * draw order. A mirrored sprite would turn its strips round: it gets
+ * none. Returns the edges it touches (1 left, 2 right). */
+static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int colorkey, int draw)
+{
+    struct graphic_frame f;
+    struct extension_strips s;
+    struct rect src, dst;
+    int left, right, view_left = g_screen.origin_x, view_right = g_screen.origin_x + SCREEN_BASE_WIDTH;
+    int edges = 0;
+
+    if (!s_fixed_shown || g_screen.origin_x <= 0 || (flags & SCREEN_FLAG_MIRROR)
+        || !graphic_frame(id, index, &f)
+        || (f.width == SCREEN_BASE_WIDTH && f.height == SCREEN_HEIGHT)) {
+        return 0;
+    }
+    left = x + f.x;
+    right = left + f.width;
+    if (left <= view_left && right > view_left) {
+        edges |= 1;
+    }
+    if (left < view_right && right >= view_right) {
+        edges |= 2;
+    }
+    if (edges == 0 || !draw || !extension_strips(id, index, &s) || s.height != f.height) {
+        return edges;
+    }
+    src.left = 0;
+    src.top = 0;
+    src.bottom = s.height;
+    dst.top = y + f.y;
+    dst.bottom = dst.top + s.height;
+    if ((edges & 1) && s.left_width > 0) {
+        struct rect a = src, b = dst;
+
+        a.right = s.left_width;
+        b.left = left - s.left_width;
+        b.right = left;
+        screen_clip(&a, &b, 0, &g_screen.clip);
+        blit(s.left, s.left_width, a, b, flags, colorkey);
+    }
+    if ((edges & 2) && s.right_width > 0) {
+        struct rect a = src, b = dst;
+
+        a.right = s.right_width;
+        b.left = right;
+        b.right = right + s.right_width;
+        screen_clip(&a, &b, 0, &g_screen.clip);
+        blit(s.right, s.right_width, a, b, flags, colorkey);
+    }
+    return edges;
+}
+
+/* A draw of a frame: its sides in a wide view, and what
+ * --extension-sprites notes before it is drawn. */
+static void sprite_seen(resource_id id, int index, int x, int y, u32 flags)
+{
+    int edges = sprite_sides(id, index, x, y, flags, 0, 0);
+
+    if (edges) {
+        extension_shots_sprite(id, index, x - g_screen.origin_x, y, edges);
     }
 }
 
 /* sntrm.exe 0x434F40 Screen_draw */
 int screen_draw(resource_id id, int index, int x, int y, u32 flags)
 {
-    int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 1);
+    int drawn;
 
+    sprite_seen(id, index, x, y, flags);
+    drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 1);
     if (drawn) {
         sides(id, index, x, y, 0);
+        sprite_sides(id, index, x, y, flags, 1, 1);
     }
     return drawn;
 }
@@ -441,10 +518,13 @@ int screen_draw(resource_id id, int index, int x, int y, u32 flags)
 /* sntrm.exe 0x434FD0 Screen_drawNoColorKey */
 int screen_draw_opaque(resource_id id, int index, int x, int y, u32 flags)
 {
-    int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 0);
+    int drawn;
 
+    sprite_seen(id, index, x, y, flags);
+    drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 0);
     if (drawn) {
         sides(id, index, x, y, 1);
+        sprite_sides(id, index, x, y, flags, 0, 1);
     }
     return drawn;
 }
@@ -684,6 +764,8 @@ static int s_queue_high;    /* highest priority used, + 1 */
 void screen_queue_clear(void)
 {
     int i;
+
+    s_fixed_shown = 0;      /* a new frame: its fixed screen, if any, is still to come */
 
     for (i = 0; i < s_queue_high; i++) {
         s_queue_first[i] = -1;
@@ -992,6 +1074,7 @@ void screen_present(void)
 {
     static int presented_width;
 
+    s_fixed_shown = 0;
     fade_update();
     if (presented_width != g_screen.out_width) {
         platform_video_set_mode(g_screen.out_width, g_screen.height);

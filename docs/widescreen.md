@@ -335,6 +335,75 @@ join, `lama_join` when the redraw moved lines that cross the join, a
 that screen only. A lower strength keeps more of the LaMa fill: fewer
 new shapes, less detail.
 
+### Sprite extensions
+
+Some puzzles draw a sprite over their fixed screen that runs off the
+4:3 view: its art stops flat at column 0 or 639. In the wide views the
+background's strip goes on, but the sprite does not. In the VCR puzzle
+(scene 5, puzzle 0) the black jack's cable at rest ended at the join,
+and with the power on the left monitor's lit screen (6 frames of
+static) stopped at the join while the strip still showed the dark
+glass.
+
+The pack can give such a sprite strips of its own. An entry for a
+sprite has the sprite's resource id and frame, the frame's height, and
+a left and a right strip that can be narrower than 107 (0 for none);
+its insets are 0. Colour 0 is see-through. When the engine draws a
+queued sprite (`screen_draw` or `screen_draw_opaque`) over a fixed
+640 x 480 screen in a wide view, and the frame touches column 0 or 639
+of the 4:3 view, it draws the entry's strips beside the frame, at the
+frame's rows, with the sprite's own flags and colour key. They take the
+sprite's place in the draw order. An animated sprite has one entry for
+each frame. The 4:3 view never draws them. This is not in the original.
+
+To find these sprites:
+
+```sh
+./sanitarium --extension-sprites=shots --debug --walkthrough=1 --time=...
+```
+
+`--extension-sprites=<folder>` records, while the game runs, every
+sprite frame drawn over a fixed screen that touches an edge of the 4:3
+view: `<id>_<frame>.spr.ppm`, `.mask.pgm` (255 where the frame is
+opaque), `.pal`, and a line in `sprites.txt`
+(`id:frame:x:y:width:height:edges:behind  what`, with the background
+behind it). `--extension-shots` writes the list too, for the sprites
+that its screens draw. Not every listed sprite is cut: a sprite that
+moves in from the side (a held cable) is drawn whole, partly outside the
+view, and needs nothing.
+
+`tools/outpaint.py shots --sprites [ID ...]` makes, for each frame of
+the graphics in its `SPRITES` table, `<id>_<frame>.sprite.ppm` (the
+frame widened by its strip), `.sprite.pgm` (0 where see-through) and
+`.sprite.txt` (the record, then `strips LEFT RIGHT`), over the
+background's `.art.ppm`. `extension_pack.py generate` then adds them.
+The strips are procedural and seeded, not drawn by a model: they are a
+few pixels to a hundred wide and must meet the sprite exactly.
+
+- `sweep` (the cable): the frame's outer column, the cable and the
+  shadow under it, is laid along a slightly bending path to the edge;
+  the shadow is a share of the light of the background under it.
+- `static` (the lit screen): the glass of the background's strip,
+  below its dark frame and above its light rim, is filled with colours
+  drawn from the frame's own static near its edge, at the same rows. A
+  new draw for each frame, as the static itself changes every frame;
+  the bezel stays the background's.
+
+Sprites that touch an edge, found by the walkthroughs of chapters 1 to
+9 (the frames seen; only the VCR's have strips so far):
+
+| Graphic | Where | Frames | Edge | Note |
+|---|---|---|---|---|
+| 0x8005009B | scene 5 puzzle 0 (VCR) | 1 | left, (0, 411), 63 x 68 | jack at rest, cut: strip |
+| 0x800500B0 | scene 5 puzzle 0 (VCR) | 6 | left, (0, 37), 106 x 209 | lit screen, cut: strips |
+| 0x800500B5 | scene 5 puzzle 0 (VCR) | 1 | left, (-84, 431) | held cable, whole |
+| 0x80060279 | scene 6 puzzle 3 | 8 | both, (0, 264), 640 x 216 | full-width overlay, cut |
+| 0x80090098, 0x800900C1 | scene 9 puzzle 5 | 11 each | right, (536, 146..236) | cut |
+| 0x800A01AF | scene 10 puzzle 16 | 13 | right, (458, ~280) | cut |
+| 0x800B0128 | scene 11 puzzle 11 | 8 | right, (491, 143) | cut |
+| 0x800B0134 | scene 11 puzzle 13 | 14 | left, (-65, -30) | whole |
+| 0x800B0138, 0x800B0139 | scene 11 puzzle 13 | 1 each | left, (0, 241), (0, 285) | cut |
+
 `make shots` never loads the pack (it points `SANITARIUM_EXTENSION` at
 a missing file), so its shots keep the black sides with or without
 `data/Extension.pak`.

@@ -5,8 +5,10 @@
  * An optional pack the owner builds (tools/extension_pack.py). It holds
  * only new pixels, the strips left and right of an image (and, for a
  * picture whose sides fade out, a repainted inset over its outer
- * columns), never any of the original picture. Without it, or for an image it does not have,
- * the sides stay black.
+ * columns), never any of the original picture. Without it, or for an
+ * image it does not have, the sides stay black. It also holds strips for
+ * the sprites that such a screen draws against its left or right edge,
+ * so that they go on into the wide view's sides.
  */
 
 #ifndef SAN_EXTENSION_H
@@ -26,5 +28,18 @@ void extension_free(void);
  * the image and before anything drawn over it.
  * Returns 1 when the pack has that image. */
 int extension_draw(resource_id id, int frame, int x, int y, int width);
+
+/* A sprite's strips: the new pixels beside a frame that the 4:3 view
+ * cuts at its left or right edge (a cable, a lit screen), `height` rows
+ * of `left_width` and `right_width` bytes, colour 0 see-through when the
+ * sprite is drawn with its colour key. */
+struct extension_strips {
+    const u8 *left, *right;
+    int left_width, right_width, height;
+};
+
+/* Fills `s` with the strips of frame `frame` of `id`. Returns 1 when the
+ * pack has them. */
+int extension_strips(resource_id id, int frame, struct extension_strips *s);
 
 #endif

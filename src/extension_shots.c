@@ -49,6 +49,15 @@ static int s_count;
 static int s_looking;                   /* a puzzle's first frame */
 static char s_what[48];
 
+/* --extension-sprites: the graphics written, and the fixed screen drawn
+ * last (the one behind them). */
+static char s_sprite_dir[1024];
+static FILE *s_sprite_list;
+static resource_id s_sprites[MAX_SHOTS];
+static int s_sprite_count;
+static resource_id s_behind;
+static int s_behind_frame;
+
 static int known(resource_id id, int frame)
 {
     int i;
@@ -103,6 +112,8 @@ void extension_shots_seen(resource_id id, int frame, int opaque)
 {
     int i, n;
 
+    s_behind = id;
+    s_behind_frame = frame;
     if (!s_looking || !opaque) {
         return;
     }
@@ -187,6 +198,121 @@ static void scene_screens(int scene)
     }
 }
 
+int extension_sprites_open(const char *dir)
+{
+    char list[1024];
+
+    extension_sprites_close();
+    snprintf(list, sizeof(list), "%s/sprites.txt", dir);
+    s_sprite_list = fopen(list, "w");
+    if (s_sprite_list == NULL) {
+        fprintf(stderr, "cannot write %s (does the folder exist?)\n", list);
+        return 0;
+    }
+    snprintf(s_sprite_dir, sizeof(s_sprite_dir), "%s", dir);
+    s_sprite_count = 0;
+    fprintf(s_sprite_list, "# id:frame:x:y:width:height:edges:behind  what "
+            "(x, y in the 640 view; edges L, R or LR; sanitarium --extension-sprites)\n");
+    fflush(s_sprite_list);
+    return 1;
+}
+
+void extension_sprites_close(void)
+{
+    if (s_sprite_list != NULL) {
+        fclose(s_sprite_list);
+        s_sprite_list = NULL;
+    }
+}
+
+static int write_palette(const char *path, const u8 *rgb);
+
+/* Frame `frame` of `id`: its pixels through the palette now, and its
+ * see-through ones as a mask. */
+static int write_sprite(resource_id id, int frame, const char *stem)
+{
+    struct graphic_frame f;
+    char path[1100];
+    FILE *rgb, *mask;
+    int x, y, ok;
+
+    if (!graphic_frame(id, frame, &f)) {
+        return 0;
+    }
+    snprintf(path, sizeof(path), "%s.spr.ppm", stem);
+    rgb = fopen(path, "wb");
+    snprintf(path, sizeof(path), "%s.mask.pgm", stem);
+    mask = fopen(path, "wb");
+    ok = rgb != NULL && mask != NULL;
+    if (ok) {
+        fprintf(rgb, "P6\n%d %d\n255\n", f.width, f.height);
+        fprintf(mask, "P5\n%d %d\n255\n", f.width, f.height);
+        for (y = 0; y < f.height; y++) {
+            for (x = 0; x < f.width; x++) {
+                u8 c = f.pixels[(size_t)y * f.width + x], on = c != 0 ? 255 : 0;
+
+                fwrite(&g_screen.palette[3 * c], 3, 1, rgb);
+                fwrite(&on, 1, 1, mask);
+            }
+        }
+    }
+    if (rgb != NULL && fclose(rgb) != 0) {
+        ok = 0;
+    }
+    if (mask != NULL && fclose(mask) != 0) {
+        ok = 0;
+    }
+    snprintf(path, sizeof(path), "%s.pal", stem);
+    return ok && write_palette(path, g_screen.palette);
+}
+
+void extension_shots_sprite(resource_id id, int frame, int x, int y, int edges)
+{
+    char stem[1100], what[48];
+    int i, n;
+
+    (void)frame;
+    (void)edges;
+    if (s_sprite_list == NULL || s_sprite_count >= MAX_SHOTS) {
+        return;
+    }
+    for (i = 0; i < s_sprite_count; i++) {
+        if (s_sprites[i] == id) {
+            return;
+        }
+    }
+    s_sprites[s_sprite_count++] = id;
+    if (puzzle_current() >= 0) {
+        snprintf(what, sizeof(what), "scene %d puzzle %d", g_world.scene, puzzle_current());
+    } else {
+        snprintf(what, sizeof(what), "%s", menu_active() ? "menu" : "fixed screen");
+    }
+    /* Every frame of it, at the same place: an animated sprite has its
+     * frames' strips. */
+    n = graphic_frame_count(id);
+    for (i = 0; i < n; i++) {
+        struct graphic_frame f;
+        int left, right, e = 0;
+
+        if (!graphic_frame(id, i, &f)) {
+            continue;
+        }
+        left = x + f.x;
+        right = left + f.width;
+        e |= left <= 0 && right > 0 ? 1 : 0;
+        e |= left < SCREEN_BASE_WIDTH && right >= SCREEN_BASE_WIDTH ? 2 : 0;
+        snprintf(stem, sizeof(stem), "%s/%08X_%d", s_sprite_dir, (unsigned)id, i);
+        if (!write_sprite(id, i, stem)) {
+            fprintf(stderr, "cannot write %s.spr.ppm\n", stem);
+            continue;
+        }
+        fprintf(s_sprite_list, "0x%08X:%d:%d:%d:%d:%d:%s:0x%08X_%d  %s\n", (unsigned)id, i, left,
+                y + f.y, f.width, f.height, e == 3 ? "LR" : e == 2 ? "R" : e == 1 ? "L" : "-",
+                (unsigned)s_behind, s_behind_frame, what);
+    }
+    fflush(s_sprite_list);
+}
+
 static int write_palette(const char *path, const u8 *rgb)
 {
     FILE *f = fopen(path, "wb");
@@ -205,6 +331,9 @@ int extension_shots_run(const char *dir)
     int scene, i, failed = 0;
 
     extension_free();       /* the sides stay black */
+    if (!extension_sprites_open(dir)) {
+        return 1;
+    }
     sound_init(0);
     puzzle_reset();
     s_count = 0;
@@ -243,6 +372,7 @@ int extension_shots_run(const char *dir)
                 (unsigned)s->id, s->frame, (unsigned)s->id, s->frame, s->what);
     }
     fclose(index);
-    printf("%d fixed screens in %s\n", s_count, dir);
+    extension_sprites_close();
+    printf("%d fixed screens and %d sprites at their edges in %s\n", s_count, s_sprite_count, dir);
     return failed;
 }
