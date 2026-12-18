@@ -933,30 +933,75 @@ def process_screen(painter, shots, name, opts):
 # the frames (<id>_<frame>.spr.ppm, .mask.pgm, .pal) and SHOTS/sprites.txt;
 # `outpaint.py SHOTS --sprites [ID ...]` makes, for each frame of each
 # graphic in SPRITES, <id>_<frame>.sprite.ppm (the frame widened by its
-# strip), .sprite.pgm (0 where see-through) and .sprite.txt (the record
+# strips), .sprite.pgm (0 where see-through) and .sprite.txt (the record
 # and "strips LEFT RIGHT"), which `extension_pack.py generate` takes.
 #
+# Many of these sprites are opaque boxes with the background drawn in:
+# where a frame's outer column is the background's own (less than
+# EDGE_SAME apart), the background's strip already goes on from it, so
+# that side gets no strip, and a frame with no side left gets no entry.
+# A strip is as wide as its last drawn column.
+#
 # Methods, procedural and seeded (the strips are short and must meet the
-# sprite exactly, which the models do not do well on a few pixels):
-#   "sweep": a thing lying across the edge (a cable) and its shadow go on
-#     along a line: the sprite's outer column profile (rows `rows`; the
-#     first `solid` of them its own colours, the rest a shadow, as a
-#     share of the light of the background under it) is laid along a
-#     path going `slope` rows a column out, `bend` more each column, with
-#     a little noise, dithered to the image's colours.
+# sprite exactly, which the models do not do well on a few pixels). Each
+# works on the left side; a right side is worked mirrored.
+#   "sweep": a thing lying across the edge (a cable, a handle) goes on
+#     along a line: the sprite's outer column profile (rows `rows`, or
+#     the rows where the outer column is not the background's; the first
+#     `solid` of them its own colours, the rest a shadow, as a share of
+#     the light of the background under it) is laid along a path going
+#     `slope` rows a column out (or the slope of what crosses the edge,
+#     fitted on its last columns), `bend` more each column, `length`
+#     columns at most with a round end, with a little noise.
 #   "static": a lit screen of TV static goes on over the glass of the
 #     background's strip: each pixel a colour drawn from the frame's own
-#     static in its rows near the edge, a new draw each frame (static
-#     changes every frame); the glass's top and bottom follow the
-#     background's (rows darker than `bezel` are its frame).
+#     static in its rows, `near` columns from the edge, a new draw each
+#     frame (static changes every frame), then brought to the light of
+#     its `edge` outer columns, row by row; the glass's top and bottom
+#     follow the background's (rows darker than `bezel` are its frame).
+#   "carry": the sprite's difference from the background at its outer
+#     column carries on into the background's strip and fades out over
+#     `reach` columns (a lid sliding over a rim, a knob turned). With
+#     `clear` (a side, rows, columns out from the join, and a frame), the strip under
+#     it is first redrawn by LaMa (the frame drawn over the background
+#     for context) for frames that take away what the background's strip
+#     goes on with (a cable pulled out); the difference is then taken
+#     from that frame's outer column.
+#   "transplant": a part that moves out over the edge whole (a knob in a
+#     slot) is taken from `source`, a frame where it is all in view: its
+#     pixels that are not the background's are moved onto the frame by
+#     the shift that matches them best, and those past the edge make the
+#     strip.
+
+EDGE_SAME = 24        # summed RGB difference under which a pixel is the background's
 
 SPRITES = {
     # the VCR (scene 5, puzzle 0): the black jack's cable at rest, cut at
     # the left edge with the shadow of the jack under it
     "8005009B": dict(method="sweep", rows=(24, 68), solid=17, slope=1.0, bend=0.01, noise=2.0,
                      seed=1),
-    # the VCR switched on: the left monitor's static
-    "800500B0": dict(method="static", near=16, spread=2, bezel=12, seed=1),
+    # the VCR switched on: the left monitor's static, at the light of its
+    # `edge` columns (rows smoothed over `smooth`)
+    "800500B0": dict(method="static", near=16, spread=2, bezel=12, edge=4, smooth=8.0, seed=1),
+    # scene 6, puzzle 3: the lock pulled off the cable, the bottom of the
+    # screen redrawn; on the right the cable goes, and with it the part
+    # of the background's strip that went on with it
+    "80060279": dict(method="carry", reach=24, across=3, chroma=0.0,
+                     clear=("right", (370, 456), (0, 72), 7),
+                     seed=1),
+    # scene 9, puzzle 5: the two levers turning, their handles cut at the
+    # right edge in the middle of the turn (the handle ends a few pixels
+    # on)
+    "80090098": dict(method="sweep", solid=None, length=5, bend=0.0, noise=1.0, seed=1),
+    "800900C1": dict(method="sweep", solid=None, length=5, bend=0.0, noise=1.0, seed=1),
+    # scene 11, puzzle 11: the knob slid to the right end of its slot
+    "800B0128": dict(method="transplant", source=6, seed=1),
+    # Looked at and left without strips, because the background's strip
+    # already goes on from them and a strip only added noise:
+    # 0x800A01AF (scene 10, puzzle 16, the lid closing over the eye: its
+    # outer column differs from the rim's in its dither only) and
+    # 0x800B0138, 0x800B0139 (scene 11, puzzle 13, two knobs turned: the
+    # strip already has their outline).
 }
 
 
@@ -988,27 +1033,70 @@ def sprite_list(shots):
     return out
 
 
-def sweep_strip(spr, under, base, spec, rng):
+def differs(a, b):
+    return np.abs(a.astype(np.int32) - b.astype(np.int32)).sum(axis=-1) > EDGE_SAME
+
+
+def fitted_slope(diff, r0, r1):
+    """Rows a column out of what crosses the edge (rows r0 to r1 of
+    column 0 of `diff`, left side): the centre row of each of its first
+    columns, near those rows, fitted."""
+    xs, cs = [], []
+    lo, hi = r0, r1
+    for x in range(min(8, diff.shape[1])):
+        rows = np.nonzero(diff[max(0, lo - 2):hi + 2, x])[0] + max(0, lo - 2)
+        if not len(rows):
+            break
+        # follow the run that goes on from the previous column
+        rows = rows[(rows >= lo - 2) & (rows < hi + 2)]
+        if not len(rows):
+            break
+        xs.append(x)
+        cs.append(rows.mean())
+        lo, hi = int(rows.min()), int(rows.max()) + 1
+    if len(xs) < 3:
+        return 0.0
+    # the path goes outwards, towards smaller columns
+    return -float(np.polyfit(xs, cs, 1)[0])
+
+
+def sweep_strip(spr, under, base, spec, rng, diff):
     """The strip left of a sprite cut at its left column: its outer
     column profile laid along a path (see SPRITES). `under`: the
     background's strip at the sprite's rows; `base`: the background's
-    column under the sprite's outer one."""
+    column under the sprite's outer one; `diff`: where the frame is not
+    the background's."""
     h, width = under.shape[:2]
-    r0, r1 = spec["rows"]
-    solid = r0 + spec["solid"]
+    if "rows" in spec:
+        r0, r1 = spec["rows"]
+    else:
+        rows = np.nonzero(diff[:, 0])[0]
+        r0, r1 = int(rows.min()), int(rows.max()) + 1
+    solid = r1 if spec.get("solid") is None else r0 + spec["solid"]
+    slope = spec["slope"] if "slope" in spec else fitted_slope(diff, r0, r1)
+    length = spec.get("length", width)
     # the outer column, the second shifted onto it (the path's slope)
     col = spr[:, 0].astype(np.float64)
     nxt = np.vstack([spr[1:, 1], spr[-1:, 1]]).astype(np.float64)
-    profile = 0.5 * (col + nxt)
+    profile = 0.5 * (col + nxt) if "rows" in spec else col
     ratio = np.clip(profile / np.maximum(base, 1.0), 0.0, 1.5)
     out = np.zeros((h, width, 3))
     on = np.zeros((h, width), bool)
+    half = 0.5 * (r1 - r0)
+    norm = np.hypot(1.0, slope)
     for k in range(1, width + 1):
         x = width - k
-        shift = spec["slope"] * k + spec["bend"] * k * k
+        shift = slope * k + spec["bend"] * k * k
         for y in range(h):
             src = y - shift
             if src < r0 or src > r1 - 1:
+                continue
+            # a round end, square to the path: away from its middle the
+            # thing stops sooner
+            off_x, off_y = k - 0.5, y + 0.5 - r0 - half
+            along = (off_x + slope * off_y) / norm
+            across = min(1.0, abs(off_y - slope * off_x) / norm / max(half / norm, 1.0))
+            if along > length - min(length, half / norm) * (1.0 - np.sqrt(1.0 - across * across)):
                 continue
             i = int(np.floor(src))
             t = src - i
@@ -1064,50 +1152,173 @@ def static_strip(spr, under, spec, rng):
                 continue
             out[y, x] = spr[rng.integers(lo, hi), rng.integers(0, near)]
             on[y, x] = True
+    # the light of the static next to the edge, which can differ from
+    # that of the `near` columns drawn from (a darker band at the edge)
+    edge = blur_rows(light[:, :spec["edge"]].mean(axis=1)[:, None], spec["smooth"])[:, 0]
+    drawn = blur_rows(light[:, :near].mean(axis=1)[:, None], spec["smooth"])[:, 0]
+    out *= np.clip(edge / np.maximum(drawn, 1.0), 0.5, 1.5)[:, None, None]
+    return np.clip(out, 0, 255), on
+
+
+def carry_strip(spr, under, base, edge_ref, spec):
+    """The strip left of a sprite whose outer column differs from the
+    background's: the difference fades out over `reach` columns of
+    `base` (the background's strip, or its redrawn part). `edge_ref`:
+    the columns that `base` goes on from. The difference is taken over
+    the outer `across` columns and smoothed over 3 rows (a single
+    dithered column is noisy); `chroma` is the share of its colour that
+    is kept (0: light only, against coloured streaks)."""
+    h, width = under.shape[:2]
+    n = spec.get("across", 1)
+    d = spr[:, :n].astype(np.float64).mean(axis=1) - edge_ref[:, :n].mean(axis=1)
+    if n > 1:
+        d = np.vstack([d[:1], d, d[-1:]])
+        d = 0.25 * d[:-2] + 0.5 * d[1:-1] + 0.25 * d[2:]
+    light = (d @ LUMA)[:, None]
+    d = light + spec.get("chroma", 1.0) * (d - light)
+    k = np.arange(width, 0, -1) - 1.0            # columns out from the edge
+    w = np.where(k < spec["reach"], 0.5 * (1.0 + np.cos(np.pi * k / spec["reach"])), 0.0)
+    out = np.clip(base + d[:, None, :] * w[None, :, None], 0, 255)
+    on = differs(out, under)
     return out, on
+
+
+def transplant_strip(spr, mask, frame_bg, source, width):
+    """The strip left of a sprite: the moving part of `source` (a frame
+    of the same sprite, at the same place) moved onto this frame by the
+    best shift, its pixels past the edge. `frame_bg`: the background
+    under the frame."""
+    src, src_mask = source
+    part = src_mask & differs(src, frame_bg)
+    here = mask & differs(spr, frame_bg)
+    ys, xs = np.nonzero(part)
+    best = None
+    for dy in range(-12, 13):
+        for dx in range(-48, 1):
+            ty, tx = ys + dy, xs + dx
+            inside = (ty >= 0) & (ty < spr.shape[0]) & (tx >= 0)
+            if inside.sum() < 0.3 * len(ys):
+                continue
+            hit = here[ty[inside], tx[inside]]
+            err = np.abs(spr[ty[inside], tx[inside]].astype(np.int32)
+                         - src[ys[inside], xs[inside]].astype(np.int32)).sum(axis=1)
+            score = err[hit].mean() + 200.0 * (1.0 - hit.mean()) if hit.any() else 1e9
+            if best is None or score < best[0]:
+                best = (score, dy, dx)
+    _, dy, dx = best
+    h = spr.shape[0]
+    out = np.zeros((h, width, 3))
+    on = np.zeros((h, width), bool)
+    for y, x in zip(ys, xs):
+        ty, tx = y + dy, x + dx
+        if 0 <= ty < h and tx < 0 and tx + width >= 0:
+            out[ty, width + tx] = src[y, x]
+            on[ty, width + tx] = True
+    return out, on
+
+
+def cleared_strip(painter, bg, spec, frame_art, x, y, w, h):
+    """The background's strip (left side) with the box `clear` redrawn by
+    LaMa, the frame `frame_art` drawn over the background for context."""
+    _, (r0, r1), (c0, c1), _ = spec["clear"]
+    canvas = bg.copy()
+    canvas[y:y + h, STRIP + x:STRIP + x + w] = frame_art
+    top = max(0, r0 - 96)
+    crop = canvas[top:min(bg.shape[0], r1 + 96), :STRIP + 160].copy()
+    mask = np.zeros(crop.shape[:2], bool)
+    mask[r0 - top:r1 - top, STRIP - c1:STRIP - c0] = True
+    canvas[top:top + crop.shape[0], :STRIP + 160] = painter.layout(crop, mask)
+    return canvas
+
+
+def mirrored(a):
+    return a[:, ::-1].copy()
 
 
 def make_sprites(shots, idents, out):
     listing = sprite_list(shots)
+    painter = None
     for ident in idents or sorted(SPRITES):
         spec = SPRITES[ident]
-        for frame, x, y, w, h, edges, behind, what in listing.get(ident, []):
-            if "L" not in edges or x != 0:
-                print("%s frame %d: not cut at the left edge, left out" % (ident, frame))
-                continue
+        frames = {f[0]: f for f in listing.get(ident, [])}
+        for frame in sorted(frames):
+            _, x, y, w, h, edges, behind, what = frames[frame]
             stem = os.path.join(shots, "%s_%d" % (ident, frame))
             spr = np.asarray(Image.open(stem + ".spr.ppm").convert("RGB"))
             mask = read_pgm(stem + ".mask.pgm") > 0
-            pal = np.fromfile(stem + ".pal", np.uint8).reshape(256, 3)
-            bg_name = behind[2:]
-            bg = np.asarray(Image.open(os.path.join(shots, bg_name + ".art.ppm")).convert("RGB"))
-            under = bg[y:y + h, :STRIP].astype(np.float64)
-            rng = np.random.default_rng(spec["seed"] * 1000 + frame)
-            if spec["method"] == "sweep":
-                strip, on = sweep_strip(spr.astype(np.float64), under,
-                                        bg[y:y + h, STRIP].astype(np.float64), spec, rng)
-            else:
-                strip, on = static_strip(spr.astype(np.float64), under, spec, rng)
-            used = np.unique(np.concatenate([spr[mask], bg[y:y + h, STRIP:STRIP + BASE_WIDTH].reshape(-1, 3)]),
-                             axis=0)
-            used = used[used.sum(axis=1) > 0] if (pal[0] == 0).all() else used
-            done = dither(strip, used, exact=True) if spec["method"] == "sweep" else strip.astype(np.uint8)
-            art = np.zeros((h, STRIP + w, 3), np.uint8)
-            art[:, :STRIP] = np.where(on[:, :, None], done, 0)
-            art[:, STRIP:] = spr
-            m = np.zeros((h, STRIP + w), np.uint8)
-            m[:, :STRIP] = on * 255
-            m[:, STRIP:] = mask * 255
+            bg = np.asarray(Image.open(os.path.join(shots, behind[2:] + ".art.ppm")).convert("RGB"))
+            strips, notes = {}, []
+            for side, at in (("left", 0), ("right", BASE_WIDTH - 1)):
+                if x + (0 if side == "left" else w - 1) != at or not mask[:, at - x].any():
+                    continue
+                # work on the left side: a right side mirrored
+                flip = mirrored if side == "right" else (lambda a: a)
+                full = bg if side == "left" else mirrored(bg)
+                sx = x if side == "left" else BASE_WIDTH - x - w
+                s = flip(spr)
+                m = flip(mask)
+                frame_bg = full[y:y + h, STRIP + sx:STRIP + sx + w]
+                diff = m & differs(s, frame_bg)
+                if not diff[:, 0].any():
+                    notes.append("%s: the background's" % side)
+                    continue
+                under = full[y:y + h, :STRIP].astype(np.float64)
+                rng = np.random.default_rng(spec["seed"] * 1000 + frame)
+                method = spec["method"]
+                if method == "sweep":
+                    strip, on = sweep_strip(s.astype(np.float64), under,
+                                            full[y:y + h, STRIP + sx].astype(np.float64), spec, rng, diff)
+                elif method == "static":
+                    strip, on = static_strip(s.astype(np.float64), under, spec, rng)
+                elif method == "carry":
+                    base, ref = under, frame_bg.astype(np.float64)
+                    if "clear" in spec and spec["clear"][0] == side:
+                        if painter is None:
+                            painter = Painter(DEFAULT_MODEL, 0.0)
+                        src = spec["clear"][3]
+                        src_spr = flip(np.asarray(Image.open(os.path.join(
+                            shots, "%s_%d.spr.ppm" % (ident, src))).convert("RGB")))
+                        canvas = cleared_strip(painter, full, spec, src_spr, sx, y, w, h)
+                        base = canvas[y:y + h, :STRIP].astype(np.float64)
+                        ref = src_spr.astype(np.float64)
+                    strip, on = carry_strip(s, under, base, ref, spec)
+                else:
+                    src = os.path.join(shots, "%s_%d" % (ident, spec["source"]))
+                    source = (flip(np.asarray(Image.open(src + ".spr.ppm").convert("RGB"))),
+                              flip(read_pgm(src + ".mask.pgm") > 0))
+                    strip, on = transplant_strip(s, m, frame_bg, source, STRIP)
+                cols = np.nonzero(on.any(axis=0))[0]
+                if not len(cols):
+                    notes.append("%s: nothing to draw" % side)
+                    continue
+                width = STRIP - int(cols.min())
+                art = np.where(on[:, :, None], np.clip(strip + 0.5, 0, 255), 0).astype(np.uint8)
+                strips[side] = (flip(art[:, -width:]), flip((on * 255).astype(np.uint8)[:, -width:]))
+                notes.append("%s: %s, %d columns, %d pixels" % (side, method, width, int(on.sum())))
+            if not strips:
+                print("%s frame %d: no strip (%s)" % (ident, frame, "; ".join(notes) or "no edge"))
+                continue
+            lw = strips["left"][0].shape[1] if "left" in strips else 0
+            rw = strips["right"][0].shape[1] if "right" in strips else 0
+            art = np.zeros((h, lw + w + rw, 3), np.uint8)
+            mk = np.zeros((h, lw + w + rw), np.uint8)
+            art[:, lw:lw + w] = spr
+            mk[:, lw:lw + w] = mask * 255
+            if lw:
+                art[:, :lw], mk[:, :lw] = strips["left"]
+            if rw:
+                art[:, lw + w:], mk[:, lw + w:] = strips["right"]
             os.makedirs(out or shots, exist_ok=True)
             dest = os.path.join(out or shots, "%s_%d" % (ident, frame))
             Image.fromarray(art).save(dest + ".sprite.ppm")
-            write_pgm(dest + ".sprite.pgm", m)
+            write_pgm(dest + ".sprite.pgm", mk)
             with open(dest + ".sprite.txt", "w") as f:
-                f.write("outpaint.py %s strip (%s), seed %d, %d pixels\n" % (
+                f.write("outpaint.py %s strips (%s), seed %d; %s\n" % (
                     spec["method"], ", ".join("%s %s" % (k, v) for k, v in sorted(spec.items())
-                                              if k not in ("method", "seed")), spec["seed"], int(on.sum())))
-                f.write("strips %d 0\n" % STRIP)
-            print("%s frame %d: %s strip, %d pixels" % (ident, frame, spec["method"], int(on.sum())))
+                                              if k not in ("method", "seed")),
+                    spec["seed"], "; ".join(notes)))
+                f.write("strips %d %d\n" % (lw, rw))
+            print("%s frame %d: %s" % (ident, frame, "; ".join(notes)))
 
 
 def main(argv):

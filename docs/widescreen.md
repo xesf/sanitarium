@@ -378,31 +378,45 @@ frame widened by its strip), `.sprite.pgm` (0 where see-through) and
 `.sprite.txt` (the record, then `strips LEFT RIGHT`), over the
 background's `.art.ppm`. `extension_pack.py generate` then adds them.
 The strips are procedural and seeded, not drawn by a model: they are a
-few pixels to a hundred wide and must meet the sprite exactly.
+few pixels to a hundred wide and must meet the sprite exactly. Many of
+these sprites are opaque boxes with the background drawn in; where a
+frame's outer column is the background's own, the background's strip
+already goes on from it, and that frame gets no strip.
 
-- `sweep` (the cable): the frame's outer column, the cable and the
-  shadow under it, is laid along a slightly bending path to the edge;
-  the shadow is a share of the light of the background under it.
-- `static` (the lit screen): the glass of the background's strip,
+- `sweep` (the VCR's cable, scene 9's lever handles): the frame's outer
+  column is laid along a path to the edge, its slope given or fitted on
+  what crosses the edge, at most `length` columns with a round end. A
+  shadow under it is a share of the light of the background under it.
+- `static` (the VCR's lit screen): the glass of the background's strip,
   below its dark frame and above its light rim, is filled with colours
-  drawn from the frame's own static near its edge, at the same rows. A
-  new draw for each frame, as the static itself changes every frame;
-  the bezel stays the background's.
+  drawn from the frame's own static near its edge, at the same rows, at
+  the light of its outer columns. A new draw for each frame, as the
+  static itself changes every frame; the bezel stays the background's.
+- `carry` (scene 6's lock overlay): the frame's difference from the
+  background at its outer columns fades out into the background's
+  strip. On the right of scene 6's overlay the cable is pulled out, so
+  the part of the background's strip that went on with the cable is
+  first redrawn by LaMa (with the last frame, without the cable, as
+  context), and the difference is taken against that frame.
+- `transplant` (scene 11's knob): a part that moves out over the edge
+  whole is taken from a frame where it is all in view and moved onto
+  the frame by the shift that matches best; its pixels past the edge
+  make the strip.
 
 Sprites that touch an edge, found by the walkthroughs of chapters 1 to
-9 (the frames seen; only the VCR's have strips so far):
+9 (the frames seen), and what they got:
 
-| Graphic | Where | Frames | Edge | Note |
+| Graphic | Where | Frames | Edge | Strips |
 |---|---|---|---|---|
-| 0x8005009B | scene 5 puzzle 0 (VCR) | 1 | left, (0, 411), 63 x 68 | jack at rest, cut: strip |
-| 0x800500B0 | scene 5 puzzle 0 (VCR) | 6 | left, (0, 37), 106 x 209 | lit screen, cut: strips |
-| 0x800500B5 | scene 5 puzzle 0 (VCR) | 1 | left, (-84, 431) | held cable, whole |
-| 0x80060279 | scene 6 puzzle 3 | 8 | both, (0, 264), 640 x 216 | full-width overlay, cut |
-| 0x80090098, 0x800900C1 | scene 9 puzzle 5 | 11 each | right, (536, 146..236) | cut |
-| 0x800A01AF | scene 10 puzzle 16 | 13 | right, (458, ~280) | cut |
-| 0x800B0128 | scene 11 puzzle 11 | 8 | right, (491, 143) | cut |
-| 0x800B0134 | scene 11 puzzle 13 | 14 | left, (-65, -30) | whole |
-| 0x800B0138, 0x800B0139 | scene 11 puzzle 13 | 1 each | left, (0, 241), (0, 285) | cut |
+| 0x8005009B | scene 5 puzzle 0 (VCR) | 1 | left, (0, 411), 63 x 68 | jack at rest: sweep |
+| 0x800500B0 | scene 5 puzzle 0 (VCR) | 6 | left, (0, 37), 106 x 209 | lit screen: static, 6 frames |
+| 0x800500B5 | scene 5 puzzle 0 (VCR) | 1 | left, (-84, 431) | held cable, drawn whole: none |
+| 0x80060279 | scene 6 puzzle 3 | 8 | both, (0, 264), 640 x 216 | lock pulled off: carry, frames 1 to 7 (frame 0 is the background) |
+| 0x80090098, 0x800900C1 | scene 9 puzzle 5 | 11 each | right, (536, 146..236) | levers: sweep, the 4 frames whose handle crosses the edge |
+| 0x800A01AF | scene 10 puzzle 16 | 13 | right, (458, ~280) | lid over the eye: none, the background's strip goes on from it (its edge differs in dither only) |
+| 0x800B0128 | scene 11 puzzle 11 | 8 | right, (491, 143) | knob: transplant, frame 7 |
+| 0x800B0134 | scene 11 puzzle 13 | 14 | left, (-65, -30) | drawn whole: none |
+| 0x800B0138, 0x800B0139 | scene 11 puzzle 13 | 1 each | left, (0, 241), (0, 285) | knobs: none, the background's strip has their outline |
 
 `make shots` never loads the pack (it points `SANITARIUM_EXTENSION` at
 a missing file), so its shots keep the black sides with or without
