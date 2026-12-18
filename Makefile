@@ -65,6 +65,8 @@ run: $(TARGET)
 # The shots use an empty save folder of their own: not the player's
 # saves, which would change the load, save and delete screens.
 shots: export SANITARIUM_SAVE_DIR = $(abspath $(BUILD)/shots-saves)
+# Nor extension art (data/Extension.pak): the shots show the black sides.
+shots: export SANITARIUM_EXTENSION = $(abspath $(BUILD)/shots-no-extension.pak)
 shots: $(TARGET)
 	@rm -rf $(BUILD)/shots-saves && mkdir -p $(BUILD)/shots $(BUILD)/shots-saves
 	@for s in 5 6 7 8 9 10 11 12 13 14 15 16 17; do \

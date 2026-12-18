@@ -85,4 +85,9 @@ int menu_shows_cursor(void);
 /* The screen's name for --menu, or -2. */
 int menu_screen_from_name(const char *name);
 
+/* Not in the original: the menu's fixed 640 x 480 screens and their
+ * palettes, for the extension shots (extension_shots.c). `keyed`: drawn
+ * with colour key 0 over black. */
+void menu_fixed_screens(void (*add)(u32 image, int frame, u32 palette, int keyed));
+
 #endif /* SAN_MENU_H */

@@ -25,6 +25,10 @@
  *                        range and any view past the art
  *   --palette=<file>     write the palette of the last frame (768 bytes
  *                        RGB), for tools/extension_pack.py
+ *   --extension-shots=<folder>  write every fixed 640 x 480 screen in the
+ *                        16:9 view, with black sides, and its palette into
+ *                        the folder (it must exist), and exit: the start
+ *                        of extension art (docs/widescreen.md)
  *   --flags=<n>,...      set these game flags (up to 8), in --shot
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
@@ -79,6 +83,7 @@
 #include "config.h"
 #include "debug.h"
 #include "extension.h"
+#include "extension_shots.h"
 #include "menu.h"
 #include "movie.h"
 #include "platform.h"
@@ -134,6 +139,7 @@ int main(int argc, char **argv)
     int letterbox = 0, fit_4_3 = 0;
     int straight = 0, flow = 0;    /* into a scene, or the whole start */
     const char *palette_out = NULL; /* --palette */
+    const char *extension_shots = NULL; /* --extension-shots */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -165,7 +171,7 @@ int main(int argc, char **argv)
     /* The settings (config.ini), which the options override; a --shot
      * neither reads nor writes them. */
     for (i = 1; i < argc; i++) {
-        if (option(argv[i], "--shot") != NULL) {
+        if (option(argv[i], "--shot") != NULL || option(argv[i], "--extension-shots") != NULL) {
             g_config_off = 1;
         }
     }
@@ -339,6 +345,8 @@ int main(int argc, char **argv)
             opt.hits = 1;
         } else if (strcmp(argv[i], "--camera-check") == 0) {
             opt.camera_check = 1;
+        } else if ((value = option(argv[i], "--extension-shots")) != NULL) {
+            extension_shots = value;
         } else if ((value = option(argv[i], "--palette")) != NULL) {
             palette_out = value;
         } else if (strcmp(argv[i], "--label") == 0) {
@@ -350,7 +358,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
     }
@@ -370,6 +378,12 @@ int main(int argc, char **argv)
         }
     }
 
+    if (extension_shots != NULL) {
+        /* The widest view, the 4:3 middle at 107. */
+        opt.aspect = SCREEN_ASPECT_16_9;
+        letterbox = 0;
+        fit_4_3 = 0;
+    }
     resource_init();
     screen_init(opt.aspect, opt.aspect);
     g_screen.fit_4_3 = fit_4_3;
@@ -379,6 +393,12 @@ int main(int argc, char **argv)
                   "point SANITARIUM_DATA_DIR at them.", platform_data_dir());
     }
 
+    if (extension_shots != NULL) {
+        i = extension_shots_run(extension_shots);
+        screen_shutdown();
+        resource_shutdown();
+        return i;
+    }
     extension_load();
     i = viewer_run(&opt);
     if (palette_out != NULL) {

@@ -9,6 +9,7 @@
 
 #include "platform.h"
 #include "extension.h"
+#include "extension_shots.h"
 #include "screen.h"
 #include "config.h"
 
@@ -415,12 +416,13 @@ int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, i
 
 /* Not in the original: a fixed 640 x 480 screen drawn at the 4:3
  * middle of a wide view gets its extension art at its sides. */
-static void sides(resource_id id, int index, int x, int y)
+static void sides(resource_id id, int index, int x, int y, int opaque)
 {
     struct graphic_frame f;
 
     if (x == g_screen.origin_x && g_screen.origin_x > 0 && y == 0 && graphic_frame(id, index, &f)
         && f.width == SCREEN_BASE_WIDTH && f.height == SCREEN_HEIGHT) {
+        extension_shots_seen(id, index, opaque);
         extension_draw(id, index, x, y, f.width);
     }
 }
@@ -431,7 +433,7 @@ int screen_draw(resource_id id, int index, int x, int y, u32 flags)
     int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 1);
 
     if (drawn) {
-        sides(id, index, x, y);
+        sides(id, index, x, y, 0);
     }
     return drawn;
 }
@@ -442,7 +444,7 @@ int screen_draw_opaque(resource_id id, int index, int x, int y, u32 flags)
     int drawn = draw_core(id, index, x, y, flags, 0, 0, 0, 0);
 
     if (drawn) {
-        sides(id, index, x, y);
+        sides(id, index, x, y, 1);
     }
     return drawn;
 }

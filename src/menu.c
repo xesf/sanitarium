@@ -1772,3 +1772,11 @@ int menu_screen_from_name(const char *name)
     }
     return -2;
 }
+
+void menu_fixed_screens(void (*add)(u32 image, int frame, u32 palette, int keyed))
+{
+    add(MENU_BACKGROUND, 0, MENU_PALETTE, 1);   /* behind a screen */
+    add(MENU_BACKGROUND, 1, MENU_PALETTE, 1);   /* the main menu, with the icons */
+    add(CREDITS_BACKGROUND, 0, CREDITS_PALETTE, 0);
+    add(END_BACKGROUND, 0, END_PALETTE, 0);
+}
