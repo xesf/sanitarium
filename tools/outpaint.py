@@ -113,6 +113,7 @@ PROFILE_ROWS = 3.0          # ... judged over rows blurred this much (sigma)
 LAMA_JOIN = 0               # columns over which the strip goes over to LaMa's fill (0: none)
 LAMA_HOLD = 2               # ... of which these are LaMa's alone
 LAMA_LOW = 1.2              # ... in its low frequencies (blur sigma)
+SHARED_NEAR = 24            # columns at the join made for each image of a shared set
 DITHER_PAD = 8              # columns and rows of mirror padding for the dither
 SOFTEN_STEPS = (0.0, 0.3, 0.5)  # blur (sigma) tried before the dither
 GRAIN_COLUMNS = 24          # columns either side of the join for grain
@@ -137,8 +138,31 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # a one-colour image: darkening towards the outer edges), "inset"
 # ((left, right) columns inside the original repainted with the strip,
 # for a picture that fades out at its sides; the join is then inside the
-# picture, and the pack holds the repainted columns), and "left" /
-# "right" dicts of the same keys for one side.
+# picture, and the pack holds the repainted columns), "hue" (the
+# original's columns at the join whose hue the strip takes, instead of
+# CHROMA_COLUMNS), "bright" (the strip's mean light at most this times
+# the original side's, BRIGHT_RATIO), "warm" (from this row down, only
+# the image's wood colours, dithered exactly), "carry" ((first, end)
+# rows of a piece crossing the edge, such as a ledge, mirrored into the
+# layout for the model), "counter" (share of the original's 1 px edge
+# line countered, BORDER_COUNTER), "shared" (images that differ only in
+# a detail: outpainted from their mean, so that their sides are the
+# same), and "left" / "right" dicts of the same keys for one side.
+
+# The chalkboard's sides: dark wooden wall beside its wooden frame. The
+# hue comes from the frame's 20 columns (the board's green would make the
+# wall green), the wall keeps to the image's wood colours below the grey
+# top bar (row 24 on), the ledge (rows 438-444) is carried into the strip
+# for the model, the right wall is kept as dark as the left, and the
+# right edge's dashed column (the frame's own) is not countered.
+BOARD = dict(shared=["800900AA_0", "800900C2_0", "800900C3_0"], seed=4, strength=0.55, hue=20,
+             warm=24, bright=3.0, carry=(438, 445),
+             prompt="a dark classroom wall, the edge of a thick dark wooden chalkboard frame, "
+             "then plain dark brown vertical wooden wall planks in deep shadow, a long orange "
+             "brown wooden ledge running along the bottom, dark wood below, gloomy",
+             negative="window, door, glass, panes, light",
+             right=dict(bright=0.6, counter=0.0))
+
 PROMPTS = {
     "80010017_0": dict(vignette=(0.6, 8)),
     "80010021_0": dict(inset=(8, 40), seed=(4, 4), strength=0.55,
@@ -188,15 +212,11 @@ PROMPTS = {
                        "balcony, dark night sky, vignette"),
     "8009008B_0": dict(lama_join=12, seed=(1, 3), prompt="giant rusty riveted steel machine, iron plates and "
                        "pipes, grey overcast sky, dramatic low angle"),
-    "800900AA_0": dict(seed=(2, 1), prompt="dark brown wooden wall panelling in deep shadow beside "
-                       "a wooden window frame, dark metal top bar, wooden bottom rail, "
-                       "gloomy", negative="window, door, glass, panes, light"),
-    "800900C2_0": dict(seed=(3, 1), prompt="dark brown wooden wall panelling in deep shadow beside "
-                       "a wooden window frame, dark metal top bar, wooden bottom rail, "
-                       "gloomy", negative="window, door, glass, panes, light"),
-    "800900C3_0": dict(seed=(3, 1), prompt="dark brown wooden wall panelling in deep shadow beside "
-                       "a wooden window frame, dark metal top bar, wooden bottom rail, "
-                       "gloomy", negative="window, door, glass, panes, light"),
+    # the green chalkboard of scene 9 (puzzles 6, 7, 8): the three differ
+    # only in the chalk, so they are outpainted as one (BOARD below)
+    "800900AA_0": BOARD,
+    "800900C2_0": BOARD,
+    "800900C3_0": BOARD,
     "800A01BF_0": dict(seed=(3, 3), prompt="sepia film still, dark swirling smoky shadows, "
                        "grainy, vignette"),
     "800A0170_0": dict(seed=(3, 3), prompt="organic alien hive wall, purple tentacles and veins "
@@ -331,15 +351,19 @@ def hue_by_light(at, y, c):
     return np.interp(at, centre, mean)
 
 
-def chroma_match(strip, orig_part):
+def chroma_match(strip, orig_part, hue_part=None, bright=BRIGHT_RATIO):
     """Give the strip the hue of the original's side, and keep it from
     being much brighter than that side (a light patch draws the eye). The
     hue is matched for each level of light: the strip's dark parts take
     the hue of the original's dark parts, its light parts that of the
-    light parts."""
+    light parts. The hue can come from fewer columns than the light
+    (hue_part: the wooden frame at the edge, not the green board inside
+    it)."""
     y, cb, cr = to_ycc(strip)
     oy, ocb, ocr = to_ycc(orig_part)
-    cap = oy.mean() * BRIGHT_RATIO + BRIGHT_SLACK
+    cap = oy.mean() * bright + BRIGHT_SLACK
+    if hue_part is not None:
+        oy, ocb, ocr = to_ycc(hue_part)
     if y.mean() > cap:
         k = cap / y.mean()
         y, cb, cr = y * k, cb * k, cr * k
@@ -391,7 +415,7 @@ def falloff(strip, orig_rows, left):
     return strip * k[:, :, None], True
 
 
-def seam_blend(strip, orig_rows, left, reach=SEAM_REACH):
+def seam_blend(strip, orig_rows, left, reach=SEAM_REACH, counter=BORDER_COUNTER):
     """Gradient-domain join: shift the strip so that, row by row, its
     columns at the join carry on the original's edge, and spread the
     correction into the strip like a membrane (a Poisson kernel: sharp at
@@ -426,7 +450,7 @@ def seam_blend(strip, orig_rows, left, reach=SEAM_REACH):
         # first new column takes its opposite, so that the two columns
         # together have the mean of the picture beside them
         x = width - 1 if left else 0
-        out[:, x] -= BORDER_COUNTER * (cols[0] - cols[1])
+        out[:, x] -= counter * (cols[0] - cols[1])
     return out, border
 
 
@@ -462,7 +486,32 @@ def grain(a):
     return 1.4826 * np.median(np.abs(h - np.median(h)))
 
 
-def dither(strip, colours):
+def floyd_steinberg(img, colours):
+    """Floyd-Steinberg to the nearest of the colours, exactly (Pillow's
+    finds the nearest colour only roughly: in dark wood it picks greys)."""
+    pal = colours.astype(np.float64)
+    work = img.astype(np.float64).copy()
+    h, w = work.shape[:2]
+    out = np.zeros((h, w), np.int64)
+    for y in range(h):
+        row = work[y]
+        for x in range(w):
+            old = np.clip(row[x], 0, 255)
+            k = int(((pal - old) ** 2).sum(axis=1).argmin())
+            out[y, x] = k
+            err = old - pal[k]
+            if x + 1 < w:
+                row[x + 1] += err * (7 / 16.0)
+            if y + 1 < h:
+                if x > 0:
+                    work[y + 1, x - 1] += err * (3 / 16.0)
+                work[y + 1, x] += err * (5 / 16.0)
+                if x + 1 < w:
+                    work[y + 1, x + 1] += err * (1 / 16.0)
+    return colours[out]
+
+
+def dither(strip, colours, exact=False):
     """Floyd-Steinberg (Pillow's) to the image's own colours. Pillow's
     first and last columns come out darker on average (a line at the
     join), so the strip is padded with a mirror of itself and cropped."""
@@ -472,10 +521,13 @@ def dither(strip, colours):
     flat = colours.astype(np.uint8).reshape(-1).tolist()
     pal.putpalette(flat + flat[:3] * (256 - len(colours)))
     bias = np.zeros(3)
-    for _ in range(2):  # the second pass takes away the first's mean error
-        img = Image.fromarray(np.clip(big + bias + 0.5, 0, 255).astype(np.uint8))
-        q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
-        done = colours[np.minimum(np.asarray(q), len(colours) - 1)].astype(np.float64)
+    for _ in range(1 if exact else 2):  # the second pass takes away the first's mean error
+        if exact:
+            done = floyd_steinberg(np.clip(big + bias, 0, 255), colours).astype(np.float64)
+        else:
+            img = Image.fromarray(np.clip(big + bias + 0.5, 0, 255).astype(np.uint8))
+            q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+            done = colours[np.minimum(np.asarray(q), len(colours) - 1)].astype(np.float64)
         bias += (big - done).mean(axis=(0, 1))
     return done[pad:-pad, pad:-pad].astype(np.uint8)
 
@@ -600,43 +652,99 @@ def lama_join(strip, lama, left, width=LAMA_JOIN):
     return out
 
 
+def carry_rows(laid, crop, left, rows):
+    """A horizontal piece of the picture that crosses the edge (the
+    board's ledge): its rows of the layout take the original's columns
+    beside the join, mirrored, so the model redraws it carrying on."""
+    out = laid.copy()
+    r0, r1 = rows
+    w = crop.shape[1]
+    for x in range(SIDE):
+        if left:
+            out[r0:r1, x] = crop[r0:r1, 2 * SIDE - 1 - x]
+        else:
+            out[r0:r1, w - SIDE + x] = crop[r0:r1, w - SIDE - 1 - x]
+    return out
+
+
 def outpaint_side(painter, rgb, band, left, prompt, negative, seed, steps, guidance, strength,
-                  stretch=0):
+                  stretch=0, carry=None):
     crop, mask, mask2, w1, w2, h2 = side_canvas(rgb, band, left)
     laid = painter.layout(crop, mask)
     if stretch:
         laid = stretch_edge(laid, crop, left, stretch)
+    if carry:
+        laid = carry_rows(laid, crop, left, (carry[0] - band[0], carry[1] - band[0]))
     canvas = Image.fromarray(laid).resize((w2, h2), Image.LANCZOS)
     out = painter.paint(canvas, mask2, prompt, negative, seed, steps, guidance, strength)
     small = np.asarray(out.resize((w1, band[1] - band[0]), Image.LANCZOS)).astype(np.float64)
     return small[:, :SIDE] if left else small[:, w1 - SIDE:], out.size
 
 
-def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REACH):
+def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REACH,
+                hue_columns=CHROMA_COLUMNS, bright=BRIGHT_RATIO, warm=None, shared=None,
+                counter=BORDER_COUNTER):
     """Hue, the gradient-domain join, then the texture: of the blurs and
     noise levels tried, the one whose dithered strip, near the join, has
-    the steps between pixels and the grain of the original's edge."""
+    the steps between pixels and the grain of the original's edge.
+    shared: (strip, blur, noise) of a set of images made as one; this
+    image's strip then goes over to it within SHARED_NEAR columns of the
+    join, with its blur and noise."""
     y0, y1 = band
     o0, o1 = SIDE, SIDE + BASE_WIDTH
     orig = rgb[y0:y1].astype(np.float64)
     side = orig[:, o0:o0 + CHROMA_COLUMNS] if left else orig[:, o1 - CHROMA_COLUMNS:o1]
-    strip = chroma_match(strip, side)
+    hue = None
+    if hue_columns != CHROMA_COLUMNS:
+        hue = orig[:, o0:o0 + hue_columns] if left else orig[:, o1 - hue_columns:o1]
+    if warm is not None and hue is not None and warm > y0:
+        # the rows above the wood (the board's grey metal top bar) take
+        # the hue of their own rows, not that of the wooden frame
+        r = warm - y0
+        strip = np.concatenate([chroma_match(strip[:r], side[:r], None, bright),
+                                chroma_match(strip[r:], side[r:], hue[r:], bright)])
+    else:
+        strip = chroma_match(strip, side, hue, bright)
     strip, vignette = falloff(strip, orig, left)
-    strip, border = seam_blend(strip, orig, left, reach)
+    strip, border = seam_blend(strip, orig, left, reach, counter)
+    steps = [(b, n) for b in SOFTEN_STEPS for n in GRAIN_STEPS]
+    if shared is not None:
+        common, blur, sigma = shared
+        d = np.arange(strip.shape[1])[::-1] if left else np.arange(strip.shape[1])
+        w = 0.5 * (1.0 + np.cos(np.pi * np.minimum(d, SHARED_NEAR) / float(SHARED_NEAR)))
+        strip = common + w[None, :, None] * (strip - common)
+        steps = [(blur, sigma)]
+    wood = None
+    if warm is not None:
+        # from row `warm` down, only the image's wood colours (green at
+        # most 3/5 of red, little blue), dithered exactly: a dark wooden
+        # side dithered with the board's greens, olives and greys comes
+        # out speckled. They have no blue in the dark (it could only be
+        # made with greener colours), so a dark colour's blue goes, after
+        # the noise (clipped at 0 it would leave some).
+        wood = max(0, warm - y0)
+        c = colours.astype(np.int64)
+        wood_colours = colours[(5 * c[:, 1] <= 3 * c[:, 0]) & (c[:, 1] >= c[:, 2])
+                               & (4 * c[:, 2] <= c[:, 0])]
     part = orig[:, o0:o0 + GRAIN_COLUMNS] if left else orig[:, o1 - GRAIN_COLUMNS:o1]
     want_t, want_g = texture(part), grain(part) * amount
     noise = rng.normal(0.0, 1.0, strip.shape[:2])[:, :, None]
     best = None
-    for blur in SOFTEN_STEPS:
+    for blur, sigma in steps:
         soft = soften(strip, blur)
-        for sigma in GRAIN_STEPS:
-            done = dither(np.clip(soft + noise * sigma, 0, 255), colours)
-            near = (done[:, -GRAIN_COLUMNS:] if left else done[:, :GRAIN_COLUMNS]).astype(np.float64)
-            t, g = texture(near), grain(near)
-            cost = abs(t - want_t) / (want_t + 0.5) + abs(g - want_g) / (want_g + 0.5)
-            if best is None or cost < best[0]:
-                best = (cost, done, dict(texture=(want_t, t), grain=(want_g, g), blur=blur,
-                                         noise=sigma, border=border, vignette=vignette))
+        target = np.clip(soft + noise * sigma, 0, 255)
+        done = dither(target, colours)
+        if wood is not None:
+            t = target[wood:].copy()
+            t[:, :, 2] *= np.clip((t[:, :, 1] - 32.0) / 32.0, 0.0, 1.0)
+            done[wood:] = dither(t, wood_colours, exact=True)
+        near = (done[:, -GRAIN_COLUMNS:] if left else done[:, :GRAIN_COLUMNS]).astype(np.float64)
+        t, g = texture(near), grain(near)
+        cost = abs(t - want_t) / (want_t + 0.5) + abs(g - want_g) / (want_g + 0.5)
+        if best is None or cost < best[0]:
+            best = (cost, done, dict(texture=(want_t, t), grain=(want_g, g), blur=blur,
+                                     noise=sigma, border=border, vignette=vignette,
+                                     strip=strip))
     return best[1], best[2]
 
 
@@ -679,6 +787,18 @@ def process_screen(painter, shots, name, opts):
     orig = rgb[:, SIDE:SIDE + BASE_WIDTH]
     colours = used_colours(orig)
     entry = PROMPTS.get(name, {})
+    # images that differ only in a detail (the chalk on the board) are
+    # outpainted from their mean, so that their sides are the same; each
+    # side is then joined to its own image's edge
+    shared = entry.get("shared")
+    source = rgb
+    if shared:
+        source = np.mean([load(shots, n).astype(np.float64) for n in shared], axis=0)
+        source = (source + 0.5).astype(np.uint8)
+        common = used_colours(orig)
+        for n in shared:
+            theirs = {tuple(c) for c in used_colours(load(shots, n)[:, SIDE:SIDE + BASE_WIDTH])}
+            common = np.array([c for c in common if tuple(c) in theirs], np.uint8)
     insets = entry.get("inset", (0, 0))
     band = band_of(orig) if not any(insets) else (0, BASE_HEIGHT)
     art = rgb.copy()
@@ -737,16 +857,33 @@ def process_screen(painter, shots, name, opts):
                 s = seed + k
                 rng = np.random.default_rng(s)
                 t = time.time()
-                key = (name, label, s, prompt, negative, strength, side.get("stretch", 0),
-                       opts["steps"], opts["guidance"], painter.model) + ((inset,) if inset else ())
+                key = (tuple(shared) if shared else name, label, s, prompt, negative, strength, side.get("stretch", 0),
+                       opts["steps"], opts["guidance"], painter.model) + ((inset,) if inset else ()) + (
+                           (tuple(side["carry"]),) if side.get("carry") else ())
                 strip, size = cached(opts["cache"], key, lambda: outpaint_side(
-                    painter, rgb, band, left, prompt, negative, s, opts["steps"],
-                    opts["guidance"], strength, side.get("stretch", 0)))
+                    painter, source, band, left, prompt, negative, s, opts["steps"],
+                    opts["guidance"], strength, side.get("stretch", 0), side.get("carry")))
                 lj = side.get("lama_join", opts["lama_join"])
                 if lj:
-                    strip = lama_join(strip, lama_strip(painter, rgb, band, left), left, lj)
+                    strip = lama_join(strip, lama_strip(painter, source, band, left), left, lj)
+                one = None
+                if shared:
+                    # the set's images take one strip, made from their
+                    # mean in the colours they all use, so that the side
+                    # does not change between them; only near the join
+                    # does each go over to its own edge
+                    _, same = finish_side(strip, source, band, left, common, np.random.default_rng(s),
+                                          opts["grain"], side.get("reach", SEAM_REACH),
+                                          side.get("hue", CHROMA_COLUMNS),
+                                          side.get("bright", BRIGHT_RATIO), side.get("warm"),
+                                          None, side.get("counter", BORDER_COUNTER))
+                    one = (same["strip"], same["blur"], same["noise"])
                 done, post = finish_side(strip, rgb, band, left, colours, rng, opts["grain"],
-                                          side.get("reach", SEAM_REACH))
+                                          side.get("reach", SEAM_REACH),
+                                          side.get("hue", CHROMA_COLUMNS),
+                                          side.get("bright", BRIGHT_RATIO),
+                                          side.get("warm"), one,
+                                          side.get("counter", BORDER_COUNTER))
                 trial = art.copy()
                 trial[y0:y1, sl] = done
                 j = join_numbers(trial[y0:y1])
@@ -770,7 +907,9 @@ def process_screen(painter, shots, name, opts):
                              post["noise"], post["texture"][1], post["texture"][0], post["grain"][1],
                              post["grain"][0],
                              ", join matched over %d px" % side["reach"] if "reach" in side else "",
-                             ", the original's 1 px edge line countered" if post["border"] else "",
+                             (", the original's 1 px edge line countered" if side.get("counter", BORDER_COUNTER)
+                              else ", the original's 1 px edge line left as it is, the strip going on "
+                              "from the columns inside it") if post["border"] else "",
                              ", kept under the original's vignette" if post["vignette"] else ""))
     set_side(STRIP)
     j = join_numbers(art)
