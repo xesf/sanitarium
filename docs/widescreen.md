@@ -304,7 +304,31 @@ How it works, for each side of each screen:
    hue of the original's dark parts). Where the original darkens
    towards its edge (a vignette), the strip is kept darker still, so
    that the darkest part of the vignette does not become a band.
-6. The join is made in the gradient domain. Row by row, the strip's
+6. The strip's detail is given the size of the original's next to it.
+   The model draws its own shapes at its own sizes: measured as the
+   distance at which the band-passed light (blurs 1.5 to 16 px) stops
+   looking like itself (autocorrelation 1/2), the strips' shapes were up
+   to twice as large or as small as the original's 12 to 100 columns
+   from the join. The size difference is in the model's own output (the
+   strip before any post-processing measures the same), in both
+   directions, and does not follow from the 2x working scale: LaMa's
+   fill alone at 1x is no closer. Where the two sizes differ by more
+   than 1.2x, the strip's detail (its light above a 16 px blur) is
+   resampled about the join by their ratio (at most 1.5x) and its
+   layout and light stay. The resampled detail comes in over 20 columns
+   from the join, so the join itself stays matched; rows with a line
+   along them (a ledge, a seam, a row of rivets) keep their own detail,
+   so a line stays at its row; where shapes shrink and there is no
+   detail left to take, the strip keeps its own. No pixel of the
+   original goes into the strip. A side whose look got worse is left
+   out with `size=False` in `PROMPTS`: the right sides of 0x80060276,
+   0x800B011F and 0x800A0184 (rivets, a knob and the eye's rim across
+   the join grew) and the sides under a sprite strip.
+   Over the 50 measured joins, the mean size difference went from 23% to
+   15%, and the joins more than 25% off from 18 to 9.
+   `outpaint.py SHOTS --sizes` prints the two sizes at each join of the
+   installed art.
+7. The join is made in the gradient domain. Row by row, the strip's
    first columns are shifted to carry on the original's edge. The shift
    spreads into the strip, smoother the further it goes, and fades out
    over 48 columns. The strip keeps its own texture. Large differences
@@ -314,13 +338,13 @@ How it works, for each side of each screen:
    edge (the right edge of scene 9's puzzles 6 to 8), the first new column takes its
    opposite, so that the two columns together look like the picture
    beside them.
-7. A light blur and noise are chosen so that, near the join, the strip
+8. A light blur and noise are chosen so that, near the join, the strip
    has the texture and grain of the original. Then the strip is
    dithered (Floyd-Steinberg) to the colours that the image itself
    uses. The dither is padded with a mirror of the strip, because
    Pillow's dither makes its first and last columns darker on average:
    that alone drew a dark line at the join.
-8. The join is measured: the mean difference between the last original
+9. The join is measured: the mean difference between the last original
    column and the first new one, against that between neighbouring
    columns of the original. The record has the numbers.
 

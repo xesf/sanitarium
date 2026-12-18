@@ -5,6 +5,7 @@ Usage (from the repository root, with the outpainting venv):
 
     .venv-outpaint/bin/python tools/outpaint.py SHOTS [options] [ID_FRAME ...]
     .venv-outpaint/bin/python tools/outpaint.py SHOTS --sprites [--out=DIR] [ID ...]
+    .venv-outpaint/bin/python tools/outpaint.py SHOTS --sizes [ID_FRAME ...]
 
     SHOTS      the folder `./sanitarium --extension-shots=SHOTS` wrote
                (<id>_<frame>.ppm, .pal and screens.txt)
@@ -119,6 +120,19 @@ DITHER_PAD = 8              # columns and rows of mirror padding for the dither
 SOFTEN_STEPS = (0.0, 0.3, 0.5)  # blur (sigma) tried before the dither
 GRAIN_COLUMNS = 24          # columns either side of the join for grain
 GRAIN_STEPS = (0, 1, 2, 3, 4, 6, 8, 10, 12)  # noise tried (RGB units) before the dither
+SIZE_FINE = 1.5             # detail sizes measured between these blurs (sigma) ...
+SIZE_COARSE = 16.0          # ... (above SIZE_COARSE: layout and light, kept)
+SIZE_BLOCK = 88             # squares the size is measured over
+SIZE_GAP = 12               # the original's columns next to the join left out of it
+SIZE_FLAT = 1.5             # a square with less contrast is flat, left out
+SIZE_LIMIT = 1.5            # most the strip's detail is grown or shrunk by
+SIZE_SKIP = 1.2             # a size within this ratio is left as it is
+SIZE_EASE = 20              # columns from the join over which the resampled detail comes in
+SIZE_EDGE = 8               # pixels before the strip's end over which resampling gives way
+SIZE_LINE_COLUMNS = 16      # the original's columns at the join looked at for lines
+SIZE_LINE = 1.5             # a line: light changes this much more down than across ...
+SIZE_LINE_LEVEL = 2.0       # ... and by at least this much more (RGB units)
+SIZE_LINE_ROWS = 3.0        # rows either side of a line that keep their detail (sigma)
 LUMA = np.array([0.299, 0.587, 0.114])
 DEFAULT_MODEL = "diffusers/stable-diffusion-xl-1.0-inpainting-0.1"
 
@@ -148,7 +162,8 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # layout for the model), "counter" (share of the original's 1 px edge
 # line countered, BORDER_COUNTER), "shared" (images that differ only in
 # a detail: outpainted from their mean, so that their sides are the
-# same), and "left" / "right" dicts of the same keys for one side.
+# same), "size" (False: the strip's detail keeps the model's size, see
+# size_match), and "left" / "right" dicts of the same keys for one side.
 
 # The chalkboard's sides: dark wooden wall beside its wooden frame. The
 # hue comes from the frame's 20 columns (the board's green would make the
@@ -197,7 +212,9 @@ PROMPTS = {
                                   "new objects, smooth")),
     "80060276_0": dict(seed=(2, 3), prompt="close-up of weathered wooden boards with faded "
                        "coloured chalk drawings, a black rubber hose, a messy "
-                       "dark attic floor behind"),
+                       "dark attic floor behind",
+                       # the lock overlay's strip (SPRITES) is made over this side
+                       right=dict(size=False)),
     "80070190_0": dict(seed=(1, 2), prompt="sepia film still, dark old stone house with arched "
                        "windows, shadowy garden, vignette"),
     "80070164_0": dict(lama_join=12, seed=(3, 2), left=dict(prompt="the edge of an old yellowed paper sheet "
@@ -223,7 +240,9 @@ PROMPTS = {
     "800A0170_0": dict(seed=(3, 3), prompt="organic alien hive wall, purple tentacles and veins "
                        "over orange brown flesh, dark, slimy"),
     "800A0184_0": dict(seed=(1, 3), prompt="organic alien flesh, dark red brown tentacles and "
-                       "veins, dark cavernous background"),
+                       "veins, dark cavernous background",
+                       # resized, the eye's rim across the join grew in the strip
+                       right=dict(size=False)),
     "800B0158_0": dict(seed=(1, 2), prompt="sepia film still, blurred morgue, bare feet with toe "
                        "tags on a slab, dark tiled wall, vignette",
                        negative="new feet, light streak, flare"),
@@ -232,10 +251,15 @@ PROMPTS = {
     "800B0119_0": dict(seed=(1, 3), prompt="dark blue scratched metal wall of a cell, vertical "
                        "dark ribbed metal pillars, very dark"),
     "800B011F_0": dict(lama_join=12, seed=(3, 3), prompt="blue grey riveted steel plates of a vault door, "
-                       "rust stains, dim light, panels"),
+                       "rust stains, dim light, panels",
+                       # resized, its rivets grew into blots; the knob's strip
+                       # (SPRITES) is made over this side
+                       right=dict(size=False)),
     "800B012E_0": dict(seed=(2, 1), prompt="dark brushed steel machine casing, curved metal "
                        "plates, a teal metal rail, dark shadows",
-                       negative="symbols, icons"),
+                       negative="symbols, icons",
+                       # resized, the brass knob across the join grew in the strip
+                       right=dict(size=False)),
     "800C01C0_0": dict(seed=(1, 3), prompt="sepia film still, jungle at dusk, dark tropical trees "
                        "and palm leaves against a cloudy sky, vignette"),
     "800C01A2_0": dict(lama_join=12, seed=(2, 2), prompt="rough rusty orange and grey stone wall, a plain "
@@ -480,6 +504,110 @@ def soften(a, sigma):
     return sum(k[i] * tmp[i:i + a.shape[0]] for i in range(2 * r + 1))
 
 
+def detail_size(light):
+    """The size of a texture's shapes: the distance, in pixels, at which
+    its band-passed light (blurs SIZE_FINE to SIZE_COARSE) stops looking
+    like itself (autocorrelation 1/2), over SIZE_BLOCK squares weighted
+    by their contrast. None for a flat part."""
+    bp = soften(light[:, :, None], SIZE_FINE)[:, :, 0] - soften(light[:, :, None], SIZE_COARSE)[:, :, 0]
+    n = SIZE_BLOCK
+    h, w = bp.shape
+    if w < n or h < n:
+        return None
+    win = np.outer(np.hanning(n), np.hanning(n))
+    yy, xx = np.mgrid[-n // 2:n // 2, -n // 2:n // 2]
+    rr = np.hypot(yy, xx).round().astype(int)
+    count = np.bincount(rr.ravel())
+    sizes, weights = [], []
+    for y in range(0, h - n + 1, n // 2):
+        for x in sorted({0, w - n}):
+            blk = bp[y:y + n, x:x + n]
+            if blk.std() < SIZE_FLAT:
+                continue
+            f = np.fft.fft2((blk - blk.mean()) * win)
+            ac = np.fft.fftshift(np.real(np.fft.ifft2(np.abs(f) ** 2)))
+            prof = np.bincount(rr.ravel(), ac.ravel() / ac.max()) / count
+            below = np.nonzero(prof < 0.5)[0]
+            if not len(below) or below[0] == 0:
+                continue
+            i = below[0]
+            sizes.append(i - 1 + (prof[i - 1] - 0.5) / (prof[i - 1] - prof[i]))
+            weights.append(blk.std())
+    if len(sizes) < 2:
+        return None
+    return float(np.average(sizes, weights=weights))
+
+
+def size_match(strip, orig, left):
+    """Give the strip's texture the size of the original's next to it.
+
+    The model draws its own shapes at its own sizes: next to the
+    original, its strips had shapes up to twice as large or as small
+    (detail_size). The strip's detail (its light above a blur of
+    SIZE_COARSE) is resampled about the join by the ratio of the two
+    sizes, within SIZE_LIMIT; its layout and light below that stay. Only
+    the strip's own detail moves: no pixel of the original goes into it."""
+    o0, o1 = SIDE, SIDE + BASE_WIDTH
+    ref = orig[:, o0 + SIZE_GAP:o0 + SIZE_GAP + SIZE_BLOCK] if left else \
+        orig[:, o1 - SIZE_GAP - SIZE_BLOCK:o1 - SIZE_GAP]
+    want, have = detail_size(ref @ LUMA), detail_size(strip @ LUMA)
+    if want is None or have is None:
+        return strip, None
+    ratio = float(np.clip(want / have, 1.0 / SIZE_LIMIT, SIZE_LIMIT))
+    if abs(np.log(ratio)) < np.log(SIZE_SKIP):
+        return strip, (want, have, 1.0)
+    base = soften(strip, SIZE_COARSE)
+    detail = strip - base
+    h, w = detail.shape[:2]
+    # sample the detail at the join's distance divided by the ratio, so
+    # that its shapes grow (ratio > 1) or shrink; mirrored past its ends
+    d = np.arange(w)[::-1] if left else np.arange(w)          # columns from the join
+    src_d = d / ratio
+    src_x = (w - 1 - src_d) if left else src_d
+    mid = (h - 1) / 2.0
+    src_y = mid + (np.arange(h) - mid) / ratio
+
+    # past the strip's ends (where shapes shrink) there is no detail to
+    # take: there the strip keeps its own, going over to it within
+    # SIZE_EDGE pixels of the end
+    def inside(v, n):
+        return np.clip(np.minimum(v, n - 1 - v) / float(SIZE_EDGE), 0.0, 1.0)
+
+    sx = np.clip(src_x, 0, w - 1)
+    sy = np.clip(src_y, 0, h - 1)
+    x0 = np.minimum(np.floor(sx).astype(int), w - 2)
+    y0 = np.minimum(np.floor(sy).astype(int), h - 2)
+    fx, fy = (sx - x0)[None, :, None], (sy - y0)[:, None, None]
+    moved = ((1 - fy) * ((1 - fx) * detail[y0][:, x0] + fx * detail[y0][:, x0 + 1])
+             + fy * ((1 - fx) * detail[y0 + 1][:, x0] + fx * detail[y0 + 1][:, x0 + 1]))
+    valid = (inside(src_y, h)[:, None] * inside(src_x, w)[None, :])[:, :, None]
+    moved = valid * moved + (1.0 - valid) * detail
+    # rows with a line along them (a seam, a rail, a ledge, a row of
+    # rivets: light changing much more down than across), in the
+    # original's columns at the join or in the strip, keep the strip's
+    # own detail, and so do the rows that would take theirs: a line
+    # stays at its row and is not drawn again at another
+    def lines(light):
+        down = np.abs(np.diff(light, axis=0, append=light[-1:])).mean(axis=1)
+        across = np.abs(np.diff(light, axis=1)).mean(axis=1)
+        return np.clip((down - SIZE_LINE * across - SIZE_LINE_LEVEL) / SIZE_LINE_LEVEL, 0.0, 1.0)
+
+    o0, o1 = SIDE, SIDE + BASE_WIDTH
+    edge = orig[:, o0:o0 + SIZE_LINE_COLUMNS] if left else orig[:, o1 - SIZE_LINE_COLUMNS:o1]
+    line = np.maximum(lines(edge @ LUMA), lines(strip @ LUMA))
+    line = np.clip(blur_rows(line[:, None], SIZE_LINE_ROWS)[:, 0] * 3.0, 0.0, 1.0)
+    rows = np.arange(h)
+    from_row = np.interp(np.clip(src_y, 0, h - 1), rows, line)
+    keep = np.maximum(line, from_row)[:, None, None]
+    # and the columns at the join go over to it gradually, so that the
+    # join itself stays the model's, matched to the original
+    t = np.clip(d / float(SIZE_EASE), 0.0, 1.0)
+    ease = (t * t * (3.0 - 2.0 * t))[None, :, None]
+    keep = np.maximum(keep, 1.0 - ease)
+    moved = keep * detail + (1.0 - keep) * moved
+    return base + moved, (want, have, ratio)
+
+
 def grain(a):
     """Robust grain level: the MAD of the luminance's high frequencies."""
     lum = a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
@@ -684,8 +812,9 @@ def outpaint_side(painter, rgb, band, left, prompt, negative, seed, steps, guida
 
 def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REACH,
                 hue_columns=CHROMA_COLUMNS, bright=BRIGHT_RATIO, warm=None, shared=None,
-                counter=BORDER_COUNTER):
-    """Hue, the gradient-domain join, then the texture: of the blurs and
+                counter=BORDER_COUNTER, scale=True):
+    """Hue, the size of the detail (size_match), the
+    gradient-domain join, then the texture: of the blurs and
     noise levels tried, the one whose dithered strip, near the join, has
     the steps between pixels and the grain of the original's edge.
     shared: (strip, blur, noise) of a set of images made as one; this
@@ -707,6 +836,9 @@ def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REA
     else:
         strip = chroma_match(strip, side, hue, bright)
     strip, vignette = falloff(strip, orig, left)
+    gains = None
+    if scale:
+        strip, gains = size_match(strip, orig, left)
     strip, border = seam_blend(strip, orig, left, reach, counter)
     steps = [(b, n) for b in SOFTEN_STEPS for n in GRAIN_STEPS]
     if shared is not None:
@@ -745,7 +877,7 @@ def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REA
         if best is None or cost < best[0]:
             best = (cost, done, dict(texture=(want_t, t), grain=(want_g, g), blur=blur,
                                      noise=sigma, border=border, vignette=vignette,
-                                     strip=strip))
+                                     strip=strip, scale=gains))
     return best[1], best[2]
 
 
@@ -877,14 +1009,16 @@ def process_screen(painter, shots, name, opts):
                                           opts["grain"], side.get("reach", SEAM_REACH),
                                           side.get("hue", CHROMA_COLUMNS),
                                           side.get("bright", BRIGHT_RATIO), side.get("warm"),
-                                          None, side.get("counter", BORDER_COUNTER))
+                                          None, side.get("counter", BORDER_COUNTER),
+                                          side.get("size", True))
                     one = (same["strip"], same["blur"], same["noise"])
                 done, post = finish_side(strip, rgb, band, left, colours, rng, opts["grain"],
                                           side.get("reach", SEAM_REACH),
                                           side.get("hue", CHROMA_COLUMNS),
                                           side.get("bright", BRIGHT_RATIO),
                                           side.get("warm"), one,
-                                          side.get("counter", BORDER_COUNTER))
+                                          side.get("counter", BORDER_COUNTER),
+                                          side.get("size", True))
                 trial = art.copy()
                 trial[y0:y1, sl] = done
                 j = join_numbers(trial[y0:y1])
@@ -900,7 +1034,7 @@ def process_screen(painter, shots, name, opts):
                              "(its vignette removed)" % (label, inset))
             notes.append("%s: LaMa %s layout at 1x%s, then %s at %dx %dx%d, strength %.2f, steps %d, "
                          "guidance %.1f, seed %d, prompt \"%s\", negative \"%s\", blur %.1f, noise %d, "
-                         "texture %.2f (original %.2f), grain %.2f (original %.2f)%s%s%s" % (
+                         "texture %.2f (original %.2f), grain %.2f (original %.2f)%s%s%s%s" % (
                              label, "/".join(LAMA),
                              " with the edge carried %d px" % side["stretch"] if side.get("stretch") else "",
                              painter.model, SCALE, size[0], size[1], strength,
@@ -911,7 +1045,11 @@ def process_screen(painter, shots, name, opts):
                              (", the original's 1 px edge line countered" if side.get("counter", BORDER_COUNTER)
                               else ", the original's 1 px edge line left as it is, the strip going on "
                               "from the columns inside it") if post["border"] else "",
-                             ", kept under the original's vignette" if post["vignette"] else ""))
+                             ", kept under the original's vignette" if post["vignette"] else "",
+                             (", detail size %.1f px (original %.1f px)%s" % (
+                                 post["scale"][1], post["scale"][0],
+                                 ", resampled by %.2f" % post["scale"][2] if post["scale"][2] != 1.0 else ""))
+                             if post["scale"] else ""))
     set_side(STRIP)
     j = join_numbers(art)
     record = ("outpainted (tools/outpaint.py); %s; post: Lanczos down to %d px, hue of the "
@@ -1321,6 +1459,30 @@ def make_sprites(shots, idents, out):
             print("%s frame %d: %s" % (ident, frame, "; ".join(notes)))
 
 
+def print_sizes(shots, names):
+    """For each join of the installed art (<name>.art.ppm), the size of
+    the original's detail next to it and of the strip's (detail_size,
+    over the outer SIZE_BLOCK columns of the strip)."""
+    if not names:
+        for line in open(os.path.join(shots, "screens.txt")):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                names.append(os.path.splitext(line.split(":")[2])[0])
+    for name in names:
+        art = np.asarray(Image.open(os.path.join(shots, name + ".art.ppm")).convert("RGB"))
+        band = band_of(art[:, STRIP:STRIP + BASE_WIDTH])
+        if band is None:
+            continue
+        light = art[band[0]:band[1]].astype(np.float64) @ LUMA
+        for label, ref, strip in (
+                ("left", light[:, STRIP + SIZE_GAP:STRIP + SIZE_GAP + SIZE_BLOCK], light[:, :SIZE_BLOCK]),
+                ("right", light[:, STRIP + BASE_WIDTH - SIZE_GAP - SIZE_BLOCK:STRIP + BASE_WIDTH - SIZE_GAP],
+                 light[:, WIDE_WIDTH - SIZE_BLOCK:])):
+            want, have = detail_size(ref), detail_size(strip)
+            if want and have:
+                print("%s %s: original %.1f px, strip %.1f px, ratio %.2f" % (name, label, want, have, have / want))
+
+
 def main(argv):
     opts = dict(seed=1, steps=40, guidance=6.0, strength=0.7, candidates=1, model=DEFAULT_MODEL, dry=False, out=None, grain=1.0,
                 cache=None, lama_join=LAMA_JOIN)
@@ -1336,6 +1498,8 @@ def main(argv):
                 opts["dry"] = True
             elif key == "sprites":
                 opts["sprites"] = True
+            elif key == "sizes":
+                opts["sizes"] = True
             elif key in ("seed", "steps", "candidates", "lama_join"):
                 opts[key] = int(value)
             elif key in ("guidance", "strength"):
@@ -1350,6 +1514,9 @@ def main(argv):
             names.append(arg)
     if opts.get("sprites"):
         make_sprites(shots, names, opts["out"])
+        return
+    if opts.get("sizes"):
+        print_sizes(shots, names)
         return
     if not names:
         for line in open(os.path.join(shots, "screens.txt")):
