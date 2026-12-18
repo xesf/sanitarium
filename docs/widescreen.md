@@ -234,16 +234,30 @@ tools/extension_pack.py check data/Extension.pak
 Options: `--candidates=N` tries N seeds for each side and keeps the one
 with the cleanest join; `--seed`, `--steps`, `--guidance` and
 `--strength` change the defaults; `--out=<folder>` writes the art
-somewhere else (to compare settings); `--dry` only prints what it would
-do with each screen. It runs on Apple silicon (MPS), on CUDA, or slowly
-on the CPU. On an M5 Pro, one screen takes about 35 seconds a candidate.
+somewhere else (to compare settings); `--cache=<folder>` keeps the
+model's raw strips and reuses them when the settings are the same, so
+that the steps after the model can be redone in seconds;
+`--lama-join=N` gives the strip's first N columns LaMa's shapes (for
+lines that cross the join and that the redraw moved); `--dry` only
+prints what it would do with each screen. It runs on Apple silicon
+(MPS), on CUDA, or slowly on the CPU. On an M5 Pro, one screen takes about 35 seconds a candidate.
 
 How it works, for each side of each screen:
 
-1. When the original's edge is black or one flat colour (the menu, the
-   credits, the binoculars), or the picture has a black frame of its own
-   (the title of scene 13), the side takes that colour. Nothing is
-   invented where the original fades to black.
+1. When the original's edge is black or one flat colour, or the picture
+   has a black frame of its own, the side takes that colour. Nothing is
+   invented where the original fades to black:
+   - The menu (0x80010000) fades to black well inside its 640 columns,
+     and its first and last columns are black. A painted side would
+     stand apart from the picture, and the model draws more menu
+     buttons there.
+   - The credits' background (0x80010017) is one colour, (12, 8, 8);
+     the face is a separate animation drawn over it, inside the 640
+     columns. Its sides take that colour and darken slowly towards the
+     outer edges (`vignette` in `PROMPTS`).
+   - The binoculars (0x800E0123) are a black mask.
+   - The title of scene 13 (0x800D01A6) has a 2 pixel black frame of its
+     own: a picture beyond it would show the frame as a line.
 2. Only the rows of the picture are painted. The titles' black bars go
    on in black.
 3. LaMa (`fashn-ai/LaMa`, `big-lama.pt`) fills the strip at the game's
@@ -253,11 +267,28 @@ How it works, for each side of each screen:
    redraws the strip at twice the size, from that fill and a short
    description of the screen (the `PROMPTS` table at the top of the
    tool), with a fixed seed. The mask covers only the new strip.
-5. The strip is scaled down to 107 pixels, takes the hue of the
-   original's side and, row by row near the join, its tone. Noise is
-   added only if needed to match the original's grain. Then the strip is
-   dithered (Floyd-Steinberg) to the colours that the image itself uses.
-6. The join is measured: the mean difference between the last original
+5. The strip is scaled down to 107 pixels and takes the hue of the
+   original's side, for each level of light apart (dark parts take the
+   hue of the original's dark parts). Where the original darkens
+   towards its edge (a vignette), the strip is kept darker still, so
+   that the darkest part of the vignette does not become a band.
+6. The join is made in the gradient domain. Row by row, the strip's
+   first columns are shifted to carry on the original's edge. The shift
+   spreads into the strip, smoother the further it goes, and fades out
+   over 48 columns. The strip keeps its own texture. Large differences
+   (a shape that does not meet) are cut down, so that they do not leave
+   a ghost. A light or dark line along the strip's own first columns is
+   taken away. When the original has a 1 pixel line of its own at its
+   edge (the right edge of scene 9's puzzles 6 to 8), the first new column takes its
+   opposite, so that the two columns together look like the picture
+   beside them.
+7. A light blur and noise are chosen so that, near the join, the strip
+   has the texture and grain of the original. Then the strip is
+   dithered (Floyd-Steinberg) to the colours that the image itself
+   uses. The dither is padded with a mirror of the strip, because
+   Pillow's dither makes its first and last columns darker on average:
+   that alone drew a dark line at the join.
+8. The join is measured: the mean difference between the last original
    column and the first new one, against that between neighbouring
    columns of the original. The record has the numbers.
 
@@ -267,7 +298,8 @@ same art can be made again. Look at every screen before you share a
 pack: a model can still draw a shape that does not belong. To redo one
 screen, change its entry in `PROMPTS` (another seed, more words,
 `strength`, `stretch` for lines that cross the edge, `reach` for the
-tone match, a `left` or `right` entry for one side) and run the tool for
+join, `lama_join` when the redraw moved lines that cross the join, a
+`left` or `right` entry for one side) and run the tool for
 that screen only. A lower strength keeps more of the LaMa fill: fewer
 new shapes, less detail.
 

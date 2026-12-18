@@ -22,6 +22,10 @@ Options:
     --model=REPO   Hugging Face repo of an SDXL inpainting model
                    (default diffusers/stable-diffusion-xl-1.0-inpainting-0.1)
     --out=DIR      write the art there instead of SHOTS (to compare settings)
+    --cache=DIR    keep the model's raw strips there, and reuse them when the
+                   settings are the same (to redo only the post-processing)
+    --lama-join=N  the strip's first N columns take LaMa's shapes in their
+                   low frequencies (default 0); PROMPTS can give its own
     --dry          analyse only: the band and which sides are flat
 
 It writes, for each screen, SHOTS/<id>_<frame>.art.ppm (854 x 480, the
@@ -34,21 +38,27 @@ that `tools/extension_pack.py generate` reads. Then:
 
 The method (docs/widescreen.md, "Outpainting with a local model"):
 
-1. Sides whose original edge is flat (one colour, or black), or whose
+1. Sides whose original edge is black or one flat colour, or whose
    picture has a black frame of its own, take that colour: the menu's
-   black border, the credits' plain background, the binoculars' mask,
-   the scene 13 title. Nothing is invented where the image fades out.
+   black border, the binoculars' mask, the scene 13 title. Nothing is
+   invented where the image fades out. A one-colour image (the credits'
+   background) can darken towards the outer edges ("vignette").
 2. Otherwise each side is outpainted on its own, on the band of rows the
    picture fills (the titles' black bars go on in black): LaMa fills the
    strip at 1x, then the SDXL inpainting model redraws it at 2x from that
    fill (img2img strength), on a crop of about a megapixel, the mask
    covering only the strip.
-3. The strip is scaled down to 107 px (Lanczos), takes the hue of the
-   original's side (and is kept from being much brighter), its tone is
-   corrected towards the original's edge row by row (fading over the
-   inner columns), noise is added only if needed to match the grain of
-   the original's edge, then it is dithered (Floyd-Steinberg) to the
-   colours the image itself uses.
+3. The strip is scaled down to 107 px (Lanczos) and takes the hue of the
+   original's side, level of light by level of light. Where the
+   original darkens towards its edge (a vignette), the strip stays
+   darker still. The join is made in the gradient domain: row by row the
+   strip's first columns carry on the original's edge, the correction
+   spreading into the strip ever more smoothly and fading out, and any
+   line of the strip's own first columns is taken away. A 1 px line of
+   the original's own at its edge is countered on the first new column.
+   A light blur and noise give the strip the texture and grain of the
+   original near the join, then it is dithered (Floyd-Steinberg, padded
+   so that its edges carry no bias) to the colours the image uses.
 4. The join is measured: the mean absolute difference between columns
    106 and 107 (and 746 and 747) against that between neighbouring
    columns in the original near its edges.
@@ -74,15 +84,35 @@ BAND_LEVEL = 12             # a row brighter than this is picture, not bar
 FLAT_LEVEL = 16             # an edge never brighter than this is black
 FRAME_COLUMNS = 2           # a picture framed by this many black columns
 FRAME_LEVEL = 4             # ... no brighter than this keeps black sides
+HUE_BINS = 12               # levels of light whose hue is matched apart
 CHROMA_COLUMNS = 107        # the original's columns whose hue the strip takes
 BRIGHT_RATIO = 1.2          # the strip's mean light: at most this times
 BRIGHT_SLACK = 4            # ... the original side's, plus this
 STRETCH_HOLD = 0.6          # share of a stretch that keeps the edge whole
 NEAR_JOIN = 12              # strip columns checked for edges along the join
-TONE_ROWS = 9               # row smoothing of the tone correction
-TONE_REACH = 40             # columns over which the tone correction fades
+SEAM_COLUMNS = 3            # columns either side of the join that are matched
+SEAM_ROWS = 2.0             # row blur (sigma) of the match at the join
+SEAM_CLAMP = 12.0           # ... by at most this much (RGB units)
+SEAM_SPREAD = 0.6           # ... growing by this a column away from it
+SEAM_REACH = 48             # columns over which the match fades out
+BORDER_RATIO = 1.6          # an outermost column this much off is a border
+BORDER_COUNTER = 1.0        # share of that border countered on the first new column
+FALLOFF_RATIO = 0.6         # an edge this much darker than inside is a vignette
+FALLOFF_MID = 0.9           # ... and already darker 10 to 25 columns in
+FALLOFF_MIN = 2.0           # ... but not black (a gap or a shadow line)
+FALLOFF_ROWS = 8.0          # ... whose level (row blur sigma) the strip stays under
+FALLOFF_DROP = 0.3          # ... dropping by this share across the strip
+FALLOFF_BLUR = 4.0          # the strip's local light (blur sigma)
+PROFILE_COLUMNS = 4         # first strip columns kept from making a line of their own
+PROFILE_ROWS = 3.0          # ... judged over rows blurred this much (sigma)
+LAMA_JOIN = 0               # columns over which the strip goes over to LaMa's fill (0: none)
+LAMA_HOLD = 2               # ... of which these are LaMa's alone
+LAMA_LOW = 1.2              # ... in its low frequencies (blur sigma)
+DITHER_PAD = 8              # columns and rows of mirror padding for the dither
+SOFTEN_STEPS = (0.0, 0.3, 0.5)  # blur (sigma) tried before the dither
 GRAIN_COLUMNS = 24          # columns either side of the join for grain
-GRAIN_STEPS = (0, 1, 2, 3, 4, 6)  # noise tried (RGB units) before the dither
+GRAIN_STEPS = (0, 1, 2, 3, 4, 6, 8, 10, 12)  # noise tried (RGB units) before the dither
+LUMA = np.array([0.299, 0.587, 0.114])
 DEFAULT_MODEL = "diffusers/stable-diffusion-xl-1.0-inpainting-0.1"
 
 STYLE = ("1990s pre-rendered 3D adventure game background, dark, painterly, "
@@ -95,9 +125,14 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # "negative" (added to NEGATIVE), "seed" (one, or (left, right): the
 # seeds kept after looking at the candidates), "strength", "stretch"
 # (columns of the edge carried into the layout, for lines that cross
-# it), "reach" (columns of the tone match, TONE_REACH), and "left" /
+# it), "reach" (columns over which the join is matched, SEAM_REACH),
+# "lama_join" (columns that take LaMa's shapes, for lines that cross the
+# join and that the redraw moved), "mode" ("paint": paint a side even if
+# the original's edge is black or flat), "vignette" ((depth, start) for
+# a one-colour image: darkening towards the outer edges), and "left" /
 # "right" dicts of the same keys for one side.
 PROMPTS = {
+    "80010017_0": dict(vignette=(0.6, 8)),
     "80010021_0": dict(seed=(1, 1), prompt="dim 1950s room at night, dark brown wall in shadow, "
                        "old polished wooden table top in warm golden lamp light"),
     "800500CC_0": dict(seed=(2, 1), prompt="sepia film still, dark balcony with a stone balustrade, "
@@ -113,7 +148,7 @@ PROMPTS = {
                        negative="curb, wall, stripe, border, shadow, chalk box, new objects, smooth",
                        right=dict(prompt="top view of dark grey concrete pavement with "
                                   "cracks, dirt, highly detailed gritty texture", strength=0.6,
-                                  reach=TONE_REACH,
+                                  reach=SEAM_REACH,
                                   negative="curb, wall, stripe, border, chalk, box, moss, "
                                   "new objects, smooth")),
     "80060276_0": dict(seed=(2, 3), prompt="close-up of weathered wooden boards with faded "
@@ -121,7 +156,7 @@ PROMPTS = {
                        "dark attic floor behind"),
     "80070190_0": dict(seed=(1, 2), prompt="sepia film still, dark old stone house with arched "
                        "windows, shadowy garden, vignette"),
-    "80070164_0": dict(seed=(3, 2), left=dict(prompt="the edge of an old yellowed paper sheet "
+    "80070164_0": dict(lama_join=12, seed=(3, 2), left=dict(prompt="the edge of an old yellowed paper sheet "
                                  "pinned on a grey plastered wall, faint pencil lines, "
                                  "dim light", strength=0.95,
                                  negative="handwriting, letters, smeared lines, streaks"),
@@ -132,7 +167,7 @@ PROMPTS = {
                        "cloudy moonlit sky, dark silhouettes, vignette"),
     "800900D3_0": dict(seed=(3, 1), prompt="sepia film still, dark gothic house with an iron "
                        "balcony, dark night sky, vignette"),
-    "8009008B_0": dict(seed=(1, 3), prompt="giant rusty riveted steel machine, iron plates and "
+    "8009008B_0": dict(lama_join=12, seed=(1, 3), prompt="giant rusty riveted steel machine, iron plates and "
                        "pipes, grey overcast sky, dramatic low angle"),
     "800900AA_0": dict(seed=(2, 1), prompt="dark brown wooden wall panelling in deep shadow beside "
                        "a wooden window frame, dark metal top bar, wooden bottom rail, "
@@ -156,14 +191,14 @@ PROMPTS = {
                        "dark ribbed metal pillars, very dark"),
     "800B0119_0": dict(seed=(1, 3), prompt="dark blue scratched metal wall of a cell, vertical "
                        "dark ribbed metal pillars, very dark"),
-    "800B011F_0": dict(seed=(3, 3), prompt="blue grey riveted steel plates of a vault door, "
+    "800B011F_0": dict(lama_join=12, seed=(3, 3), prompt="blue grey riveted steel plates of a vault door, "
                        "rust stains, dim light, panels"),
     "800B012E_0": dict(seed=(2, 1), prompt="dark brushed steel machine casing, curved metal "
                        "plates, a teal metal rail, dark shadows",
                        negative="symbols, icons"),
     "800C01C0_0": dict(seed=(1, 3), prompt="sepia film still, jungle at dusk, dark tropical trees "
                        "and palm leaves against a cloudy sky, vignette"),
-    "800C01A2_0": dict(seed=(2, 2), prompt="rough rusty orange and grey stone wall, a plain "
+    "800C01A2_0": dict(lama_join=12, seed=(2, 2), prompt="rough rusty orange and grey stone wall, a plain "
                        "carved stone pillar, old water below", strength=0.55,
                        negative="glyphs, symbols, carvings, engraved panels, figures, "
                        "arrow, spear, fish, sun"),
@@ -201,6 +236,10 @@ def band_of(orig):
     if len(rows) == 0:
         return None
     return int(rows.min()), int(rows.max()) + 1
+
+
+def palette(shots, name):
+    return np.fromfile(os.path.join(shots, name + ".pal"), np.uint8).reshape(256, 3)
 
 
 def used_colours(orig):
@@ -247,12 +286,6 @@ def join_numbers(img):
 # ---------------------------------------------------------------------
 # post-processing (on the strip at 1x, float RGB)
 
-def smooth_rows(values, radius):
-    k = np.ones(2 * radius + 1) / (2 * radius + 1)
-    pad = np.pad(values, ((radius, radius), (0, 0)), mode="edge")
-    return np.stack([np.convolve(pad[:, c], k, mode="valid") for c in range(values.shape[1])], axis=1)
-
-
 def to_ycc(a):
     y = a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
     return y, a[..., 2] - y, a[..., 0] - y
@@ -265,27 +298,117 @@ def from_ycc(y, cb, cr):
     return np.stack([r, g, b], axis=-1)
 
 
+def hue_by_light(at, y, c):
+    """The mean colour difference c of the pixels as light as each of
+    `at`, from (y, c) binned by light (HUE_BINS quantiles)."""
+    edges = np.unique(np.quantile(y, np.linspace(0, 1, HUE_BINS + 1)))
+    if len(edges) < 2:
+        return np.full_like(at, c.mean())
+    idx = np.clip(np.searchsorted(edges, y.ravel(), side="right") - 1, 0, len(edges) - 2)
+    count = np.bincount(idx, minlength=len(edges) - 1)
+    keep = count > 0
+    centre = (np.bincount(idx, y.ravel(), len(edges) - 1)[keep] / count[keep])
+    mean = (np.bincount(idx, c.ravel(), len(edges) - 1)[keep] / count[keep])
+    return np.interp(at, centre, mean)
+
+
 def chroma_match(strip, orig_part):
-    """Give the strip the mean hue of the original's side, and keep it
-    from being much brighter than that side (a light patch draws the eye)."""
+    """Give the strip the hue of the original's side, and keep it from
+    being much brighter than that side (a light patch draws the eye). The
+    hue is matched for each level of light: the strip's dark parts take
+    the hue of the original's dark parts, its light parts that of the
+    light parts."""
     y, cb, cr = to_ycc(strip)
     oy, ocb, ocr = to_ycc(orig_part)
     cap = oy.mean() * BRIGHT_RATIO + BRIGHT_SLACK
     if y.mean() > cap:
         k = cap / y.mean()
         y, cb, cr = y * k, cb * k, cr * k
-    return from_ycc(y, cb - cb.mean() + ocb.mean(), cr - cr.mean() + ocr.mean())
+    cb = cb - hue_by_light(y, y, cb) + hue_by_light(y, oy, ocb)
+    cr = cr - hue_by_light(y, y, cr) + hue_by_light(y, oy, ocr)
+    return from_ycc(y, cb, cr)
 
 
-def tone_match(strip, orig_edge, left, reach=TONE_REACH):
-    """Shift the strip's low frequencies towards the original's edge."""
-    gen_edge = strip[:, -4:].mean(axis=1) if left else strip[:, :4].mean(axis=1)
-    want = orig_edge.mean(axis=1)
-    delta = smooth_rows(want - gen_edge, TONE_ROWS)
+def blur_rows(values, sigma):
+    """Gaussian blur along the rows (axis 0) of a (rows, channels) array."""
+    if sigma <= 0:
+        return values
+    r = int(3 * sigma + 1)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    pad = np.pad(values, ((r, r), (0, 0)), mode="edge")
+    return np.stack([np.convolve(pad[:, c], k, mode="valid") for c in range(values.shape[1])], axis=1)
+
+
+def edge_columns(orig_rows, left, n):
+    """The original's n columns nearest the join, the outermost first."""
+    o0, o1 = SIDE, SIDE + BASE_WIDTH
+    return [orig_rows[:, o0 + k] if left else orig_rows[:, o1 - 1 - k] for k in range(n)]
+
+
+def border_column(orig_rows, left):
+    """True when the original's outermost column differs from the next
+    much more than its neighbours do: a 1 px border of its own."""
+    c = [x @ LUMA for x in edge_columns(orig_rows, left, 9)]
+    inner = np.mean([np.abs(c[k] - c[k + 1]).mean() for k in range(1, 8)])
+    return np.abs(c[0] - c[1]).mean() > BORDER_RATIO * inner + 0.5
+
+
+def falloff(strip, orig_rows, left):
+    """When the original darkens towards its edge (a vignette), the strip
+    goes on darkening: its local light is kept under the edge's, row by
+    row, a little lower each column out. Else the darkest part of the
+    vignette would be a dark band at the join."""
+    cols = [c @ LUMA for c in edge_columns(orig_rows, left, 60)]
+    edge, mid, inner = np.mean(cols[:8]), np.mean(cols[10:25]), np.mean(cols[30:60])
+    if edge >= FALLOFF_RATIO * inner or mid >= FALLOFF_MID * inner or edge < FALLOFF_MIN:
+        return strip, False  # no gradual fall off (a black edge is a gap, not a vignette)
+    level = blur_rows(np.mean(cols[:4], axis=0)[:, None], FALLOFF_ROWS)[:, 0]
     width = strip.shape[1]
     d = np.arange(width)[::-1] if left else np.arange(width)
-    w = np.clip(1.0 - d / float(reach), 0.0, 1.0) ** 1.5
-    return strip + delta[:, None, :] * w[None, :, None]
+    cap = level[:, None] * (1.0 - FALLOFF_DROP * d[None, :] / float(width)) + 0.5
+    light = soften(strip, FALLOFF_BLUR) @ LUMA
+    k = np.minimum(1.0, cap / np.maximum(light, 0.5))
+    return strip * k[:, :, None], True
+
+
+def seam_blend(strip, orig_rows, left, reach=SEAM_REACH):
+    """Gradient-domain join: shift the strip so that, row by row, its
+    columns at the join carry on the original's edge, and spread the
+    correction into the strip like a membrane (a Poisson kernel: sharp at
+    the join, ever smoother further out, gone at the reach). The strip
+    keeps its own texture; only its low frequencies near the join move."""
+    width = strip.shape[1]
+    border = border_column(orig_rows, left)
+    cols = edge_columns(orig_rows, left, SEAM_COLUMNS + 1)
+    ref = np.mean(cols[1:] if border else cols[:SEAM_COLUMNS], axis=0)
+    near = [strip[:, width - 1 - k] if left else strip[:, k] for k in range(SEAM_COLUMNS)]
+    # a large difference is a shape that does not meet, not a tone: carried
+    # into the strip it would draw a ghost of it, so it is cut down
+    delta = np.clip(blur_rows(ref - np.mean(near, axis=0), SEAM_ROWS), -SEAM_CLAMP, SEAM_CLAMP)
+    out = strip.copy()
+    for d in range(min(reach, width)):
+        x = width - 1 - d if left else d
+        fade = 0.5 * (1.0 + np.cos(np.pi * d / float(reach)))
+        out[:, x] += blur_rows(delta, SEAM_SPREAD * d) * fade
+    # the first columns' own light or dark line (the models leave one at
+    # the mask's edge): the row-smoothed difference from a straight line
+    # between the original's edge and the strip further out is taken away
+    cols_s = [out[:, width - 1 - k] if left else out[:, k] for k in range(PROFILE_COLUMNS + 3)]
+    a_ref = np.mean(cols[:SEAM_COLUMNS], axis=0)                  # at -2
+    b_ref = np.mean(cols_s[PROFILE_COLUMNS:PROFILE_COLUMNS + 3], axis=0)  # at PROFILE_COLUMNS + 1
+    span = float(PROFILE_COLUMNS + 3)
+    for k in range(PROFILE_COLUMNS):
+        x = width - 1 - k if left else k
+        line = a_ref + (b_ref - a_ref) * (k + 2) / span
+        out[:, x] -= blur_rows(out[:, x] - line, PROFILE_ROWS)
+    if border:
+        # the original's own 1 px line (lighter and darker dashes): the
+        # first new column takes its opposite, so that the two columns
+        # together have the mean of the picture beside them
+        x = width - 1 if left else 0
+        out[:, x] -= BORDER_COUNTER * (cols[0] - cols[1])
+    return out, border
 
 
 def high_pass(a):
@@ -293,6 +416,24 @@ def high_pass(a):
     for axis in (0, 1):
         b = (np.roll(b, 1, axis) + 2 * b + np.roll(b, -1, axis)) / 4.0
     return a - b
+
+
+def texture(a):
+    """Mean absolute step between neighbouring pixels, across and down."""
+    lum = a @ LUMA
+    return 0.5 * (np.abs(np.diff(lum, axis=1)).mean() + np.abs(np.diff(lum, axis=0)).mean())
+
+
+def soften(a, sigma):
+    """Gaussian blur of a float image (the edges extended)."""
+    if sigma <= 0:
+        return a
+    r = int(3 * sigma + 1)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    p = np.pad(a, ((r, r), (r, r), (0, 0)), mode="edge")
+    tmp = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
+    return sum(k[i] * tmp[i:i + a.shape[0]] for i in range(2 * r + 1))
 
 
 def grain(a):
@@ -303,13 +444,21 @@ def grain(a):
 
 
 def dither(strip, colours):
-    """Floyd-Steinberg (Pillow's) to the image's own colours."""
+    """Floyd-Steinberg (Pillow's) to the image's own colours. Pillow's
+    first and last columns come out darker on average (a line at the
+    join), so the strip is padded with a mirror of itself and cropped."""
+    pad = DITHER_PAD
+    big = np.pad(strip, ((pad, pad), (pad, pad), (0, 0)), mode="reflect")
     pal = Image.new("P", (1, 1))
     flat = colours.astype(np.uint8).reshape(-1).tolist()
     pal.putpalette(flat + flat[:3] * (256 - len(colours)))
-    img = Image.fromarray(np.clip(strip + 0.5, 0, 255).astype(np.uint8))
-    q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
-    return colours[np.minimum(np.asarray(q), len(colours) - 1)].astype(np.uint8)
+    bias = np.zeros(3)
+    for _ in range(2):  # the second pass takes away the first's mean error
+        img = Image.fromarray(np.clip(big + bias + 0.5, 0, 255).astype(np.uint8))
+        q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+        done = colours[np.minimum(np.asarray(q), len(colours) - 1)].astype(np.float64)
+        bias += (big - done).mean(axis=(0, 1))
+    return done[pad:-pad, pad:-pad].astype(np.uint8)
 
 
 # ---------------------------------------------------------------------
@@ -322,25 +471,34 @@ class Painter:
     """LaMa lays out the strip, the SDXL inpainting model redraws it."""
 
     def __init__(self, model, strength):
-        import torch
-        from diffusers import AutoPipelineForInpainting
-        from huggingface_hub import hf_hub_download
-        import torch.jit._serialization as script
-        self.torch = torch
-        device = "mps" if torch.backends.mps.is_available() else (
-            "cuda" if torch.cuda.is_available() else "cpu")
-        dtype = torch.float32 if device == "cpu" else torch.float16
-        self.lama = script.load(hf_hub_download(*LAMA), map_location="cpu").eval()
+        self.model = model if strength > 0 else "no diffusion"
+        self.repo = model
+        self.strength = strength
+        self.lama = None
         self.pipe = None
-        if strength > 0:
-            self.pipe = AutoPipelineForInpainting.from_pretrained(model, torch_dtype=dtype, variant="fp16")
+
+    def load(self, diffusion=True):
+        """The models, on first use (a full cache needs only LaMa)."""
+        if self.lama is None:
+            import torch
+            import torch.jit._serialization as script
+            from huggingface_hub import hf_hub_download
+            self.torch = torch
+            self.lama = script.load(hf_hub_download(*LAMA), map_location="cpu").eval()
+        if diffusion and self.pipe is None and self.strength > 0:
+            torch = self.torch
+            from diffusers import AutoPipelineForInpainting
+            device = "mps" if torch.backends.mps.is_available() else (
+                "cuda" if torch.cuda.is_available() else "cpu")
+            dtype = torch.float32 if device == "cpu" else torch.float16
+            self.pipe = AutoPipelineForInpainting.from_pretrained(self.repo, torch_dtype=dtype,
+                                                                  variant="fp16")
             self.pipe.to(device)
             self.pipe.set_progress_bar_config(disable=True)
-        self.model = model if strength > 0 else "no diffusion"
-        self.strength = strength
 
     def layout(self, crop, mask):
         """LaMa at 1x: crop RGB uint8 (h, w, 3), mask bool (h, w)."""
+        self.load(diffusion=False)
         torch = self.torch
         h, w = mask.shape
         hp, wp = round_down(h + LATENT - 1, LATENT), round_down(w + LATENT - 1, LATENT)
@@ -358,6 +516,7 @@ class Painter:
         return np.where(mask[:, :, None], out, crop)
 
     def paint(self, canvas, mask, prompt, negative, seed, steps, guidance, strength):
+        self.load()
         if self.pipe is None or strength <= 0:
             return canvas
         g = self.torch.Generator(device="cpu").manual_seed(seed)
@@ -401,6 +560,27 @@ def stretch_edge(laid, crop, left, width):
     return (out + 0.5).astype(np.uint8)
 
 
+def lama_strip(painter, rgb, band, left):
+    """LaMa's fill of the strip alone, at 1x: it carries on the shapes at
+    the edge more exactly than the redrawn strip."""
+    crop, mask, _, w1, _, _ = side_canvas(rgb, band, left)
+    laid = painter.layout(crop, mask).astype(np.float64)
+    return laid[:, :SIDE] if left else laid[:, w1 - SIDE:]
+
+
+def lama_join(strip, lama, left, width=LAMA_JOIN):
+    """The strip's first columns take the shapes of LaMa's fill (they meet
+    those of the original) but keep their own fine texture: only the low
+    frequencies go over to LaMa, else the join would be a soft band."""
+    low_lama, low_strip = soften(lama, LAMA_LOW), soften(strip, LAMA_LOW)
+    out = strip.copy()
+    for d in range(width):
+        x = strip.shape[1] - 1 - d if left else d
+        w = 1.0 if d < LAMA_HOLD else 0.5 * (1.0 + np.cos(np.pi * (d - LAMA_HOLD) / float(width - LAMA_HOLD)))
+        out[:, x] += w * (low_lama[:, x] - low_strip[:, x])
+    return out
+
+
 def outpaint_side(painter, rgb, band, left, prompt, negative, seed, steps, guidance, strength,
                   stretch=0):
     crop, mask, mask2, w1, w2, h2 = side_canvas(rgb, band, left)
@@ -413,30 +593,50 @@ def outpaint_side(painter, rgb, band, left, prompt, negative, seed, steps, guida
     return small[:, :SIDE] if left else small[:, w1 - SIDE:], out.size
 
 
-def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=TONE_REACH):
-    """Tone match, then dither to the image's colours with the grain of
-    the original's edge: noise is added only if the dither alone is
-    smoother than the original there."""
+def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REACH):
+    """Hue, the gradient-domain join, then the texture: of the blurs and
+    noise levels tried, the one whose dithered strip, near the join, has
+    the steps between pixels and the grain of the original's edge."""
     y0, y1 = band
     o0, o1 = SIDE, SIDE + BASE_WIDTH
     orig = rgb[y0:y1].astype(np.float64)
-    edge = orig[:, o0:o0 + 4] if left else orig[:, o1 - 4:o1]
     side = orig[:, o0:o0 + CHROMA_COLUMNS] if left else orig[:, o1 - CHROMA_COLUMNS:o1]
     strip = chroma_match(strip, side)
-    strip = np.clip(tone_match(strip, edge, left, reach), 0, 255)
+    strip, vignette = falloff(strip, orig, left)
+    strip, border = seam_blend(strip, orig, left, reach)
     part = orig[:, o0:o0 + GRAIN_COLUMNS] if left else orig[:, o1 - GRAIN_COLUMNS:o1]
-    target = grain(part) * amount
+    want_t, want_g = texture(part), grain(part) * amount
     noise = rng.normal(0.0, 1.0, strip.shape[:2])[:, :, None]
     best = None
-    for sigma in GRAIN_STEPS:
-        done = dither(np.clip(strip + noise * sigma, 0, 255), colours)
-        near = done[:, -GRAIN_COLUMNS:] if left else done[:, :GRAIN_COLUMNS]
-        g = grain(near.astype(np.float64))
-        if best is None or abs(g - target) < abs(best[1] - target):
-            best = (done, g, sigma)
-        if g >= target:
-            break
-    return best[0], (target, best[1], best[2])
+    for blur in SOFTEN_STEPS:
+        soft = soften(strip, blur)
+        for sigma in GRAIN_STEPS:
+            done = dither(np.clip(soft + noise * sigma, 0, 255), colours)
+            near = (done[:, -GRAIN_COLUMNS:] if left else done[:, :GRAIN_COLUMNS]).astype(np.float64)
+            t, g = texture(near), grain(near)
+            cost = abs(t - want_t) / (want_t + 0.5) + abs(g - want_g) / (want_g + 0.5)
+            if best is None or cost < best[0]:
+                best = (cost, done, dict(texture=(want_t, t), grain=(want_g, g), blur=blur,
+                                         noise=sigma, border=border, vignette=vignette))
+    return best[1], best[2]
+
+
+def cached(folder, key, make):
+    """The model's raw strip for these settings, from the cache folder if
+    it has it (so the post-processing can be redone without the model)."""
+    if not folder:
+        return make()
+    import hashlib
+    import pickle
+    path = os.path.join(folder, hashlib.sha1(repr(key).encode()).hexdigest() + ".pickle")
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            return pickle.load(f)
+    value = make()
+    os.makedirs(folder, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(value, f)
+    return value
 
 
 def process(painter, shots, name, opts):
@@ -452,6 +652,21 @@ def process(painter, shots, name, opts):
         art[:, :SIDE] = flat
         art[:, SIDE + BASE_WIDTH:] = flat
         notes.append("flat: the image is one colour %s, the sides take it" % (tuple(int(c) for c in flat),))
+        if "vignette" in entry:
+            depth, keep = entry["vignette"]
+            pal = palette(shots, name)
+            dark = np.unique(pal[(pal @ LUMA) <= flat @ LUMA + 0.5], axis=0)
+            d = np.arange(SIDE, dtype=np.float64)
+            t = np.clip((d - keep) / float(SIDE - keep), 0.0, 1.0)
+            level = 1.0 - depth * t * t * (3.0 - 2.0 * t)
+            ramp = flat[None, None, :] * level[None, :, None] * np.ones((BASE_HEIGHT, 1, 1))
+            rng = np.random.default_rng(opts["seed"])
+            done = dither(ramp[:, ::-1] + rng.normal(0, 0.3, ramp.shape[:2])[:, :, None], dark)
+            art[:, :SIDE] = done
+            art[:, SIDE + BASE_WIDTH:] = done[:, ::-1]
+            notes.append("darkening by %d%% towards the outer edges from %d px out (smoothstep), "
+                         "dithered to the palette's colours no lighter than the background" % (
+                             int(depth * 100), keep))
     else:
         y0, y1 = band
         # rows outside the band (the titles' bars) continue their row's colour
@@ -464,6 +679,8 @@ def process(painter, shots, name, opts):
             sl = slice(0, SIDE) if left else slice(SIDE + BASE_WIDTH, None)
             kind, colour = side_kind(orig, band, left)
             label = "left" if left else "right"
+            if entry.get("mode") == "paint":
+                kind = "paint"
             if kind == "flat":
                 art[y0:y1, sl] = colour
                 notes.append("%s: edge flat or framed in %s, the side takes it" % (
@@ -482,11 +699,16 @@ def process(painter, shots, name, opts):
                 s = seed + k
                 rng = np.random.default_rng(s)
                 t = time.time()
-                strip, size = outpaint_side(painter, rgb, band, left, prompt, negative, s,
-                                            opts["steps"], opts["guidance"], strength,
-                                            side.get("stretch", 0))
-                done, grain = finish_side(strip, rgb, band, left, colours, rng, opts["grain"],
-                                          side.get("reach", TONE_REACH))
+                key = (name, label, s, prompt, negative, strength, side.get("stretch", 0),
+                       opts["steps"], opts["guidance"], painter.model)
+                strip, size = cached(opts["cache"], key, lambda: outpaint_side(
+                    painter, rgb, band, left, prompt, negative, s, opts["steps"],
+                    opts["guidance"], strength, side.get("stretch", 0)))
+                lj = side.get("lama_join", opts["lama_join"])
+                if lj:
+                    strip = lama_join(strip, lama_strip(painter, rgb, band, left), left, lj)
+                done, post = finish_side(strip, rgb, band, left, colours, rng, opts["grain"],
+                                          side.get("reach", SEAM_REACH))
                 trial = art.copy()
                 trial[y0:y1, sl] = done
                 j = join_numbers(trial[y0:y1])
@@ -494,27 +716,34 @@ def process(painter, shots, name, opts):
                 print("  %s seed %d: join %.2f (inner %.2f) score %.2f %.0f s" % (
                     label, s, j[0] if left else j[1], j[2] if left else j[3], score, time.time() - t))
                 if best is None or score < best[0]:
-                    best = (score, s, done, grain, size)
-            _, s, done, grain, size = best
+                    best = (score, s, done, post, size)
+            _, s, done, post, size = best
             art[y0:y1, sl] = done
             notes.append("%s: LaMa %s layout at 1x%s, then %s at %dx %dx%d, strength %.2f, steps %d, "
-                         "guidance %.1f, seed %d, prompt \"%s\", negative \"%s\", grain %.1f "
-                         "(original %.1f, noise %d)%s" % (
+                         "guidance %.1f, seed %d, prompt \"%s\", negative \"%s\", blur %.1f, noise %d, "
+                         "texture %.2f (original %.2f), grain %.2f (original %.2f)%s%s%s" % (
                              label, "/".join(LAMA),
                              " with the edge carried %d px" % side["stretch"] if side.get("stretch") else "",
                              painter.model, SCALE, size[0], size[1], strength,
-                             opts["steps"], opts["guidance"], s, prompt, negative, grain[1], grain[0],
-                             grain[2], ", tone reach %d px" % side["reach"] if "reach" in side else ""))
+                             opts["steps"], opts["guidance"], s, prompt, negative, post["blur"],
+                             post["noise"], post["texture"][1], post["texture"][0], post["grain"][1],
+                             post["grain"][0],
+                             ", join matched over %d px" % side["reach"] if "reach" in side else "",
+                             ", the original's 1 px edge line countered" if post["border"] else "",
+                             ", kept under the original's vignette" if post["vignette"] else ""))
     j = join_numbers(art)
     record = ("outpainted (tools/outpaint.py); %s; post: Lanczos down to %d px, hue of the "
-              "original's side (mean light at most %.1fx + %d), row tone match (%d rows, %d px reach), grain match, "
+              "original's side (mean light at most %.1fx + %d), gradient-domain join (%d columns, "
+              "%d px reach), blur and noise to the original's texture and grain, "
               "Floyd-Steinberg to the image's own %d colours; join L %.2f R %.2f (inner %.2f %.2f)" % (
-                  "; ".join(notes), SIDE, BRIGHT_RATIO, BRIGHT_SLACK, TONE_ROWS, TONE_REACH, len(colours), j[0], j[1], j[2], j[3]))
+                  "; ".join(notes), SIDE, BRIGHT_RATIO, BRIGHT_SLACK, SEAM_COLUMNS, SEAM_REACH,
+                  len(colours), j[0], j[1], j[2], j[3]))
     return art, record, j
 
 
 def main(argv):
-    opts = dict(seed=1, steps=40, guidance=6.0, strength=0.7, candidates=1, model=DEFAULT_MODEL, dry=False, out=None, grain=1.0)
+    opts = dict(seed=1, steps=40, guidance=6.0, strength=0.7, candidates=1, model=DEFAULT_MODEL, dry=False, out=None, grain=1.0,
+                cache=None, lama_join=LAMA_JOIN)
     names = []
     if not argv:
         raise SystemExit(__doc__)
@@ -522,13 +751,14 @@ def main(argv):
     for arg in argv[1:]:
         if arg.startswith("--"):
             key, _, value = arg[2:].partition("=")
+            key = key.replace("-", "_")
             if key == "dry":
                 opts["dry"] = True
-            elif key in ("seed", "steps", "candidates"):
+            elif key in ("seed", "steps", "candidates", "lama_join"):
                 opts[key] = int(value)
             elif key in ("guidance", "strength"):
                 opts[key] = float(value)
-            elif key in ("model", "out"):
+            elif key in ("model", "out", "cache"):
                 opts[key] = value
             elif key == "grain":
                 opts[key] = float(value)
