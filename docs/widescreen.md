@@ -203,6 +203,74 @@ palette (`--shot=s.ppm --palette=s.pal` in the 16:9 view):
 `tools/extension_pack.py build Extension.pak --method="how" 0x80140000:0:s.ppm:s.pal ...`
 (a `--method` applies to the images after it).
 
+#### Outpainting with a local model
+
+`tools/outpaint.py` makes the `.art.ppm` and `.art.txt` files of every
+shot with image models that run on the owner's computer. No image is
+sent anywhere; the model weights are downloaded once from Hugging Face
+(no account needed).
+
+Set up a Python virtual environment for it once (it is in `.gitignore`):
+
+```sh
+python3 -m venv .venv-outpaint
+.venv-outpaint/bin/pip install torch diffusers transformers accelerate safetensors pillow numpy
+```
+
+If the first download of the weights stalls, run the tool once with
+`HF_HUB_DISABLE_XET=1`; after that, `HF_HUB_OFFLINE=1` keeps it off the
+network.
+
+Then:
+
+```sh
+./sanitarium --extension-shots=shots
+.venv-outpaint/bin/python tools/outpaint.py shots            # all screens
+.venv-outpaint/bin/python tools/outpaint.py shots 80110000_0 # one screen
+tools/extension_pack.py generate shots data/Extension.pak
+tools/extension_pack.py check data/Extension.pak
+```
+
+Options: `--candidates=N` tries N seeds for each side and keeps the one
+with the cleanest join; `--seed`, `--steps`, `--guidance` and
+`--strength` change the defaults; `--out=<folder>` writes the art
+somewhere else (to compare settings); `--dry` only prints what it would
+do with each screen. It runs on Apple silicon (MPS), on CUDA, or slowly
+on the CPU. On an M5 Pro, one screen takes about 35 seconds a candidate.
+
+How it works, for each side of each screen:
+
+1. When the original's edge is black or one flat colour (the menu, the
+   credits, the binoculars), or the picture has a black frame of its own
+   (the title of scene 13), the side takes that colour. Nothing is
+   invented where the original fades to black.
+2. Only the rows of the picture are painted. The titles' black bars go
+   on in black.
+3. LaMa (`fashn-ai/LaMa`, `big-lama.pt`) fills the strip at the game's
+   size. It continues the shapes and colours at the edge, but its
+   result is soft.
+4. The SDXL inpainting model (`diffusers/stable-diffusion-xl-1.0-inpainting-0.1`)
+   redraws the strip at twice the size, from that fill and a short
+   description of the screen (the `PROMPTS` table at the top of the
+   tool), with a fixed seed. The mask covers only the new strip.
+5. The strip is scaled down to 107 pixels, takes the hue of the
+   original's side and, row by row near the join, its tone. Noise is
+   added only if needed to match the original's grain. Then the strip is
+   dithered (Floyd-Steinberg) to the colours that the image itself uses.
+6. The join is measured: the mean difference between the last original
+   column and the first new one, against that between neighbouring
+   columns of the original. The record has the numbers.
+
+The original 640 columns are never changed. The record line of each
+screen gives the models, the prompt, the seed and every setting, so the
+same art can be made again. Look at every screen before you share a
+pack: a model can still draw a shape that does not belong. To redo one
+screen, change its entry in `PROMPTS` (another seed, more words,
+`strength`, `stretch` for lines that cross the edge, `reach` for the
+tone match, a `left` or `right` entry for one side) and run the tool for
+that screen only. A lower strength keeps more of the LaMa fill: fewer
+new shapes, less detail.
+
 `make shots` never loads the pack (it points `SANITARIUM_EXTENSION` at
 a missing file), so its shots keep the black sides with or without
 `data/Extension.pak`.
