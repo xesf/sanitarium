@@ -93,8 +93,9 @@ be generated with an image model that extends a picture beyond its edges
 Rules, because the game's own art is not ours to share:
 
 - An extension holds **only the new pixels**: the strip to the left and
-  the strip to the right of the original image. It never contains a copy
-  of any part of the original picture.
+  the strip to the right of the original image, and an optional inset
+  (see below). It never contains a copy of any part of the original
+  picture.
 - The engine puts the strips next to the original image from the game
   data at run time. Without the game data, the extensions are only two
   strips of new art.
@@ -109,17 +110,40 @@ Rules, because the game's own art is not ours to share:
 
 All the extension art is in one file, `Extension.pak`, in the data
 folder (or the file `SANITARIUM_EXTENSION` names). Its format is in
-`src/extension.c`: a header (`SANX`, version 1, the entry count), then an
-entry for each image (the resource id, the frame, the height, the width
-of the left and the right strip, where its pixels are), then the strips
-as 8 bit indexes into the image's palette. A strip can be any width; 107
-pixels a side fills 16:9, and 16:10 shows its inner 64.
+`src/extension.c`: a header (`SANX`, version 1 or 2, the entry count),
+then an entry for each image (the resource id, the frame, the height,
+the width of the left and the right strip, in version 2 the width of the
+left and the right inset, where its pixels are), then the strips as 8
+bit indexes into the image's palette. A strip can be any width; 107
+pixels a side fills 16:9, and 16:10 shows its inner 64. The tool writes
+version 1 when no image has an inset; the engine reads both.
 
 The engine draws the strips beside each 640 x 480 frame drawn at the
 wide view's 4:3 middle (`screen_draw`, `screen_draw_opaque`: the menu,
 the credits, the puzzles, the chapter titles) and beside a background
 narrower than the view (scene 17). Without a pack, or for an image the
 pack does not have, the sides are black. The 4:3 view never shows them.
+
+#### Insets
+
+Some pictures fade to black at their own sides (a vignette). Beside a
+strip that goes on with the room, the vignette becomes a dark band in
+the middle of the wide picture. An inset solves this: a few columns at
+each side of the image, inside the 640, that the pack repaints together
+with the strip. The engine draws the image, then the strips and the
+insets over its outer columns, then whatever the game draws on top (the
+menu's lines, the credits' text), as before.
+
+Why this is allowed:
+
+- The inset is new art, generated like the strips. The original's
+  pixels in those columns are not stored, only the repainted ones (a
+  few of them can have the same colour index by chance).
+- It is drawn only in the wide views. The 4:3 view draws no extension
+  art at all, so it shows the original unchanged.
+- It is optional, per image, and kept as narrow as the vignette: the end
+  credits (0x80010021) have insets of 8 columns on the left (the picture
+  frame starts there) and 40 on the right.
 
 ### The record
 
@@ -241,6 +265,14 @@ that the steps after the model can be redone in seconds;
 lines that cross the join and that the redraw moved); `--dry` only
 prints what it would do with each screen. It runs on Apple silicon
 (MPS), on CUDA, or slowly on the CPU. On an M5 Pro, one screen takes about 35 seconds a candidate.
+
+An entry of `PROMPTS` can give `inset=(left, right)`. The tool then
+paints the inset and the strip as one region, and the join falls at the
+inset's inner edge, inside the picture; the seam work below happens
+there. It writes `inset LEFT RIGHT` on the second line of the
+`.art.txt`, which `extension_pack.py generate` reads. Choose the insets
+by looking at where the vignette starts, and keep the picture's own
+shapes (a frame, a knob) out of them where possible.
 
 How it works, for each side of each screen:
 

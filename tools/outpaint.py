@@ -59,6 +59,9 @@ The method (docs/widescreen.md, "Outpainting with a local model"):
    A light blur and noise give the strip the texture and grain of the
    original near the join, then it is dithered (Floyd-Steinberg, padded
    so that its edges carry no bias) to the colours the image uses.
+   With an inset (PROMPTS), the original's outer columns at that side
+   are painted with the strip, as one region (its vignette removed), and
+   the join is at the inset's inner edge.
 4. The join is measured: the mean absolute difference between columns
    106 and 107 (and 746 and 747) against that between neighbouring
    columns in the original near its edges.
@@ -76,7 +79,9 @@ from PIL import Image
 
 BASE_WIDTH = 640
 BASE_HEIGHT = 480
-SIDE = 107                  # 16:9 strip; 16:10 shows its inner 64
+STRIP = 107                 # 16:9 strip; 16:10 shows its inner 64
+WIDE_WIDTH = BASE_WIDTH + 2 * STRIP
+SIDE = STRIP                # the side being made: the strip and any inset
 SCALE = 2                   # generation scale
 PIXELS = 1.05e6             # target canvas area at the generation scale
 LATENT = 8                  # the model's latent grid, in pixels
@@ -129,12 +134,26 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # "lama_join" (columns that take LaMa's shapes, for lines that cross the
 # join and that the redraw moved), "mode" ("paint": paint a side even if
 # the original's edge is black or flat), "vignette" ((depth, start) for
-# a one-colour image: darkening towards the outer edges), and "left" /
+# a one-colour image: darkening towards the outer edges), "inset"
+# ((left, right) columns inside the original repainted with the strip,
+# for a picture that fades out at its sides; the join is then inside the
+# picture, and the pack holds the repainted columns), and "left" /
 # "right" dicts of the same keys for one side.
 PROMPTS = {
     "80010017_0": dict(vignette=(0.6, 8)),
-    "80010021_0": dict(seed=(1, 1), prompt="dim 1950s room at night, dark brown wall in shadow, "
-                       "old polished wooden table top in warm golden lamp light"),
+    "80010021_0": dict(inset=(8, 40), seed=(4, 4), strength=0.55,
+                       negative="vase, plant, flowers, pot, lamp, door, window, pillar, post, "
+                       "new objects",
+                       left=dict(prompt="dim 1950s room at night, the left side of a wide ornate "
+                                 "gold picture frame standing on a polished wooden table, plain "
+                                 "dark brown wall behind, warm golden lamp light",
+                                 negative="photograph, portrait, people, second frame, radio"),
+                       right=dict(prompt="dim 1950s room at night, the right side of a "
+                                  "symmetrical wooden cathedral radio, its arched top curving "
+                                  "down to its right edge, a round wooden knob, then a plain "
+                                  "dark brown wall in shadow, polished wooden table top in warm "
+                                  "golden lamp light", strength=0.75,
+                                  negative="lamp, vase, second radio, picture, frame, letters")),
     "800500CC_0": dict(seed=(2, 1), prompt="sepia film still, dark balcony with a stone balustrade, "
                        "hazy light rays, deep shadows, vignette",
                        negative="hooded figure, statue, silhouette"),
@@ -639,14 +658,31 @@ def cached(folder, key, make):
     return value
 
 
+def set_side(width):
+    """The strip's width for the side being made: 107, or more with an
+    inset (the join then falls inside the original). The middle narrows
+    to match, so the functions above work as for a plain side."""
+    global SIDE, BASE_WIDTH
+    SIDE = width
+    BASE_WIDTH = WIDE_WIDTH - 2 * width
+
+
 def process(painter, shots, name, opts):
+    try:
+        return process_screen(painter, shots, name, opts)
+    finally:
+        set_side(STRIP)
+
+
+def process_screen(painter, shots, name, opts):
     rgb = load(shots, name)
     orig = rgb[:, SIDE:SIDE + BASE_WIDTH]
     colours = used_colours(orig)
-    band = band_of(orig)
+    entry = PROMPTS.get(name, {})
+    insets = entry.get("inset", (0, 0))
+    band = band_of(orig) if not any(insets) else (0, BASE_HEIGHT)
     art = rgb.copy()
     notes = []
-    entry = PROMPTS.get(name, {})
     if band is None:
         flat = orig[0, 0]
         art[:, :SIDE] = flat
@@ -676,10 +712,12 @@ def process(painter, shots, name, opts):
         if y0 > 0 or y1 < BASE_HEIGHT:
             notes.append("band rows %d-%d, bars continued" % (y0, y1 - 1))
         for left in (True, False):
+            inset = insets[0 if left else 1]
+            set_side(STRIP + inset)
             sl = slice(0, SIDE) if left else slice(SIDE + BASE_WIDTH, None)
             kind, colour = side_kind(orig, band, left)
             label = "left" if left else "right"
-            if entry.get("mode") == "paint":
+            if entry.get("mode") == "paint" or inset:
                 kind = "paint"
             if kind == "flat":
                 art[y0:y1, sl] = colour
@@ -700,7 +738,7 @@ def process(painter, shots, name, opts):
                 rng = np.random.default_rng(s)
                 t = time.time()
                 key = (name, label, s, prompt, negative, strength, side.get("stretch", 0),
-                       opts["steps"], opts["guidance"], painter.model)
+                       opts["steps"], opts["guidance"], painter.model) + ((inset,) if inset else ())
                 strip, size = cached(opts["cache"], key, lambda: outpaint_side(
                     painter, rgb, band, left, prompt, negative, s, opts["steps"],
                     opts["guidance"], strength, side.get("stretch", 0)))
@@ -719,6 +757,9 @@ def process(painter, shots, name, opts):
                     best = (score, s, done, post, size)
             _, s, done, post, size = best
             art[y0:y1, sl] = done
+            if inset:
+                notes.append("%s: the original's outer %d columns repainted with the strip "
+                             "(its vignette removed)" % (label, inset))
             notes.append("%s: LaMa %s layout at 1x%s, then %s at %dx %dx%d, strength %.2f, steps %d, "
                          "guidance %.1f, seed %d, prompt \"%s\", negative \"%s\", blur %.1f, noise %d, "
                          "texture %.2f (original %.2f), grain %.2f (original %.2f)%s%s%s" % (
@@ -731,6 +772,7 @@ def process(painter, shots, name, opts):
                              ", join matched over %d px" % side["reach"] if "reach" in side else "",
                              ", the original's 1 px edge line countered" if post["border"] else "",
                              ", kept under the original's vignette" if post["vignette"] else ""))
+    set_side(STRIP)
     j = join_numbers(art)
     record = ("outpainted (tools/outpaint.py); %s; post: Lanczos down to %d px, hue of the "
               "original's side (mean light at most %.1fx + %d), gradient-domain join (%d columns, "
@@ -788,6 +830,8 @@ def main(argv):
         Image.fromarray(art).save(os.path.join(out, name + ".art.ppm"))
         with open(os.path.join(out, name + ".art.txt"), "w") as f:
             f.write(record + "\n")
+            if any(PROMPTS.get(name, {}).get("inset", (0, 0))):
+                f.write("inset %d %d\n" % tuple(PROMPTS[name]["inset"]))
         print("  join L %.2f R %.2f, inner %.2f %.2f, %.0f s" % (j[0], j[1], j[2], j[3], time.time() - t))
 
 

@@ -4,7 +4,7 @@
  * Extension.pak, little-endian:
  *
  *   0x00  "SANX"
- *   0x04  u32 version (1)
+ *   0x04  u32 version (1 or 2)
  *   0x08  u32 entry count
  *   0x0C  entries, 20 bytes each:
  *         0x00 u32 resource id of the image
@@ -12,11 +12,21 @@
  *         0x08 u16 height
  *         0x0A u16 left strip width
  *         0x0C u16 right strip width
- *         0x0E u16 0
+ *         0x0E u8  left inset, 0x0F u8 right inset: columns inside the
+ *                  image at that side that the pack repaints (version 2;
+ *                  both 0 in version 1)
  *         0x10 u32 offset of the pixels from the file's start
  *
- * The pixels: the left strip's rows, then the right strip's, one byte a
- * pixel, colour indices into the palette the image is shown with.
+ * The pixels: the left side's rows (the left strip, then the left
+ * inset: left strip width + left inset bytes a row), then the right
+ * side's rows (the right inset, then the right strip), one byte a pixel, colour
+ * indices into the palette the image is shown with.
+ *
+ * The inset is new art drawn over the image's own outer columns, in the
+ * wide views only (the 4:3 view never draws a pack), for a picture
+ * whose sides fade out (a vignette) and would otherwise leave a dark
+ * band between the picture and its strips. It is repainted, never a copy
+ * of the original's pixels.
  *
  * After the last strip, the record of how the strips were made: "NOTE",
  * a u32 length, then that many bytes of UTF-8 text, a line an image.
@@ -35,6 +45,8 @@
 #define PACK_NAME "Extension.pak"
 #define HEADER_SIZE 12
 #define ENTRY_SIZE 20
+#define VERSION_STRIPS 1    /* strips only */
+#define VERSION_INSET 2     /* strips and insets */
 
 static u8 *s_data;
 static u32 s_size, s_count;
@@ -74,7 +86,8 @@ static int valid(const u8 *d, u32 size)
 {
     u32 n, i;
 
-    if (size < HEADER_SIZE || memcmp(d, "SANX", 4) != 0 || rd_u32(d + 4) != 1) {
+    if (size < HEADER_SIZE || memcmp(d, "SANX", 4) != 0
+        || (rd_u32(d + 4) != VERSION_STRIPS && rd_u32(d + 4) != VERSION_INSET)) {
         return 0;
     }
     n = rd_u32(d + 8);
@@ -83,9 +96,11 @@ static int valid(const u8 *d, u32 size)
     }
     for (i = 0; i < n; i++) {
         const u8 *e = d + HEADER_SIZE + ENTRY_SIZE * i;
-        u32 h = rd_u16(e + 8), bytes = h * ((u32)rd_u16(e + 10) + rd_u16(e + 12)), at = rd_u32(e + 16);
+        u32 insets = (u32)e[14] + e[15];
+        u32 h = rd_u16(e + 8), bytes = h * ((u32)rd_u16(e + 10) + rd_u16(e + 12) + insets);
+        u32 at = rd_u32(e + 16);
 
-        if (at > size || bytes > size - at) {
+        if (at > size || bytes > size - at || (insets != 0 && rd_u32(d + 4) != VERSION_INSET)) {
             return 0;
         }
     }
@@ -107,7 +122,7 @@ int extension_load(void)
         return 0;
     }
     if (!valid(s_data, s_size)) {
-        fprintf(stderr, "%s: not an extension pack (version 1), left out\n", path);
+        fprintf(stderr, "%s: not an extension pack (version 1 or 2), left out\n", path);
         extension_free();
         return 0;
     }
@@ -140,10 +155,14 @@ int extension_draw(resource_id id, int frame, int x, int y, int width)
 
         if (rd_u32(e) == id && rd_u32(e + 4) == (u32)frame) {
             int h = rd_u16(e + 8), lw = rd_u16(e + 10), rw = rd_u16(e + 12);
+            int li = e[14], ri = e[15];
             const u8 *px = s_data + rd_u32(e + 16);
 
-            draw_strip(px, lw, h, x - lw, y);
-            draw_strip(px + (size_t)lw * h, rw, h, x + width, y);
+            if (li + ri > width) {
+                return 0;   /* insets wider than the image: not this image */
+            }
+            draw_strip(px, lw + li, h, x - lw, y);
+            draw_strip(px + (size_t)(lw + li) * h, ri + rw, h, x + width - ri, y);
             return 1;
         }
     }

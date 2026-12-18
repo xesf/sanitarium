@@ -3,7 +3,9 @@
 
 Extension art fills the black sides of the fixed 640 x 480 screens in the
 wide views (docs/widescreen.md). The pack holds only the new pixels, the
-strip left and the strip right of each image: never any of the original.
+strip left and the strip right of each image, and for a picture whose
+sides fade out, an inset: columns inside the image at each side,
+repainted (version 2 packs). Never any of the original's pixels.
 
 All the screens at once:
 
@@ -15,8 +17,8 @@ All the screens at once:
       fills every shot's sides (procedural ambient fill, see `fill`) into
       shots/filled/, or takes shots/<name>.art.ppm in its place when there
       is one (hand-made or outpainted art; its record in
-      shots/<name>.art.txt), and builds the pack with a record of how each
-      strip was made
+      shots/<name>.art.txt, whose line "inset LEFT RIGHT" after the first
+      gives the insets), and builds the pack with a record of how each strip was made
 
 One image by hand:
 
@@ -42,7 +44,8 @@ import struct
 import sys
 
 MAGIC = b"SANX"
-VERSION = 1
+VERSION = 1                     # strips only
+VERSION_INSET = 2               # strips and insets (u8 left, u8 right at entry 0x0E)
 HEADER = 12
 ENTRY = 20
 BASE_WIDTH = 640
@@ -242,25 +245,33 @@ def strip(pixels, width, height, x0, x1, palette, cache):
     return bytes(out)
 
 
-def make_entry(ident, frame, ppm, pal):
+def make_entry(ident, frame, ppm, pal, inset=(0, 0)):
+    """The strips of a wide image, and with `inset` (left, right) its
+    repainted columns inside the 640 middle at each side (they must be
+    new art in the PPM, not the original's pixels)."""
     width, height, pixels = read_ppm(ppm)
     if width <= BASE_WIDTH:
         raise SystemExit("%s: %d wide, no sides beside the 640 middle" % (ppm, width))
+    li, ri = inset
+    if not (0 <= li <= 255 and 0 <= ri <= 255 and li + ri <= BASE_WIDTH):
+        raise SystemExit("%s: insets of %d and %d columns do not fit" % (ppm, li, ri))
     left = (width - BASE_WIDTH) // 2
     right = width - BASE_WIDTH - left
     palette, cache = read_palette(pal), {}
-    data = strip(pixels, width, height, 0, left, palette, cache)
-    data += strip(pixels, width, height, left + BASE_WIDTH, width, palette, cache)
-    print("%#010x frame %d: %d x %d, strips %d and %d" % (ident, frame, width, height, left, right))
-    return ident, frame, height, left, right, data
+    data = strip(pixels, width, height, 0, left + li, palette, cache)
+    data += strip(pixels, width, height, left + BASE_WIDTH - ri, width, palette, cache)
+    print("%#010x frame %d: %d x %d, strips %d and %d%s" % (
+        ident, frame, width, height, left, right, ", insets %d and %d" % inset if li or ri else ""))
+    return ident, frame, height, left, right, li | ri << 8, data
 
 
 def write_pack(out_path, entries, notes):
     offset = HEADER + ENTRY * len(entries)
-    head = bytearray(MAGIC + struct.pack("<II", VERSION, len(entries)))
+    version = VERSION_INSET if any(e[5] for e in entries) else VERSION
+    head = bytearray(MAGIC + struct.pack("<II", version, len(entries)))
     body = bytearray()
-    for ident, frame, height, left, right, data in entries:
-        head += struct.pack("<IIHHHHI", ident, frame, height, left, right, 0, offset + len(body))
+    for ident, frame, height, left, right, inset, data in entries:
+        head += struct.pack("<IIHHHHI", ident, frame, height, left, right, inset, offset + len(body))
         body += data
     text = "\n".join(notes).encode("utf-8")
     with open(out_path, "wb") as f:
@@ -275,11 +286,17 @@ def build(out_path, args):
             method = arg[len("--method="):]
             continue
         try:
-            ident, frame, ppm, pal = arg.split(":")
+            parts = arg.split(":")
+            ident, frame, ppm, pal = parts[:4]
             ident, frame = int(ident, 0), int(frame, 0)
+            inset = tuple(int(v) for v in parts[4].split(",")) if len(parts) == 5 else (0, 0)
+            if len(inset) != 2:
+                raise ValueError
+            if len(parts) not in (4, 5):
+                raise ValueError
         except ValueError:
-            raise SystemExit("an image is ID:FRAME:wide.ppm:palette.pal, not %r" % arg)
-        entries.append(make_entry(ident, frame, ppm, pal))
+            raise SystemExit("an image is ID:FRAME:wide.ppm:palette.pal[:LEFT,RIGHT insets], not %r" % arg)
+        entries.append(make_entry(ident, frame, ppm, pal, inset))
         notes.append("%#010x:%d %s" % (ident, frame, method))
     write_pack(out_path, entries, notes)
 
@@ -299,15 +316,20 @@ def generate(shots, out_path):
         name = os.path.splitext(ppm)[0]
         art = os.path.join(shots, name + ".art.ppm")
         pal = os.path.join(shots, pal)
+        inset = (0, 0)
         if os.path.exists(art):
             record = os.path.join(shots, name + ".art.txt")
-            method = open(record).readline().strip() if os.path.exists(record) else "hand-made, no record"
+            lines = open(record).read().splitlines() if os.path.exists(record) else []
+            method = lines[0].strip() if lines else "hand-made, no record"
+            for extra in lines[1:]:
+                if extra.startswith("inset "):
+                    inset = tuple(int(v) for v in extra.split()[1:3])
             painted = art
         else:
             painted = os.path.join(filled, ppm)
             fill_file(os.path.join(shots, ppm), pal, painted)
             method = FILL_METHOD
-        entries.append(make_entry(ident, frame, painted, pal))
+        entries.append(make_entry(ident, frame, painted, pal, inset))
         notes.append("%#010x:%d %s (%s)" % (ident, frame, method, what.strip()))
     write_pack(out_path, entries, notes)
 
@@ -317,18 +339,18 @@ def entries_of(path):
     if len(data) < HEADER or data[:4] != MAGIC:
         raise SystemExit("%s: not an extension pack" % path)
     version, count = struct.unpack_from("<II", data, 4)
-    if version != VERSION:
-        raise SystemExit("%s: version %d, not %d" % (path, version, VERSION))
+    if version not in (VERSION, VERSION_INSET):
+        raise SystemExit("%s: version %d, not %d or %d" % (path, version, VERSION, VERSION_INSET))
     if HEADER + ENTRY * count > len(data):
         raise SystemExit("%s: %d entries do not fit" % (path, count))
     out = []
     for i in range(count):
         out.append(struct.unpack_from("<IIHHHHI", data, HEADER + ENTRY * i))
-    return data, out
+    return data, version, out
 
 
 def notes_of(data, entries):
-    end = max([HEADER + ENTRY * len(entries)] + [e[6] + e[2] * (e[3] + e[4]) for e in entries])
+    end = max([HEADER + ENTRY * len(entries)] + [e[6] + e[2] * (e[3] + e[4] + (e[5] & 255) + (e[5] >> 8)) for e in entries])
     if data[end:end + 4] != NOTE_MAGIC:
         return None
     (n,) = struct.unpack_from("<I", data, end + 4)
@@ -336,9 +358,12 @@ def notes_of(data, entries):
 
 
 def list_pack(path):
-    data, entries = entries_of(path)
-    for ident, frame, height, left, right, _, offset in entries:
-        print("%#010x frame %d: height %d, strips %d and %d, at %d" % (ident, frame, height, left, right, offset))
+    data, version, entries = entries_of(path)
+    print("version %d" % version)
+    for ident, frame, height, left, right, inset, offset in entries:
+        print("%#010x frame %d: height %d, strips %d and %d%s, at %d" % (
+            ident, frame, height, left, right,
+            ", insets %d and %d" % (inset & 255, inset >> 8) if inset else "", offset))
     notes = notes_of(data, entries)
     print("record:" if notes else "no record")
     if notes:
@@ -346,18 +371,21 @@ def list_pack(path):
 
 
 def check(path):
-    data, entries = entries_of(path)
+    data, version, entries = entries_of(path)
     seen, ok = set(), True
-    for ident, frame, height, left, right, zero, offset in entries:
-        size = height * (left + right)
+    for ident, frame, height, left, right, inset, offset in entries:
+        size = height * (left + right + (inset & 255) + (inset >> 8))
         if offset + size > len(data):
             print("%#010x frame %d: pixels past the end of the file" % (ident, frame))
             ok = False
         if (ident, frame) in seen:
             print("%#010x frame %d: twice" % (ident, frame))
             ok = False
-        if zero != 0:
-            print("%#010x frame %d: reserved field not 0" % (ident, frame))
+        if inset != 0 and version != VERSION_INSET:
+            print("%#010x frame %d: an inset in a version %d pack" % (ident, frame, version))
+            ok = False
+        if (inset & 255) + (inset >> 8) > BASE_WIDTH:
+            print("%#010x frame %d: the insets overlap" % (ident, frame))
             ok = False
         seen.add((ident, frame))
     if ok and notes_of(data, entries) is None:
