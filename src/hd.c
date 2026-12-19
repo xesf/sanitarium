@@ -32,6 +32,7 @@ struct op {
 };
 
 static int s_on;
+static void nearest_free(void);
 static u32 *s_frame;
 static struct op s_ops[OPS_MAX + 1];
 static int s_op_count;          /* used: 1 .. s_op_count */
@@ -68,6 +69,7 @@ void hd_shutdown(void)
     free(s_frame);
     s_frame = NULL;
     s_on = 0;
+    nearest_free();
 }
 
 static void ops_clear(void)
@@ -300,10 +302,18 @@ struct xform {
     enum xform_kind kind;
     u8 lut[3][256];
     s32 m[3][4];        /* 16.16 */
+    /* What the affine map leaves (the gamma levels brighten each entry
+     * by its own brightest channel): per entry of the image's palette,
+     * the palette now less the map of it, added to each pixel by its
+     * nearest entry. Exact on the palette's own colours. */
+    const u8 *nearest;  /* NULL: none needed */
+    s16 residual[256][3];
 };
 
+static u32 xform_apply(const struct xform *x, u32 c);
+
 #define XFORM_SLOTS 16
-#define FIT_RMS_MAX 16.0    /* of 255: past this the palettes are unrelated */
+#define FIT_RMS_MAX 32.0    /* of 255: past this the palettes are unrelated */
 #define FIT_CROSS_MAX 0.004 /* off-diagonal terms below this: per channel */
 
 static struct {
@@ -315,6 +325,74 @@ static int s_xform_next;
 static u32 s_generation = 1;    /* changes with the palette shown */
 static u8 s_shown[256 * 3];
 static u32 s_pal[256];          /* the palette shown, 0x00RRGGBB */
+
+/* The nearest entry of a palette to each colour, on a grid of
+ * NEAREST_BITS a channel; kept for a few palettes (they never change). */
+#define NEAREST_BITS 6
+#define NEAREST_CELLS (1 << (3 * NEAREST_BITS))
+#define NEAREST_SLOTS 4
+#define RESIDUAL_MIN 2      /* of 255: below this the map alone is used */
+
+static struct {
+    resource_id palette;
+    u8 *grid;
+} s_nearest[NEAREST_SLOTS];
+static int s_nearest_next;
+
+static void nearest_free(void)
+{
+    int i;
+
+    for (i = 0; i < NEAREST_SLOTS; i++) {
+        free(s_nearest[i].grid);
+        s_nearest[i].grid = NULL;
+    }
+}
+
+static const u8 *nearest_of(resource_id palette, const u8 *base, const u8 *used)
+{
+    int i, cell, slot;
+    u8 *grid;
+
+    for (i = 0; i < NEAREST_SLOTS; i++) {
+        if (s_nearest[i].grid != NULL && s_nearest[i].palette == palette) {
+            return s_nearest[i].grid;
+        }
+    }
+    slot = s_nearest_next;
+    s_nearest_next = (s_nearest_next + 1) % NEAREST_SLOTS;
+    grid = s_nearest[slot].grid != NULL ? s_nearest[slot].grid : malloc(NEAREST_CELLS);
+    if (grid == NULL) {
+        return NULL;
+    }
+    s_nearest[slot].grid = grid;
+    s_nearest[slot].palette = palette;
+    for (cell = 0; cell < NEAREST_CELLS; cell++) {
+        int r = ((cell >> (2 * NEAREST_BITS)) << (8 - NEAREST_BITS)) + (1 << (7 - NEAREST_BITS));
+        int g = (((cell >> NEAREST_BITS) & ((1 << NEAREST_BITS) - 1)) << (8 - NEAREST_BITS))
+                + (1 << (7 - NEAREST_BITS));
+        int b = ((cell & ((1 << NEAREST_BITS) - 1)) << (8 - NEAREST_BITS)) + (1 << (7 - NEAREST_BITS));
+        int best = 0, best_d = 1 << 30;
+
+        for (i = 0; i < 256; i++) {
+            int dr, dg, db, d;
+
+            if (!used[i]) {
+                continue;
+            }
+            dr = r - base[3 * i];
+            dg = g - base[3 * i + 1];
+            db = b - base[3 * i + 2];
+            d = dr * dr + dg * dg + db * db;
+            if (d < best_d) {
+                best_d = d;
+                best = i;
+            }
+        }
+        grid[cell] = (u8)best;
+    }
+    return grid;
+}
 
 /* Solves the n x n system a x = b (n <= 4) in place; returns 0 when it
  * is singular. */
@@ -462,6 +540,7 @@ static void fit_xform(resource_id palette, struct xform *x)
             }
         }
     }
+    x->nearest = NULL;
     if (!cross) {
         x->kind = XFORM_LUT;
         for (c = 0; c < 3; c++) {
@@ -469,12 +548,34 @@ static void fit_xform(resource_id palette, struct xform *x)
                 x->lut[c][i] = clamp_u8(m[c][c] * i + m[c][3]);
             }
         }
-        return;
+    } else {
+        x->kind = XFORM_MATRIX;
+        for (c = 0; c < 3; c++) {
+            for (k = 0; k < 4; k++) {
+                x->m[c][k] = (s32)(m[c][k] * 65536.0 + (m[c][k] < 0 ? -0.5 : 0.5));
+            }
+        }
     }
-    x->kind = XFORM_MATRIX;
-    for (c = 0; c < 3; c++) {
-        for (k = 0; k < 4; k++) {
-            x->m[c][k] = (s32)(m[c][k] * 65536.0 + (m[c][k] < 0 ? -0.5 : 0.5));
+    {
+        int worst = 0;
+
+        memset(x->residual, 0, sizeof(x->residual));
+        for (i = 0; i < 256; i++) {
+            u32 mapped;
+
+            if (!used[i]) {
+                continue;
+            }
+            mapped = xform_apply(x, ((u32)base[3 * i] << 16) | ((u32)base[3 * i + 1] << 8) | base[3 * i + 2]);
+            for (c = 0; c < 3; c++) {
+                int d = (int)s_shown[3 * i + c] - (int)((mapped >> (16 - 8 * c)) & 0xFF);
+
+                x->residual[i][c] = (s16)d;
+                worst = SAN_MAX(worst, d < 0 ? -d : d);
+            }
+        }
+        if (worst > RESIDUAL_MIN) {
+            x->nearest = nearest_of(palette, base, used);
         }
     }
 }
@@ -499,22 +600,33 @@ static const struct xform *xform_of(resource_id palette)
 static u32 xform_apply(const struct xform *x, u32 c)
 {
     int r = (int)((c >> 16) & 0xFF), g = (int)((c >> 8) & 0xFF), b = (int)(c & 0xFF);
+    s32 o[3];
+    int k;
 
     if (x->kind == XFORM_LUT) {
-        return (c & 0xFF000000u) | ((u32)x->lut[0][r] << 16) | ((u32)x->lut[1][g] << 8) | x->lut[2][b];
-    }
-    if (x->kind == XFORM_MATRIX) {
-        s32 o[3];
-        int k;
-
+        o[0] = x->lut[0][r];
+        o[1] = x->lut[1][g];
+        o[2] = x->lut[2][b];
+    } else if (x->kind == XFORM_MATRIX) {
         for (k = 0; k < 3; k++) {
             s32 v = (x->m[k][0] * r + x->m[k][1] * g + x->m[k][2] * b + x->m[k][3]) >> 16;
 
             o[k] = v < 0 ? 0 : v > 255 ? 255 : v;
         }
-        return (c & 0xFF000000u) | ((u32)o[0] << 16) | ((u32)o[1] << 8) | (u32)o[2];
+    } else {
+        return c;
     }
-    return c;
+    if (x->nearest != NULL) {
+        const s16 *d = x->residual[x->nearest[((r >> (8 - NEAREST_BITS)) << (2 * NEAREST_BITS))
+                                              | ((g >> (8 - NEAREST_BITS)) << NEAREST_BITS)
+                                              | (b >> (8 - NEAREST_BITS))]];
+
+        for (k = 0; k < 3; k++) {
+            o[k] += d[k];
+            o[k] = o[k] < 0 ? 0 : o[k] > 255 ? 255 : o[k];
+        }
+    }
+    return (c & 0xFF000000u) | ((u32)o[0] << 16) | ((u32)o[1] << 8) | (u32)o[2];
 }
 
 /* ------------------------------------------------------------------ */
@@ -908,6 +1020,20 @@ int hd_write_ppm(const char *path)
     int w, h, pitch, x, y;
     const u32 *px;
 
+    {
+        /* SANITARIUM_HD_BENCH=n: compose n times first and say how long
+         * one took, for the measures in docs/hd.md. */
+        const char *bench = getenv("SANITARIUM_HD_BENCH");
+        int i, n = bench != NULL ? atoi(bench) : 0;
+
+        if (n > 0) {
+            hd_compose_time_us();
+            for (i = 0; i < n; i++) {
+                hd_compose();
+            }
+            printf("HD frame: %d us a composition (%d)\n", hd_compose_time_us(), n);
+        }
+    }
     hd_compose();
     px = hd_frame(&w, &h, &pitch);
     f = fopen(path, "wb");

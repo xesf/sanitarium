@@ -1256,9 +1256,26 @@ void screen_present(void)
         int w, h, pitch;
         const u32 *frame;
 
+        static int bench = -1, count;
+        static u32 spent;
+        u32 start = platform_ticks();
+
         hd_compose();
         frame = hd_frame(&w, &h, &pitch);
         platform_video_present_rgb(frame, w, h, pitch);
+        if (bench < 0) {
+            bench = getenv("SANITARIUM_HD_BENCH") != NULL;
+        }
+        if (bench) {
+            /* The time of a whole present, composition and backend. */
+            spent += platform_ticks() - start;
+            if (++count == 100) {
+                printf("HD present: %.2f ms a frame, composition %d us\n", spent / 100.0,
+                       hd_compose_time_us());
+                spent = 0;
+                count = 0;
+            }
+        }
         return;
     }
     if (g_screen.palette_dirty) {
