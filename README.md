@@ -29,6 +29,9 @@ need your own copy of the game, for example the GOG release.
   Fixed 640 x 480 screens get extension art on the sides, which is
   shipped separately from the game data. See
   [docs/widescreen.md](docs/widescreen.md).
+- **HD.** With an HD pack that you make from your own copy of the game,
+  the game shows at twice its size in true colour. Without it, the
+  game is as before. See [docs/hd-engine.md](docs/hd-engine.md).
 - **Portable.** Plain C99 with no third party libraries. Each platform
   has a small backend that uses only what comes with the system. See
   [docs/platforms.md](docs/platforms.md).
