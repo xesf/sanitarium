@@ -763,13 +763,53 @@ static void alsa_quiet(const char *file, int line, const char *function, int err
     (void)fmt;
 }
 
+static int s_audio_rate;
+
+/* (Re)opens the default device, without blocking writes. */
+static int audio_open_device(void)
+{
+    int err = snd_pcm_open(&s_pcm, "default", SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
+
+    if (err < 0) {
+        s_pcm = NULL;
+        return err;
+    }
+    err = snd_pcm_set_params(s_pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2,
+                             (unsigned)s_audio_rate, 1, AUDIO_LATENCY_US);
+    if (err < 0) {
+        snd_pcm_close(s_pcm);
+        s_pcm = NULL;
+    }
+    return err;
+}
+
+static long audio_now_us(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000000L + ts.tv_nsec / 1000L;
+}
+
+/* Not in the original. The mixer runs on this thread, one buffer at a
+ * time, paced by the device. The game's sound clock (a voice line's end,
+ * which scripts wait for) moves only as buffers are mixed, so a device
+ * that stops taking samples (PipeWire with no output linked: the Steam
+ * Deck when its speaker sink failed to start) must not stop the game: a
+ * buffer the device has not taken within twice its own length is
+ * dropped, the mixer goes on at the real-time rate, and the device is
+ * opened again every few seconds until it plays. */
 static void *audio_thread(void *arg)
 {
     static s16 buffer[AUDIO_FRAMES * 2];
+    long buffer_us = 1000000L * AUDIO_FRAMES / s_audio_rate;
+    long stalled_since = 0;
+    int warned = 0;
 
     (void)arg;
     for (;;) {
         snd_pcm_sframes_t done = 0;
+        long started = audio_now_us();
 
         pthread_mutex_lock(&s_audio_mutex);
         if (!s_audio_running) {
@@ -778,22 +818,56 @@ static void *audio_thread(void *arg)
         }
         s_audio_fn(buffer, AUDIO_FRAMES, s_audio_user);
         pthread_mutex_unlock(&s_audio_mutex);
-        while (done < AUDIO_FRAMES) {
+        while (done < AUDIO_FRAMES && s_pcm != NULL) {
             snd_pcm_sframes_t n = snd_pcm_writei(s_pcm, buffer + done * 2,
                                                  (snd_pcm_uframes_t)(AUDIO_FRAMES - done));
 
+            if (n == -EAGAIN) {
+                if (audio_now_us() - started > 2 * buffer_us) {
+                    break;          /* the device is not taking samples */
+                }
+                snd_pcm_wait(s_pcm, (int)(buffer_us / 1000) + 1);
+                continue;
+            }
             if (n < 0) {
-                /* An underrun or a suspend: recover, else give up this
-                 * buffer and wait a little. */
                 if (snd_pcm_recover(s_pcm, (int)n, 1) < 0) {
-                    struct timespec ts = { 0, 10000000L };
-
-                    nanosleep(&ts, NULL);
                     break;
                 }
                 continue;
             }
             done += n;
+        }
+        if (done < AUDIO_FRAMES) {
+            long now = audio_now_us();
+            long left = started + buffer_us - now;
+
+            if (!warned) {
+                fprintf(stderr, "audio: the device is not playing; sound keeps time by the clock\n");
+                warned = 1;
+            }
+            if (stalled_since == 0) {
+                stalled_since = now;
+            } else if (now - stalled_since > 3000000L) {
+                /* Try the device again (an output may have appeared). */
+                if (s_pcm != NULL) {
+                    snd_pcm_close(s_pcm);
+                    s_pcm = NULL;
+                }
+                audio_open_device();
+                stalled_since = now;
+            }
+            if (left > 0) {
+                struct timespec ts;
+
+                ts.tv_sec = left / 1000000L;
+                ts.tv_nsec = (left % 1000000L) * 1000L;
+                nanosleep(&ts, NULL);
+            }
+        } else {
+            if (warned && stalled_since != 0) {
+                fprintf(stderr, "audio: the device plays again\n");
+            }
+            stalled_since = 0;
         }
     }
     return NULL;
@@ -803,22 +877,14 @@ int platform_audio_open(int rate, platform_audio_fn fn, void *user)
 {
     int err;
 
-    if (s_pcm != NULL) {
+    if (s_audio_running) {
         return 1;
     }
     snd_lib_error_set_handler(alsa_quiet);
-    err = snd_pcm_open(&s_pcm, "default", SND_PCM_STREAM_PLAYBACK, 0);
+    s_audio_rate = rate;
+    err = audio_open_device();
     if (err < 0) {
         fprintf(stderr, "no audio: %s\n", snd_strerror(err));
-        s_pcm = NULL;
-        return 0;
-    }
-    err = snd_pcm_set_params(s_pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2,
-                             (unsigned)rate, 1, AUDIO_LATENCY_US);
-    if (err < 0) {
-        fprintf(stderr, "no audio: %s\n", snd_strerror(err));
-        snd_pcm_close(s_pcm);
-        s_pcm = NULL;
         return 0;
     }
     s_audio_fn = fn;
@@ -835,16 +901,20 @@ int platform_audio_open(int rate, platform_audio_fn fn, void *user)
 
 void platform_audio_close(void)
 {
-    if (s_pcm == NULL) {
-        return;
-    }
+    int running;
+
     pthread_mutex_lock(&s_audio_mutex);
+    running = s_audio_running;
     s_audio_running = 0;
     pthread_mutex_unlock(&s_audio_mutex);
-    pthread_join(s_audio_thread, NULL);
-    snd_pcm_drop(s_pcm);
-    snd_pcm_close(s_pcm);
-    s_pcm = NULL;
+    if (running) {
+        pthread_join(s_audio_thread, NULL);
+    }
+    if (s_pcm != NULL) {
+        snd_pcm_drop(s_pcm);
+        snd_pcm_close(s_pcm);
+        s_pcm = NULL;
+    }
 }
 
 void platform_audio_lock(void)
