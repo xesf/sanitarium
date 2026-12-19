@@ -53,6 +53,13 @@ int movie_play(int number);
  * caption, for --shot. Returns 0 when there is no such movie. */
 int movie_shot(int number, int ms);
 
+/* Not in the original: every frame of the movie, for tools: its pixels
+ * (<frame>.pgm, palette indices, as in the file: 640 x 160 for the
+ * game's interlaced movies) and its palette (<frame>.pal, 768 bytes RGB),
+ * with frames.txt, into the folder (it must exist). Returns 0 when there
+ * is no such movie or nothing was written. */
+int movie_export_frames(int number, const char *folder);
+
 /* Not in the original: one caption in the movies' style, on rows
  * 400 .. 480 of the screen as it is, when subtitles are on. */
 void movie_caption(const char *text);

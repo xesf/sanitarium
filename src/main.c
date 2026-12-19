@@ -40,6 +40,9 @@
  *   --mute               no sound
  *   --movie=<n>          play Vids/MOV<n>.SMK first; with --shot, its
  *                        frame at --time
+ *   --movie-frames=<n>:<folder>  write every frame of Vids/MOV<n>.SMK, its
+ *                        indices (PGM) and its palette, into the folder
+ *                        (it must exist), and exit
  *   --movie-view=<v>     original (scan lines), lines, fit (default), fill
  *   --gamma=<0..8>       the gamma level (the menu's setting)
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
@@ -148,6 +151,7 @@ int main(int argc, char **argv)
     const char *palette_out = NULL; /* --palette */
     const char *extension_shots = NULL; /* --extension-shots */
     const char *extension_sprites = NULL; /* --extension-sprites */
+    const char *movie_frames = NULL; /* --movie-frames */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -179,7 +183,8 @@ int main(int argc, char **argv)
     /* The settings (config.ini), which the options override; a --shot
      * neither reads nor writes them. */
     for (i = 1; i < argc; i++) {
-        if (option(argv[i], "--shot") != NULL || option(argv[i], "--extension-shots") != NULL) {
+        if (option(argv[i], "--shot") != NULL || option(argv[i], "--extension-shots") != NULL
+            || option(argv[i], "--movie-frames") != NULL) {
             g_config_off = 1;
         }
     }
@@ -319,6 +324,8 @@ int main(int argc, char **argv)
                 return 1;
             }
             g_movie_view = (enum movie_view)movie_view_from_name(value);
+        } else if ((value = option(argv[i], "--movie-frames")) != NULL) {
+            movie_frames = value;
         } else if ((value = option(argv[i], "--movie")) != NULL) {
             opt.movie = atoi(value);
             straight = 1;
@@ -368,7 +375,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-frames=n:folder] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
     }
@@ -403,6 +410,18 @@ int main(int argc, char **argv)
                   "point SANITARIUM_DATA_DIR at them.", platform_data_dir());
     }
 
+    if (movie_frames != NULL) {
+        const char *colon = strchr(movie_frames, ':');
+
+        if (colon == NULL) {
+            fprintf(stderr, "--movie-frames: <n>:<folder>\n");
+            return 2;
+        }
+        i = movie_export_frames(atoi(movie_frames), colon + 1) ? 0 : 1;
+        screen_shutdown();
+        resource_shutdown();
+        return i;
+    }
     if (extension_shots != NULL) {
         i = extension_shots_run(extension_shots);
         screen_shutdown();

@@ -465,3 +465,50 @@ int movie_shot(int number, int ms)
     text_load_font(font);
     return 1;
 }
+
+int movie_export_frames(int number, const char *folder)
+{
+    struct player pl;
+    char path[1024];
+    FILE *list, *f;
+    int w, h, n = 0;
+
+    if (!open_player(&pl, number)) {
+        return 0;
+    }
+    w = smk_width(pl.smk);
+    h = smk_height(pl.smk);
+    snprintf(path, sizeof(path), "%s/frames.txt", folder);
+    list = fopen(path, "w");
+    if (list == NULL) {
+        fprintf(stderr, "cannot write %s (does the folder exist?)\n", path);
+        smk_close(pl.smk);
+        return 0;
+    }
+    fprintf(list, "# frame palette_changed  movie %d, %d x %d, %u us a frame, %s"
+                  " (sanitarium --movie-frames)\n", number, w, h, (unsigned)smk_frame_us(pl.smk),
+            smk_interlaced(pl.smk) ? "interlaced" : smk_doubled(pl.smk) ? "doubled" : "plain");
+    while (smk_next(pl.smk)) {
+        int frame = smk_frame(pl.smk);
+
+        snprintf(path, sizeof(path), "%s/%05d.pgm", folder, frame);
+        if ((f = fopen(path, "wb")) == NULL) {
+            break;
+        }
+        fprintf(f, "P5\n%d %d\n255\n", w, h);
+        fwrite(smk_pixels(pl.smk), 1, (size_t)w * (size_t)h, f);
+        fclose(f);
+        snprintf(path, sizeof(path), "%s/%05d.pal", folder, frame);
+        if ((f = fopen(path, "wb")) == NULL) {
+            break;
+        }
+        fwrite(smk_palette(pl.smk), 1, 256 * 3, f);
+        fclose(f);
+        fprintf(list, "%d %d\n", frame, smk_palette_changed(pl.smk));
+        n++;
+    }
+    fclose(list);
+    smk_close(pl.smk);
+    printf("movie %d: %d frames of %d x %d in %s\n", number, n, w, h, folder);
+    return n > 0;
+}
