@@ -45,6 +45,8 @@
  *                        (it must exist), and exit
  *   --movie-view=<v>     original (scan lines), lines, fit (default), fill
  *   --gamma=<0..8>       the gamma level (the menu's setting)
+ *   --hd, --no-hd        the HD mode on or off (docs/hd.md); a --shot then
+ *                        writes the HD frame, twice the size
  *   --items=<n>,...      give the player these items (1 .. 16), in --shot
  *   --script-again=ms    queue the --script script again then (from the
  *                        same line)
@@ -94,6 +96,7 @@
 #include "debug.h"
 #include "extension.h"
 #include "extension_shots.h"
+#include "hd.h"
 #include "menu.h"
 #include "movie.h"
 #include "platform.h"
@@ -152,6 +155,7 @@ int main(int argc, char **argv)
     const char *extension_shots = NULL; /* --extension-shots */
     const char *extension_sprites = NULL; /* --extension-sprites */
     const char *movie_frames = NULL; /* --movie-frames */
+    int hd = -1;                    /* --hd, --no-hd */
     int i;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -316,6 +320,10 @@ int main(int argc, char **argv)
 
             opt.save_slot = atoi(value);
             opt.save_ms = at != NULL ? atoi(at + 1) : 0;
+        } else if (strcmp(argv[i], "--hd") == 0) {
+            hd = 1;
+        } else if (strcmp(argv[i], "--no-hd") == 0) {
+            hd = 0;
         } else if ((value = option(argv[i], "--gamma")) != NULL) {
             g_config.gamma = SAN_CLAMP(atoi(value), 0, 8);
         } else if ((value = option(argv[i], "--movie-view")) != NULL) {
@@ -375,7 +383,7 @@ int main(int argc, char **argv)
             /* Finder's process serial number on old macOS: ignore. */
         } else {
             fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
-                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-frames=n:folder] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
+                            " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-frames=n:folder] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--hd] [--no-hd] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
     }
@@ -429,6 +437,14 @@ int main(int argc, char **argv)
         return i;
     }
     extension_load();
+    /* The HD mode: as the options say, else as the settings say (on
+     * when there is a pack, unless turned off); a --shot only with --hd,
+     * so that the shots stay those of the 8 bit frame. */
+    hd_pack_load();
+    if (hd < 0) {
+        hd = g_config_off ? 0 : g_config.hd >= 0 ? g_config.hd : hd_pack_count() > 0;
+    }
+    hd_set_enabled(hd);
     if (extension_sprites != NULL && !extension_sprites_open(extension_sprites)) {
         return 1;
     }
@@ -446,6 +462,8 @@ int main(int argc, char **argv)
         }
     }
     extension_free();
+    hd_shutdown();
+    hd_pack_free();
     g_config.aspect = g_screen.wide;
     g_config.letterbox = g_screen.aspect == SCREEN_ASPECT_4_3;
     config_save();

@@ -120,7 +120,9 @@ void cursor_draw(int x, int y)
         s_cursor.frame = s_cursor.last;
     }
     screen_reset_clip();
+    screen_hd_block(1);
     screen_draw(s_cursor.id, s_cursor.frame, x - s_cursor.hotspot_x, y - s_cursor.hotspot_y, 0);
+    screen_hd_block(0);
     g_screen.clip = saved;
 }
 

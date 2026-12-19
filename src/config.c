@@ -14,7 +14,7 @@
 #include "platform.h"
 #include "sound.h"
 
-struct config g_config = { 0, 4, 1, 0, SCREEN_ASPECT_16_10, 0 };
+struct config g_config = { 0, 4, 1, 0, SCREEN_ASPECT_16_10, 0, -1 };
 int g_config_off;
 
 /* g_viewedMovies (0x5436C0) */
@@ -122,6 +122,8 @@ static void set(const char *section, const char *key, const char *value)
             }
         } else if (same(key, "Letterbox")) {
             g_config.letterbox = is_true(value);
+        } else if (same(key, "HD Art")) {
+            g_config.hd = same(value, "AUTO") ? -1 : is_true(value);
         } else if (same(key, "Movie View")) {
             for (i = 0; i < 4; i++) {
                 if (same(value, s_views[i])) {
@@ -209,6 +211,7 @@ int config_save(void)
     fprintf(f, "Aspect=%s\n", screen_aspect_name(g_config.aspect));
     fprintf(f, "Letterbox=%s\n", g_config.letterbox ? "TRUE" : "FALSE");
     fprintf(f, "Movie View=%s\n", s_views[g_movie_view & 3]);
+    fprintf(f, "HD Art=%s\n", g_config.hd < 0 ? "AUTO" : g_config.hd ? "TRUE" : "FALSE");
     /* Not in the original: the rebound keys (input.c). */
     fprintf(f, "\n[Keys]\n");
     for (i = 0; i < input_rebindable_count(); i++) {

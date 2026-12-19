@@ -9,6 +9,8 @@ ENGINE_SRC := \
 	src/screen.c \
 	src/extension.c \
 	src/extension_shots.c \
+	src/hd.c \
+	src/hdpack.c \
 	src/game.c \
 	src/scene.c \
 	src/polygon.c \

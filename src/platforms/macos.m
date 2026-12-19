@@ -45,6 +45,10 @@ static u8 s_palette[256 * 3];
 static u8 *s_pixels;            /* the frame, width * height, no padding */
 static int s_width = 640;
 static int s_height = 480;
+static u32 *s_rgb;              /* the HD mode's true colour frame, or NULL */
+static int s_rgb_width, s_rgb_height;
+static int s_rgb_shown;         /* the last frame presented was s_rgb */
+static CGColorSpaceRef s_rgb_space;
 static uint64_t s_start;
 static mach_timebase_info_data_t s_timebase;
 static int s_system_cursor_hidden;
@@ -171,14 +175,24 @@ static void update_system_cursor(int inside)
     ctx = [[NSGraphicsContext currentContext] CGContext];
     CGContextSetFillColorWithColor(ctx, CGColorGetConstantColor(kCGColorBlack));
     CGContextFillRect(ctx, NSRectToCGRect(self.bounds));
-    if (s_pixels == NULL || s_colorspace == NULL) {
-        return;
+    if (s_rgb_shown && s_rgb != NULL) {
+        /* 0x00RRGGBB in a little endian u32: B, G, R, X in memory. */
+        if (s_rgb_space == NULL) {
+            s_rgb_space = CGColorSpaceCreateDeviceRGB();
+        }
+        provider = CGDataProviderCreateWithData(NULL, s_rgb, (size_t)s_rgb_width * s_rgb_height * 4, NULL);
+        image = CGImageCreate((size_t)s_rgb_width, (size_t)s_rgb_height, 8, 32, (size_t)s_rgb_width * 4,
+                              s_rgb_space, kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaNoneSkipFirst,
+                              provider, NULL, false, kCGRenderingIntentDefault);
+    } else {
+        if (s_pixels == NULL || s_colorspace == NULL) {
+            return;
+        }
+        provider = CGDataProviderCreateWithData(NULL, s_pixels, (size_t)s_width * s_height, NULL);
+        image = CGImageCreate((size_t)s_width, (size_t)s_height, 8, 8, (size_t)s_width, s_colorspace,
+                              kCGBitmapByteOrderDefault, provider, NULL, false,
+                              kCGRenderingIntentDefault);
     }
-
-    provider = CGDataProviderCreateWithData(NULL, s_pixels, (size_t)s_width * s_height, NULL);
-    image = CGImageCreate((size_t)s_width, (size_t)s_height, 8, 8, (size_t)s_width, s_colorspace,
-                          kCGBitmapByteOrderDefault, provider, NULL, false,
-                          kCGRenderingIntentDefault);
     CGDataProviderRelease(provider);
     if (image == NULL) {
         return;
@@ -188,7 +202,9 @@ static void update_system_cursor(int inside)
      * bottom-up, so undo the flip around the image. */
     fit = frame_rect(self.bounds);
     CGContextSaveGState(ctx);
-    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+    /* The 8 bit frame's pixels stay square; the HD frame is already
+     * smooth, and is scaled smoothly. */
+    CGContextSetInterpolationQuality(ctx, s_rgb_shown ? kCGInterpolationMedium : kCGInterpolationNone);
     CGContextTranslateCTM(ctx, 0, self.bounds.size.height);
     CGContextScaleCTM(ctx, 1, -1);
     fit.origin.y = self.bounds.size.height - fit.origin.y - fit.size.height;
@@ -411,6 +427,12 @@ void platform_video_shutdown(void)
     s_view = nil;
     free(s_pixels);
     s_pixels = NULL;
+    free(s_rgb);
+    s_rgb = NULL;
+    if (s_rgb_space != NULL) {
+        CGColorSpaceRelease(s_rgb_space);
+        s_rgb_space = NULL;
+    }
 }
 
 void platform_video_set_mode(int width, int height)
@@ -437,6 +459,35 @@ void platform_video_present(const u8 *pixels, int pitch)
     for (y = 0; y < s_height; y++) {
         memcpy(s_pixels + (size_t)y * s_width, pixels + (size_t)y * pitch, (size_t)s_width);
     }
+    s_rgb_shown = 0;
+    @autoreleasepool {
+        [s_view setNeedsDisplay:YES];
+        [s_view displayIfNeeded];
+    }
+}
+
+void platform_video_present_rgb(const u32 *pixels, int width, int height, int pitch)
+{
+    int y;
+
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    if (s_rgb == NULL || s_rgb_width != width || s_rgb_height != height) {
+        u32 *rgb = malloc((size_t)width * height * 4);
+
+        if (rgb == NULL) {
+            return;
+        }
+        free(s_rgb);
+        s_rgb = rgb;
+        s_rgb_width = width;
+        s_rgb_height = height;
+    }
+    for (y = 0; y < height; y++) {
+        memcpy(s_rgb + (size_t)y * width, pixels + (size_t)y * pitch, (size_t)width * 4);
+    }
+    s_rgb_shown = 1;
     @autoreleasepool {
         [s_view setNeedsDisplay:YES];
         [s_view displayIfNeeded];

@@ -22,6 +22,7 @@
 #include "encounter.h"
 #include "game.h"
 #include "graphic.h"
+#include "hd.h"
 #include "input.h"
 #include "movie.h"
 #include "savegame.h"
@@ -1229,6 +1230,12 @@ static void settings_screen(void)
     stepper(0, 150, g_config.gamma, g_config.gamma == 8, TEXT(0x59B));
     label(179, TEXT(0x59A));
     stepper(1, 179, 5 - g_config.performance, g_config.performance == 0, TEXT(0x59C));
+    /* Not in the original: the HD mode (hd.h), the frame twice the size
+     * from the HD pack; offered when there is one. */
+    if (hd_pack_count() > 0 || hd_enabled()) {
+        label_text(208, "HD Art");
+        button_text(VALUE_X, 208, hd_enabled() ? "On" : "Off", ACT_TOGGLE + 2);
+    }
     button(300, 340, TEXT(0x59D), ACT_BACK);
 }
 
@@ -1246,6 +1253,9 @@ static void settings_choose(int action)
     } else if (action == ACT_PLUS && g_config.gamma < 8) {
         g_config.gamma++;
         menu_palette(MENU_PALETTE);
+    } else if (action == ACT_TOGGLE + 2) {
+        g_config.hd = !hd_enabled();
+        hd_set_enabled(g_config.hd);
     } else if (action == ACT_MINUS + 1 && g_config.performance < 5) {
         g_config.performance++;
     } else if (action == ACT_PLUS + 1 && g_config.performance > 0) {

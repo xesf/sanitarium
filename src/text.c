@@ -51,11 +51,13 @@ int text_char_width(u8 c)
 /* sntrm.exe 0x4356A0 Text_drawChar */
 void text_draw_char(u8 c)
 {
+    screen_hd_block(1);
     if (s_trans) {
         screen_draw_trans(s_font, c, s_x, s_y, 0, s_trans);
     } else {
         screen_draw(s_font, c, s_x, s_y, 0);
     }
+    screen_hd_block(0);
     s_x = (s16)(s_x + text_char_width(c));
 }
 

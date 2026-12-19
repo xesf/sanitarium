@@ -505,6 +505,51 @@ void platform_video_set_palette(const u8 *rgb)
 
 static void pump_events(void);
 
+/* The output's place in the window, for a frame of the shape set:
+ * keeping its shape, black around. Returns 0 when nothing can be shown. */
+static int present_begin(int *win_w, int *win_h)
+{
+    int out_w, out_h;
+
+    if (s_dpy == NULL || s_window == 0) {
+        return 0;
+    }
+    pump_events();
+    *win_w = s_win_w;
+    *win_h = s_win_h;
+    if (*win_w <= 0 || *win_h <= 0 || *win_w > 8192 || s_width <= 0 || s_height <= 0) {
+        return 0;
+    }
+    if (s_image == NULL || s_image->width != *win_w || s_image->height != *win_h) {
+        if (!image_make(*win_w, *win_h)) {
+            return 0;
+        }
+    }
+    out_h = *win_h;
+    out_w = out_h * s_width / s_height;
+    if (out_w > *win_w) {
+        out_w = *win_w;
+        out_h = out_w * s_height / s_width;
+    }
+    s_out_x = (*win_w - out_w) / 2;
+    s_out_y = (*win_h - out_h) / 2;
+    s_out_w = SAN_MAX(out_w, 1);
+    s_out_h = SAN_MAX(out_h, 1);
+    return 1;
+}
+
+static void present_end(int win_w, int win_h)
+{
+    if (s_image_shm) {
+        XShmPutImage(s_dpy, s_window, s_gc, s_image, 0, 0, 0, 0, (unsigned)win_w, (unsigned)win_h,
+                     False);
+    } else {
+        XPutImage(s_dpy, s_window, s_gc, s_image, 0, 0, 0, 0, (unsigned)win_w, (unsigned)win_h);
+    }
+    /* The server is done with the image before the next frame writes it. */
+    XSync(s_dpy, False);
+}
+
 /* The frame scaled into the window, keeping its shape, black around. */
 void platform_video_present(const u8 *pixels, int pitch)
 {
@@ -512,32 +557,13 @@ void platform_video_present(const u8 *pixels, int pitch)
     int win_w, win_h, out_w, out_h, out_x, out_y, x, y, last = -1;
     int bpp;
 
-    if (s_dpy == NULL || s_window == 0) {
+    if (!present_begin(&win_w, &win_h)) {
         return;
     }
-    pump_events();
-    win_w = s_win_w;
-    win_h = s_win_h;
-    if (win_w <= 0 || win_h <= 0 || win_w > 8192 || s_width <= 0 || s_height <= 0) {
-        return;
-    }
-    if (s_image == NULL || s_image->width != win_w || s_image->height != win_h) {
-        if (!image_make(win_w, win_h)) {
-            return;
-        }
-    }
-    out_h = win_h;
-    out_w = out_h * s_width / s_height;
-    if (out_w > win_w) {
-        out_w = win_w;
-        out_h = out_w * s_height / s_width;
-    }
-    out_x = (win_w - out_w) / 2;
-    out_y = (win_h - out_h) / 2;
-    s_out_x = out_x;
-    s_out_y = out_y;
-    s_out_w = SAN_MAX(out_w, 1);
-    s_out_h = SAN_MAX(out_h, 1);
+    out_x = s_out_x;
+    out_y = s_out_y;
+    out_w = s_out_w;
+    out_h = s_out_h;
     for (x = 0; x < out_w; x++) {
         columns[x] = x * s_width / out_w;
     }
@@ -577,14 +603,65 @@ void platform_video_present(const u8 *pixels, int pitch)
         memset(row + (size_t)(out_x + out_w) * (size_t)bpp, 0,
                (size_t)(win_w - out_x - out_w) * (size_t)bpp);
     }
-    if (s_image_shm) {
-        XShmPutImage(s_dpy, s_window, s_gc, s_image, 0, 0, 0, 0, (unsigned)win_w, (unsigned)win_h,
-                     False);
-    } else {
-        XPutImage(s_dpy, s_window, s_gc, s_image, 0, 0, 0, 0, (unsigned)win_w, (unsigned)win_h);
+    present_end(win_w, win_h);
+}
+
+/* One 0x00RRGGBB pixel in the visual's format. */
+static u32 visual_pixel(u32 c)
+{
+    if (s_visual == NULL) {
+        return c;
     }
-    /* The server is done with the image before the next frame writes it. */
-    XSync(s_dpy, False);
+    return channel((c >> 16) & 0xff, s_visual->red_mask) | channel((c >> 8) & 0xff, s_visual->green_mask)
+           | channel(c & 0xff, s_visual->blue_mask);
+}
+
+/* The HD frame, scaled the same way: the nearest pixel, as the window
+ * is usually about its size. */
+void platform_video_present_rgb(const u32 *pixels, int width, int height, int pitch)
+{
+    static int columns[8192];
+    int win_w, win_h, x, y, bpp, direct;
+
+    if (width <= 0 || height <= 0 || !present_begin(&win_w, &win_h)) {
+        return;
+    }
+    for (x = 0; x < s_out_w; x++) {
+        columns[x] = x * width / s_out_w;
+    }
+    bpp = s_image->bits_per_pixel / 8;
+    direct = bpp == 4 && s_visual != NULL && s_visual->red_mask == 0xFF0000 && s_visual->green_mask == 0xFF00
+             && s_visual->blue_mask == 0xFF;
+    for (y = 0; y < win_h; y++) {
+        char *row = s_image->data + (size_t)y * (size_t)s_image->bytes_per_line;
+        const u32 *src;
+
+        memset(row, 0, (size_t)win_w * (size_t)bpp);
+        if (y < s_out_y || y >= s_out_y + s_out_h) {
+            continue;
+        }
+        src = pixels + (size_t)((y - s_out_y) * height / s_out_h) * (size_t)pitch;
+        if (direct) {
+            u32 *out = (u32 *)row + s_out_x;
+
+            for (x = 0; x < s_out_w; x++) {
+                out[x] = src[columns[x]];
+            }
+        } else if (bpp == 4) {
+            u32 *out = (u32 *)row + s_out_x;
+
+            for (x = 0; x < s_out_w; x++) {
+                out[x] = visual_pixel(src[columns[x]]);
+            }
+        } else {
+            u16 *out = (u16 *)row + s_out_x;
+
+            for (x = 0; x < s_out_w; x++) {
+                out[x] = (u16)visual_pixel(src[columns[x]]);
+            }
+        }
+    }
+    present_end(win_w, win_h);
 }
 
 void platform_video_toggle_fullscreen(void)

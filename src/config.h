@@ -8,7 +8,8 @@
  *
  *   [Sanitarium]          the original's values, by the same names
  *   [Cinematics Viewed]   CINE000 .. CINE048 = TRUE or FALSE
- *   [Port]                ours: the view's shape, the movies' view
+ *   [Port]                ours: the view's shape, the movies' view, the
+ *                         HD mode
  *
  * Volumes are DirectSound's, in hundredths of a decibel (-10000 .. 0).
  * A value the file lacks keeps Config_load's default.
@@ -33,6 +34,8 @@ struct config {
     /* [Port] */
     enum screen_aspect aspect;  /* the output's shape: 16:10 or 16:9 */
     int letterbox;              /* start in the 4:3 view */
+    int hd;                     /* the HD mode (hd.h): 1, 0, or -1 for on
+                                 * when there is an HD pack */
 };
 
 extern struct config g_config;

@@ -130,7 +130,7 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
 
 /* Draws the part of a frame from (src_x, src_y) of size w x h at (x, y),
  * for backgrounds larger than the screen. */
-void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int src_y,
+void screen_draw_frame_region(resource_id id, int index, int src_x, int src_y,
                               int w, int h, int x, int y);
 
 /* A one pixel line, clipped; for debug views. Not in the original. */
@@ -198,7 +198,16 @@ void screen_fade_stop(void);
 void screen_grey_of(resource_id id, u8 *rgb);
 void screen_grey_palette(resource_id id);
 
-/* Hands the frame (and the palette, if it changed) to the platform. */
+/* Not in the original, for the HD mode (hd.h): while on, what is drawn
+ * shows as 2 x 2 blocks of its colours when the HD pack lacks it (text,
+ * the cursor), not filtered. */
+void screen_hd_block(int on);
+
+/* Translucency table `index` (64 KB), or NULL. */
+const u8 *screen_trans_table(int index);
+
+/* Hands the frame (and the palette, if it changed) to the platform: in
+ * the HD mode, the HD frame. */
 void screen_present(void);
 
 /* Writes the whole output as a binary PPM. Returns 1 on success. */

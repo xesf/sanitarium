@@ -156,6 +156,12 @@ void platform_video_set_mode(int width, int height);
  * distance between rows in bytes. Replaces Screen_blitScreen (0x436120). */
 void platform_video_present(const u8 *pixels, int pitch);
 
+/* Shows a true colour frame, 0x00RRGGBB a pixel, `pitch` pixels between
+ * rows, of any size with the shape of the size last set (the HD mode's,
+ * twice it). Event coordinates stay in the size last set. Not in the
+ * original. */
+void platform_video_present_rgb(const u32 *pixels, int width, int height, int pitch);
+
 /* 256 colours, 3 bytes each, 0..255. Replaces the DirectDraw palette
  * set by Screen_setupPalette (0x4320E0). */
 void platform_video_set_palette(const u8 *rgb);

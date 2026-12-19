@@ -10,10 +10,13 @@
 #include "platform.h"
 #include "extension.h"
 #include "extension_shots.h"
+#include "hd.h"
 #include "screen.h"
 #include "config.h"
 
 struct screen g_screen;
+
+static void hd_fill(int x0, int y0, int x1, int y1, u8 colour);
 
 static const struct {
     int width;
@@ -73,6 +76,7 @@ void screen_set_aspect(enum screen_aspect aspect)
     g_screen.origin_x = (g_screen.width - SCREEN_BASE_WIDTH) / 2;
     screen_reset_clip();
     memset(g_screen.base, 0, (size_t)g_screen.pitch * g_screen.height);
+    hd_reset();
 }
 
 void screen_toggle_aspect(void)
@@ -84,6 +88,10 @@ void screen_clear(u8 colour)
 {
     int y;
 
+    if (hd_enabled()) {
+        hd_fill(0, 0, g_screen.width - 1, g_screen.height - 1, colour);
+        return;
+    }
     for (y = 0; y < g_screen.height; y++) {
         memset(g_screen.pixels + (size_t)y * g_screen.pitch, colour, (size_t)g_screen.width);
     }
@@ -154,6 +162,126 @@ static void screen_clip(struct rect *src, struct rect *dst, u32 flags, const str
 }
 
 static const u8 *s_trans_table;     /* g_transTable_index */
+static u8 *s_trans_tables;
+static int s_trans_count;
+
+/* ------------------------------------------------------------------ */
+/* The HD records (hd.h). Not in the original: with the HD mode on, the
+ * blits below also note, for each pixel they write, which draw it came
+ * from. */
+
+static int s_hd_block;      /* screen_hd_block */
+
+void screen_hd_block(int on)
+{
+    s_hd_block = on;
+}
+
+const u8 *screen_trans_table(int index)
+{
+    return index >= 0 && index < s_trans_count ? s_trans_tables + ((size_t)index << 16) : NULL;
+}
+
+/* The HD pack's entry for frame `f` of `id`, or -1 (none, or not twice
+ * the frame's size). */
+static int hd_entry(resource_id id, int index, const struct graphic_frame *f)
+{
+    int entry, w, h;
+
+    if (!hd_enabled()) {
+        return -1;
+    }
+    hd_log_draw(id, index, f->width, f->height);
+    entry = hd_pack_find(id, index);
+    if (entry < 0) {
+        return -1;
+    }
+    hd_pack_size(entry, &w, &h);
+    return w == HD_SCALE * f->width && h == HD_SCALE * f->height ? entry : -1;
+}
+
+/* The draw that a blit of `src` (of a frame `fw` wide) to `dst` is, for
+ * the records: pack entry `entry` if not -1, else the source colours. */
+static u16 hd_draw_op(int entry, const u8 *table, struct rect src, struct rect dst, int fw, int mirror)
+{
+    int t = table != NULL ? (int)((table - s_trans_tables) >> 16) : -1;
+
+    if (entry >= 0) {
+        int ox = mirror ? dst.left - (fw - src.right) : dst.left - src.left;
+
+        return hd_op(HD_IMAGE, entry, ox, dst.top - src.top, fw, mirror, t);
+    }
+    if (t >= 0) {
+        return hd_op(HD_FLAT_TRANS, -1, 0, 0, 0, 0, t);
+    }
+    return s_hd_block ? hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1) : 0;
+}
+
+/* Pixel `at` of the output goes from `before` to `after`, drawn by `op`
+ * from source colour `src`. What it covers stays as the layer under. */
+static void hd_put(size_t at, u8 before, u8 after, u8 src, u16 op)
+{
+    struct hd_layers *l = &g_hd_layers;
+
+    l->under[at] = l->top[at] != 0 && l->shadow[at] == before ? l->top[at] : 0;
+    l->under_index[at] = before;
+    l->top[at] = op;
+    l->src[at] = src;
+    l->shadow[at] = after;
+}
+
+/* blit with the records. */
+static void blit_hd(const u8 *pixels, int pitch, struct rect src, struct rect dst,
+                    u32 flags, int colorkey, int entry)
+{
+    int w = dst.right - dst.left;
+    int h = dst.bottom - dst.top;
+    int mirror = (flags & SCREEN_FLAG_MIRROR) != 0;
+    const u8 *table = (flags & SCREEN_FLAG_TRANS) ? s_trans_table : NULL;
+    u16 op = hd_draw_op(entry, table, src, dst, pitch, mirror);
+    int keyed = colorkey || table != NULL;
+    int soft = keyed && op != 0 && hd_op_alpha(op);
+    int step = mirror ? -1 : 1;
+    int x, y;
+
+    for (y = 0; y < h; y++) {
+        const u8 *in = pixels + (size_t)(src.top + y) * pitch + (mirror ? src.right - 1 : src.left);
+        u8 *out = g_screen.pixels + (size_t)(dst.top + y) * g_screen.pitch + dst.left;
+        size_t at = (size_t)(out - g_screen.base);
+
+        for (x = 0; x < w; x++) {
+            u8 c = in[x * step], before = out[x], after;
+
+            if (c == 0 && keyed) {
+                if (soft && hd_op_covers(op, dst.left + x, dst.top + y)) {
+                    hd_put(at + x, before, before, 0, op);
+                }
+                continue;
+            }
+            after = table != NULL ? table[(c << 8) | before] : c;
+            out[x] = after;
+            hd_put(at + x, before, after, c, op);
+        }
+    }
+}
+
+/* Every pixel of the rectangle (inclusive) set to `colour` as a flat
+ * block, for the records. */
+static void hd_fill(int x0, int y0, int x1, int y1, u8 colour)
+{
+    u16 op = hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1);
+    int x, y;
+
+    for (y = y0; y <= y1; y++) {
+        u8 *out = g_screen.pixels + (size_t)y * g_screen.pitch;
+        size_t at = (size_t)(out - g_screen.base);
+
+        for (x = x0; x <= x1; x++) {
+            hd_put(at + x, out[x], colour, colour, op);
+            out[x] = colour;
+        }
+    }
+}
 
 /* sntrm.exe 0x433790 Screen_blit and the routines it calls:
  * 0x432A90 Screen_blitRaw, 0x432B40 Screen_blitRawColorKey,
@@ -162,7 +290,7 @@ static const u8 *s_trans_table;     /* g_transTable_index */
  * The translucent routines skip source pixels of colour 0 whatever the
  * colour key. Only colour key 0 is ever used, so `colorkey` is a flag. */
 static void blit(const u8 *pixels, int pitch, struct rect src, struct rect dst,
-                 u32 flags, int colorkey)
+                 u32 flags, int colorkey, int entry)
 {
     int w = dst.right - dst.left;
     int h = dst.bottom - dst.top;
@@ -171,6 +299,10 @@ static void blit(const u8 *pixels, int pitch, struct rect src, struct rect dst,
     int x, y;
 
     if (w <= 0 || h <= 0 || src.right <= src.left || src.bottom <= src.top) {
+        return;
+    }
+    if (hd_enabled()) {
+        blit_hd(pixels, pitch, src, dst, flags, colorkey, entry);
         return;
     }
     for (y = 0; y < h; y++) {
@@ -272,11 +404,15 @@ static int mask_get(resource_id id, struct mask *m)
  * mask's rectangle does the same. Translucency is not applied on this
  * path, as in the original. */
 static void blit_masked(const u8 *pixels, int pitch, struct rect src, struct rect dst,
-                        u32 flags, const struct mask *m, const struct rect *mdst, int mx, int my)
+                        u32 flags, const struct mask *m, const struct rect *mdst, int mx, int my,
+                        int entry)
 {
     int w = dst.right - dst.left;
     int h = dst.bottom - dst.top;
     int mirror = (flags & SCREEN_FLAG_MIRROR) != 0;
+    int hd = hd_enabled();
+    u16 op = hd ? hd_draw_op(entry, NULL, src, dst, pitch, mirror) : 0;
+    int soft = op != 0 && hd_op_alpha(op);
     int x, y;
 
     for (y = 0; y < h; y++) {
@@ -290,15 +426,21 @@ static void blit_masked(const u8 *pixels, int pitch, struct rect src, struct rec
             int sx = dst.left + x;
             u8 c = mirror ? in[-x] : in[x];
 
-            if (c == 0) {
-                continue;
-            }
             if (in_rows && sx >= mdst->left && sx < mdst->right) {
                 int bx = sx - mx;
 
                 if ((row[bx >> 3] >> (bx & 7)) & 1) {
                     continue;
                 }
+            }
+            if (c == 0) {
+                if (soft && hd_op_covers(op, sx, sy)) {
+                    hd_put((size_t)(out + x - g_screen.base), out[x], out[x], 0, op);
+                }
+                continue;
+            }
+            if (hd) {
+                hd_put((size_t)(out + x - g_screen.base), out[x], c, c, op);
             }
             out[x] = c;
         }
@@ -312,12 +454,15 @@ static int draw_core(resource_id id, int index, int x, int y, u32 flags,
     struct graphic_frame f;
     struct rect src, dst;
 
+    int entry;
+
     if (!graphic_frame(id, index, &f)) {
         return 0;
     }
     if (!frame_rects(id, &f, x, y, flags, &src, &dst)) {
         return 0;
     }
+    entry = hd_entry(id, index, &f);
     if (mask_id != 0) {
         struct mask m;
         struct rect msrc, mdst;
@@ -336,11 +481,11 @@ static int draw_core(resource_id id, int index, int x, int y, u32 flags,
         screen_clip(&msrc, &mdst, 0, &g_screen.clip);
         if (!(dst.right <= mdst.left || dst.left >= mdst.right
               || dst.top >= mdst.bottom || dst.bottom <= mdst.top)) {
-            blit_masked(f.pixels, f.width, src, dst, flags, &m, &mdst, mask_x, mask_y);
+            blit_masked(f.pixels, f.width, src, dst, flags, &m, &mdst, mask_x, mask_y, entry);
             return 1;
         }
     }
-    blit(f.pixels, f.width, src, dst, flags, colorkey);
+    blit(f.pixels, f.width, src, dst, flags, colorkey, entry);
     return 1;
 }
 
@@ -371,7 +516,7 @@ int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, i
             flags = SCREEN_FLAG_TRANS;
         }
     }
-    blit(pixels, f->width, src, dst, flags, 1);
+    blit(pixels, f->width, src, dst, flags, 1, -1);
     s_trans_table = saved;
     return 1;
 }
@@ -398,7 +543,7 @@ int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, i
         return 0;
     }
     if (!mask_get(mask_id, &m)) {
-        blit(pixels, f->width, src, dst, 0, 1);
+        blit(pixels, f->width, src, dst, 0, 1, -1);
         return 1;
     }
     mdst.left = mask_x;
@@ -410,7 +555,7 @@ int screen_draw_pixels_masked(const struct graphic_frame *f, const u8 *pixels, i
     msrc.right = m.width;
     msrc.bottom = m.height;
     screen_clip(&msrc, &mdst, 0, &g_screen.clip);
-    blit_masked(pixels, f->width, src, dst, 0, &m, &mdst, mask_x, mask_y);
+    blit_masked(pixels, f->width, src, dst, 0, &m, &mdst, mask_x, mask_y, -1);
     return 1;
 }
 
@@ -476,7 +621,7 @@ static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int 
         b.left = left - s.left_width;
         b.right = left;
         screen_clip(&a, &b, 0, &g_screen.clip);
-        blit(s.left, s.left_width, a, b, flags, colorkey);
+        blit(s.left, s.left_width, a, b, flags, colorkey, -1);
     }
     if ((edges & 2) && s.right_width > 0) {
         struct rect a = src, b = dst;
@@ -485,7 +630,7 @@ static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int 
         b.left = right;
         b.right = right + s.right_width;
         screen_clip(&a, &b, 0, &g_screen.clip);
-        blit(s.right, s.right_width, a, b, flags, colorkey);
+        blit(s.right, s.right_width, a, b, flags, colorkey, -1);
     }
     return edges;
 }
@@ -565,7 +710,8 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
     const u8 *saved = s_trans_table;
     struct graphic_frame f, u;
     struct rect src, dst;
-    int w, h, i, j;
+    int w, h, i, j, hd = hd_enabled();
+    u16 top_op = 0, under_op = 0;
 
     (void)colorkey;     /* the blend skips colour 0 whatever the key */
     if (!graphic_frame(id, index, &f) || !graphic_frame(under, 0, &u)) {
@@ -587,6 +733,15 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
     }
     w = dst.right - dst.left;
     h = dst.bottom - dst.top;
+    if (hd) {
+        /* The records: the frame translucent over the HD image of
+         * `under`, placed where the blend reads it. */
+        int under_entry = hd_entry(under, 0, &u);
+
+        top_op = hd_draw_op(hd_entry(id, index, &f), s_trans_table, src, dst, f.width, 0);
+        under_op = under_entry >= 0 ? hd_op(HD_IMAGE, under_entry, -under_x, -under_y, u.width, 0, -1)
+                                    : 0;
+    }
     for (j = 0; j < h; j++) {
         const u8 *in = f.pixels + (size_t)(src.top + j) * f.width + src.left;
         u8 *out = g_screen.pixels + (size_t)(dst.top + j) * g_screen.pitch + dst.left;
@@ -603,16 +758,28 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
                 b = u.pixels[(size_t)uy * u.width + ux];
             }
             out[i] = s_trans_table[(in[i] << 8) | b];
+            if (hd) {
+                size_t at = (size_t)(out + i - g_screen.base);
+
+                hd_put(at, b, out[i], in[i], top_op);
+                g_hd_layers.under[at] = under_op;
+            }
         }
     }
     s_trans_table = saved;
     return 1;
 }
 
-void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int src_y,
+void screen_draw_frame_region(resource_id id, int index, int src_x, int src_y,
                               int w, int h, int x, int y)
 {
+    struct graphic_frame f;
+    const struct graphic_frame *frame = &f;
     struct rect src, dst;
+
+    if (!graphic_frame(id, index, &f)) {
+        return;
+    }
 
     /* Keep the region inside the frame first. */
     if (src_x < 0) { x -= src_x; w += src_x; src_x = 0; }
@@ -631,7 +798,7 @@ void screen_draw_frame_region(const struct graphic_frame *frame, int src_x, int 
     dst.right = x + w;
     dst.bottom = y + h;
     screen_clip(&src, &dst, 0, &g_screen.clip);
-    blit(frame->pixels, frame->width, src, dst, 0, 0);
+    blit(frame->pixels, frame->width, src, dst, 0, 0, hd_entry(id, index, frame));
 }
 
 void screen_draw_line(int x0, int y0, int x1, int y1, u8 colour)
@@ -643,6 +810,9 @@ void screen_draw_line(int x0, int y0, int x1, int y1, u8 colour)
     for (;;) {
         if (x0 >= g_screen.clip.left && x0 <= g_screen.clip.right && y0 >= g_screen.clip.top
             && y0 <= g_screen.clip.bottom) {
+            if (hd_enabled()) {
+                hd_fill(x0, y0, x0, y0, colour);
+            }
             g_screen.pixels[(size_t)y0 * g_screen.pitch + x0] = colour;
         }
         if (x0 == x1 && y0 == y1) {
@@ -669,6 +839,10 @@ void screen_fill_rect(int x, int y, int w, int h, u8 colour)
     int y1 = SAN_MIN(y + h - 1, g_screen.clip.bottom);
     int row;
 
+    if (hd_enabled()) {
+        hd_fill(x0, y0, x1, y1, colour);
+        return;
+    }
     for (row = y0; row <= y1 && x1 >= x0; row++) {
         memset(g_screen.pixels + (size_t)row * g_screen.pitch + x0, colour, (size_t)(x1 - x0 + 1));
     }
@@ -676,9 +850,6 @@ void screen_fill_rect(int x, int y, int w, int h, u8 colour)
 
 /* ------------------------------------------------------------------ */
 /* Translucency tables                                                 */
-
-static u8 *s_trans_tables;
-static int s_trans_count;
 
 /* sntrm.exe 0x433700 Screen_clearTransTables */
 void screen_clear_trans_tables(void)
@@ -903,6 +1074,7 @@ int screen_load_palette(resource_id id)
     screen_fade_stop();
     screen_set_palette(rgb);
     screen_gamma_level(id);
+    hd_note_palette(id);
     return 1;
 }
 
@@ -1080,6 +1252,15 @@ void screen_present(void)
         platform_video_set_mode(g_screen.out_width, g_screen.height);
         presented_width = g_screen.out_width;
     }
+    if (hd_enabled()) {
+        int w, h, pitch;
+        const u32 *frame;
+
+        hd_compose();
+        frame = hd_frame(&w, &h, &pitch);
+        platform_video_present_rgb(frame, w, h, pitch);
+        return;
+    }
     if (g_screen.palette_dirty) {
         platform_video_set_palette(g_screen.palette);
         g_screen.palette_dirty = 0;
@@ -1089,9 +1270,13 @@ void screen_present(void)
 
 int screen_write_ppm(const char *path)
 {
-    FILE *f = fopen(path, "wb");
+    FILE *f;
     int x, y;
 
+    if (hd_enabled()) {
+        return hd_write_ppm(path);
+    }
+    f = fopen(path, "wb");
     if (f == NULL) {
         return 0;
     }

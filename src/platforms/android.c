@@ -454,55 +454,98 @@ void platform_video_set_palette(const u8 *rgb)
     }
 }
 
-/* The frame scaled into the window, keeping its shape, black around. */
-void platform_video_present(const u8 *pixels, int pitch)
+/* Locks the window's buffer and places the output in it, keeping the
+ * frame's shape, black around. Returns 0 when nothing can be shown. */
+static int present_begin(ANativeWindow_Buffer *buf)
 {
-    ANativeWindow_Buffer buf;
-    static int columns[8192];
-    int win_w, win_h, out_w, out_h, out_x, out_y, x, y;
+    int win_w, win_h, out_w, out_h;
 
-    s_frame = pixels;
-    s_pitch = pitch;
     poll_looper(0);
     wait_window();
     win_w = ANativeWindow_getWidth(s_app->window);
     win_h = ANativeWindow_getHeight(s_app->window);
     if (win_w <= 0 || win_h <= 0 || win_w > 8192 || s_width <= 0 || s_height <= 0) {
-        return;
+        return 0;
     }
     ANativeWindow_setBuffersGeometry(s_app->window, win_w, win_h, WINDOW_FORMAT_RGBX_8888);
-    if (ANativeWindow_lock(s_app->window, &buf, NULL) != 0) {
-        return;
+    if (ANativeWindow_lock(s_app->window, buf, NULL) != 0) {
+        return 0;
     }
-    out_h = buf.height;
+    out_h = buf->height;
     out_w = out_h * s_width / s_height;
-    if (out_w > buf.width) {
-        out_w = buf.width;
+    if (out_w > buf->width) {
+        out_w = buf->width;
         out_h = out_w * s_height / s_width;
     }
-    out_x = (buf.width - out_w) / 2;
-    out_y = (buf.height - out_h) / 2;
-    s_out_x = out_x;
-    s_out_y = out_y;
+    s_out_x = (buf->width - out_w) / 2;
+    s_out_y = (buf->height - out_h) / 2;
     s_out_w = SAN_MAX(out_w, 1);
     s_out_h = SAN_MAX(out_h, 1);
-    for (x = 0; x < out_w; x++) {
-        columns[x] = x * s_width / out_w;
+    return 1;
+}
+
+/* The frame scaled into the window, keeping its shape, black around. */
+void platform_video_present(const u8 *pixels, int pitch)
+{
+    ANativeWindow_Buffer buf;
+    static int columns[8192];
+    int x, y;
+
+    s_frame = pixels;
+    s_pitch = pitch;
+    if (!present_begin(&buf)) {
+        return;
+    }
+    for (x = 0; x < s_out_w; x++) {
+        columns[x] = x * s_width / s_out_w;
     }
     for (y = 0; y < buf.height; y++) {
         u32 *row = (u32 *)buf.bits + (size_t)y * (size_t)buf.stride;
         const u8 *src;
 
-        if (y < out_y || y >= out_y + out_h) {
+        if (y < s_out_y || y >= s_out_y + s_out_h) {
             memset(row, 0, (size_t)buf.width * 4);
             continue;
         }
-        src = pixels + (size_t)((y - out_y) * s_height / out_h) * (size_t)pitch;
-        memset(row, 0, (size_t)out_x * 4);
-        for (x = 0; x < out_w; x++) {
-            row[out_x + x] = s_palette[src[columns[x]]];
+        src = pixels + (size_t)((y - s_out_y) * s_height / s_out_h) * (size_t)pitch;
+        memset(row, 0, (size_t)s_out_x * 4);
+        for (x = 0; x < s_out_w; x++) {
+            row[s_out_x + x] = s_palette[src[columns[x]]];
         }
-        memset(row + out_x + out_w, 0, (size_t)(buf.width - out_x - out_w) * 4);
+        memset(row + s_out_x + s_out_w, 0, (size_t)(buf.width - s_out_x - s_out_w) * 4);
+    }
+    ANativeWindow_unlockAndPost(s_app->window);
+}
+
+/* The HD frame (0x00RRGGBB), scaled the same way to the nearest pixel. */
+void platform_video_present_rgb(const u32 *pixels, int width, int height, int pitch)
+{
+    ANativeWindow_Buffer buf;
+    static int columns[8192];
+    int x, y;
+
+    if (width <= 0 || height <= 0 || !present_begin(&buf)) {
+        return;
+    }
+    for (x = 0; x < s_out_w; x++) {
+        columns[x] = x * width / s_out_w;
+    }
+    for (y = 0; y < buf.height; y++) {
+        u32 *row = (u32 *)buf.bits + (size_t)y * (size_t)buf.stride;
+        const u32 *src;
+
+        if (y < s_out_y || y >= s_out_y + s_out_h) {
+            memset(row, 0, (size_t)buf.width * 4);
+            continue;
+        }
+        src = pixels + (size_t)((y - s_out_y) * height / s_out_h) * (size_t)pitch;
+        memset(row, 0, (size_t)s_out_x * 4);
+        for (x = 0; x < s_out_w; x++) {
+            u32 c = src[columns[x]];
+
+            row[s_out_x + x] = COL((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
+        }
+        memset(row + s_out_x + s_out_w, 0, (size_t)(buf.width - s_out_x - s_out_w) * 4);
     }
     ANativeWindow_unlockAndPost(s_app->window);
 }
