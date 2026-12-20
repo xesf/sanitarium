@@ -163,9 +163,18 @@ CMake, and a JDK; set `ANDROID_HOME` if the SDK is not in
 ABIS=arm64-v8a make android      # build/android/sanitarium.apk; all ABIs without ABIS
 make android-install
 make android-data                # data/ to the device (2.1 GB: a few minutes)
-make android-data ANDROID_DATA=/storage/<card>/Android/data/io.github.xesf.sanitarium/files
-                                 # or to an SD card (adb shell ls /storage)
 ```
+
+To an SD card: Android 11 and later keep adb out of `Android/data/` on
+removable storage, so the files go in as the app itself, which needs a
+debuggable APK:
+
+```sh
+ANDROID_DEBUGGABLE=1 ABIS=arm64-v8a make android-install
+sh platforms/android/push_card.sh data        # the first card; or: data <card>
+```
+
+`push_card.sh` skips files that are already there at the right size.
 
 With more than one device, name one with `ADB_SERIAL=<serial>`. Without
 a release key (see the top of `build.sh`) the APK is signed with a debug

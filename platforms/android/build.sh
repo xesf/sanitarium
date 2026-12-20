@@ -10,6 +10,10 @@
 # default ~/Library/Android/sdk) with an NDK, build-tools, a platform and
 # CMake, and a JDK for apksigner and keytool.
 #
+# ANDROID_DEBUGGABLE=1 marks the APK debuggable, which lets adb copy into
+# the app's folder on an SD card as the app (push_card.sh): Android 11 and
+# later keep adb out of Android/data/ on removable storage.
+#
 # Signing: ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASS and ANDROID_KEY_ALIAS
 # name a release key. Without them a debug key is made in build/android/,
 # which installs fine but cannot update an APK signed with another key.
@@ -89,7 +93,8 @@ rm -f "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
     --manifest "$HERE/AndroidManifest.xml" "$OUT/res.zip" \
     --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
-    --version-code "$VCODE" --version-name "$VNAME"
+    --version-code "$VCODE" --version-name "$VNAME" \
+    $([ "${ANDROID_DEBUGGABLE:-0}" = 1 ] && echo --debug-mode)
 
 # Native libraries go in uncompressed, so they can be mapped in place.
 (cd "$OUT/apk" && zip -q -X -0 -r "$OUT/unsigned.apk" lib)
