@@ -44,6 +44,7 @@ Then:
 ```sh
 PY=.venv-outpaint/bin/python
 $PY tools/hd_pack.py inventory      # 20 s: the graphics and their palettes
+                                    # (with tools/hd_palettes.txt)
 $PY tools/hd_pack.py run            # 47 min: upscales into backup/hd-cache/
 $PY tools/hd_pack.py build          # 3.5 min: writes data/HD.pak
 $PY tools/hd_pack.py check          # parses it, decodes a sample back
@@ -151,7 +152,7 @@ No graphic in the data has its own palette: all 69 palettes are separate
 resources without frames. So each graphic is given the palette that
 shows it, by `inventory`:
 
-1. **Named by the data or the code**, 3,100 graphics:
+1. **Named by the data or the code**, 2,856 graphics:
    - a scene's background, objects (and their random graphics), actors
      (all 55 animation slots), inventory icons and the dialogue box: the
      scene's palette (WorldStats +0x60);
@@ -203,22 +204,82 @@ This finds every puzzle's palette as the puzzle's code loads it
 | 0x800C01A3 | 39 | the fisherman | 0x800C01A2 .. AA, 0x800C0159 |
 | 0x800E0121 | 6 | the clock | 0x800E011B .. 20 |
 
-It also gives some dialogue portraits their own palette: scene 12's
-0x800C0181 and 0x800C01AF take 0x800C018F (the scene's graphic 18).
+4. **Seen under**, 244 graphics: the palette the game really shows
+   them under, from `tools/hd_palettes.txt` (made by `usage`, below).
+   Some scenes show another palette than their WorldStats +0x60:
+   - scene 12: its entry script (script 1, opcode 0x57) loads
+     0x800C018F (the scene's graphic 18) for the oracle's cave, and
+     scripts 15, 26 and 125 switch between it and 0x800C0014 for the
+     village. 36 graphics shown only in the cave take 0x800C018F: its
+     objects, Max's cave animations, and the portraits 0x800C0181 and
+     0x800C01AF. The background stays 0x800C0014, shown 95 % of the
+     time;
+   - scene 13: chapter 9's code (`chapter9.c`, `palette`) puts the
+     player's palette, 0x800D019D .. 9F (the scene's graphics 0 .. 2),
+     in place of 0x800D0014, which is never shown. 199 graphics take the
+     player's palette they are drawn under most;
+   - 9 others: the VCR's 0x800500B8 and the wheel's 0x800900C4 .. CB,
+     shown only in their puzzles.
+
+   The area palettes (WorldStats actions +0x98, `world_scene_palette`)
+   change nothing: they are within the engine's affine fit of their
+   scene's palette (RMS 3 to 10 of 255), but for scene 14's three dark
+   areas behind the closet door (0x800E001F, 12.6), where the engine
+   filters. Scenes 12 and 13 have none.
+
+The pack has one image a frame, so one palette a frame. Where a scene
+shows a frame under palettes that no affine map joins (RMS above 12),
+the engine filters it under the others. This is left in scene 13: its
+three players' palettes are 14 to 18 apart, and the background and the
+shared graphics are drawn under any of them (the background: 40 %
+0x800D019D, 35 % 0x800D019F, 25 % 0x800D019E). Of the pixels drawn in
+the walkthrough, the pack covers 42 % in scene 13, 95 % in scene 12
+(the background while in the cave) and 100 % in every other scene.
+Covering scene 13 needs an image per player palette for its shared
+graphics: several entries for one frame, which version 1 does not have.
+
+### Which palette is seen: `usage`
+
+`usage` reads logs of what the engine drew under which palette and
+writes `tools/hd_palettes.txt`, the graphics whose palette changes.
+Each line of a log is `id palette pixels` (hex, hex, decimal): the
+pixels of graphic `id` drawn while `palette` was the last palette loaded
+(`screen_load_palette`) or faded to (`screen_fade_to_palette`), over a
+run. A graphic takes the palette that lets the engine draw it for the
+most pixels: the candidate whose affine fit to the palette shown is
+within 12 for the most drawn pixels.
+
+The logs come from the walkthroughs (`--walkthrough=1` .. `9`, each
+`c<N>.log`; only the chapter's own scenes count, not the next scene it
+waits in at the end), run with a counting build of the engine. That
+build is not in the engine: it changes `hd_log_draw` (`src/hd.c`) to add
+`width * height` to a count per (id, palette last noted) and write the
+counts at exit, and makes `screen_fade_to_palette` call
+`hd_note_palette` as `screen_load_palette` does. Then:
+
+```sh
+for c in 1 2 3 4 5 6 7 8 9; do
+  SANITARIUM_HD_LOG=usage/c$c.log ./sanitarium --hd --debug --walkthrough=$c --shot=/tmp/w.ppm --mute
+done
+$PY tools/hd_pack.py inventory --palettes none   # without the table
+$PY tools/hd_pack.py usage usage/c*.log
+$PY tools/hd_pack.py inventory                   # with it
+$PY tools/hd_pack.py run && $PY tools/hd_pack.py build
+```
+
+The walkthroughs play the shortest way through; a player who looks
+around draws other proportions, but the cave, the village and the
+puzzles are the same.
 
 Left as they are, and worth a look:
 
 - 0x800900D2 (115 x 198, scene 9), 0x800C019D and 0x800C019E (10 x
   10, scene 12): their palettes score within 5 %, and nothing before
-  them settles it; they keep the scene's palette.
-- The portraits' palettes (scene 12's 0x800C018F) are chosen by the
-  picture only; nothing in the code names them yet.
+  them settles it; they keep the scene's palette (no walkthrough draws
+  them).
 - No graphic is shown by two scenes with different palettes.
-- Some scenes change their palette while they run: chapter 9 (scene
-  13) has a palette per player, chapter 5 flashes to 0x8001003B, and
-  areas have lighter or darker palettes. These are variants of the
-  scene's palette; the pack uses the scene's, and the engine maps the
-  colours to the palette in use.
+- Chapter 5 flashes to 0x8001003B, and the writings' wall dims to
+  0x800B011B: the engine maps or filters these moments.
 
 `inventory` prints every decision that was not named by the data, with
 the scores, and writes them to `backup/hd-cache/inventory.json`.

@@ -450,6 +450,7 @@ def cmd_inventory(args):
             print("  %d / %d" % (n, len(graphics)), file=sys.stderr, flush=True)
 
     by_neighbours(inv, notes)
+    seen_palettes(inv, notes, args.palettes)
     os.makedirs(args.cache, exist_ok=True)
     json.dump({"graphics": inv, "stats": stats, "skipped": skipped, "notes": notes},
               open(os.path.join(args.cache, "inventory.json"), "w"), indent=1)
@@ -470,6 +471,103 @@ def cmd_inventory(args):
         hows[k] = hows.get(k, 0) + 1
     print("Palettes by:", ", ".join("%s %d" % kv for kv in sorted(hows.items())))
     print("\n".join(notes))
+
+
+def seen_palettes(inv, notes, path):
+    """The palette each graphic is really shown under, where the game
+    shows it under another than the one above: PALETTES_FILE, made by
+    `usage` from the walkthroughs. A scene's script (scene 12's cave,
+    0x800C018F, and its village, 0x800C0014) or its chapter's code (scene
+    13's three players, 0x800D019D .. 9F, over the scene's 0x800D0014,
+    which is never shown) changes the palette, and areas fade to theirs."""
+    if not path or not os.path.exists(path):
+        return
+    table = {}
+    for line in open(path):
+        line = line.split("#")[0].split()
+        if len(line) >= 2:
+            table[int(line[0], 16)] = int(line[1], 16)
+    n = 0
+    for e in inv:
+        p = table.get(e["id"])
+        if p is not None and p != e["palette"]:
+            e["palette"], e["how"] = p, "seen under it (%s)" % os.path.basename(path)
+            n += 1
+    notes.append("%d graphics take the palette they are seen under (%s)" % (n, path))
+
+
+# The engine's limit (src/hd.c FIT_REJECT): an image is drawn when the
+# palette shown is an affine map of its own within this RMS, over the
+# palette's entries.
+FIT_REJECT = 12.0
+_fits = {}
+
+
+def palette_fit(a, b):
+    """The RMS error of the best affine map from palette a to palette b,
+    over a's entries, as the engine fits it."""
+    if a == b:
+        return 0.0
+    if (a, b) not in _fits:
+        g = resource(a)
+        count, first = struct.unpack_from("<HB", g, u32(g, D3GR_PALETTE))
+        use = np.zeros(256, bool)
+        use[first:first + count] = True
+        use[0] = use[255] = True
+        pa, pb = palette(a)[use].astype(float), palette(b)[use].astype(float)
+        m = np.hstack([pa, np.ones((len(pa), 1))])
+        x, *_ = np.linalg.lstsq(m, pb, rcond=None)
+        _fits[(a, b)] = float(np.sqrt(((m @ x - pb) ** 2).mean()))
+    return _fits[(a, b)]
+
+
+def cmd_usage(args):
+    """PALETTES_FILE from usage logs: lines "id palette pixels" (hex, hex,
+    decimal), the pixels of each graphic drawn while each palette was
+    the last loaded or faded to, over a run. Each graphic takes the
+    palette under which the engine can draw it for the most pixels; only
+    the ones that change are written."""
+    inv = {e["id"]: e for e in json.load(open(os.path.join(args.cache, "inventory.json")))["graphics"]}
+    seen = {}
+    for path in args.logs:
+        # c<N>.log is the walkthrough of chapter N: only its own scenes
+        # count, not the next scene it idles in at the end.
+        packs = WALKTHROUGH_SCENES.get(os.path.basename(path).split(".")[0])
+        for line in open(path):
+            rid, pal, n = line.split()
+            rid, pal = int(rid, 16), int(pal, 16)
+            if packs is None or rid_pack(rid) in packs:
+                seen.setdefault(rid, {})
+                seen[rid][pal] = seen[rid].get(pal, 0) + int(n)
+    out = []
+
+    def is_palette(p):
+        return p and p & 0x80000000 and is_graphic(p) and graphic_flags(resource(p)) & GRAPHIC_FLAG_PALETTE
+    for rid, counts in sorted(seen.items()):
+        e = inv.get(rid)
+        if e is None:
+            continue
+        counts = {p: n for p, n in counts.items() if is_palette(p)}
+        total = sum(counts.values())
+        if not total:
+            continue
+        cands = set(counts) | {e["palette"]}
+        cover = {c: sum(n for p, n in counts.items() if palette_fit(c, p) <= FIT_REJECT) for c in cands}
+        best = max(cands, key=lambda c: (cover[c], c == e["palette"]))
+        if best != e["palette"] and cover[best] > cover[e["palette"]]:
+            seen_as = ", ".join("%08X %.0f%%" % (p, 100.0 * n / total)
+                                for p, n in sorted(counts.items(), key=lambda kv: -kv[1])[:3])
+            out.append("%08X %08X  # was %08X; drawn under %s" % (rid, best, e["palette"], seen_as))
+    with open(args.palettes, "w") as f:
+        f.write("# The palette each graphic is seen under, where it is not the one\n"
+                "# tools/hd_pack.py inventory finds (tools/hd_pack.py usage, docs/hd.md).\n")
+        f.write("\n".join(out) + "\n")
+    print("%s: %d graphics" % (args.palettes, len(out)))
+
+
+# The scenes of each chapter of the walkthroughs (docs/walkthrough.md).
+WALKTHROUGH_SCENES = {"c1": [5], "c2": [6], "c3": [7], "c4": [8, 15, 14], "c5": [9], "c6": [10],
+                      "c7": [11], "c8": [12], "c9": [16, 13, 17]}
 
 
 def by_neighbours(inv, notes):
@@ -1069,7 +1167,11 @@ def cmd_sheets(args):
 def main():
     global DATA
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=("inventory", "run", "build", "check", "sheets"))
+    p.add_argument("command", choices=("inventory", "run", "build", "check", "sheets", "usage"))
+    p.add_argument("logs", nargs="*", help="usage: the usage logs")
+    p.add_argument("--palettes", default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                      "hd_palettes.txt"),
+                   help="the palettes graphics are seen under (made by usage)")
     p.add_argument("--data", default="data")
     p.add_argument("--cache", default="backup/hd-cache")
     p.add_argument("--models", default="backup/models")
@@ -1085,7 +1187,7 @@ def main():
     args = p.parse_args()
     DATA = args.data
     r = {"inventory": cmd_inventory, "run": cmd_run, "build": cmd_build, "check": cmd_check,
-         "sheets": cmd_sheets}[args.command](args)
+         "sheets": cmd_sheets, "usage": cmd_usage}[args.command](args)
     sys.exit(r or 0)
 
 
