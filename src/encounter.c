@@ -1724,7 +1724,7 @@ void encounter_draw(void)
             const u8 *px = portrait_pixels(o->id, o->frame, &f);
 
             if (px != NULL) {
-                screen_draw_pixels(&f, px, ox + o->x, o->y, o->table);
+                screen_draw_pixels_of(o->id, o->frame, &f, px, ox + o->x, o->y, o->table);
             }
             break;
         }

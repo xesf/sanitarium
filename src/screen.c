@@ -171,6 +171,7 @@ static int s_trans_count;
  * from. */
 
 static int s_hd_block;      /* screen_hd_block */
+static u32 s_hd_mask;       /* the mask of the draw (screen_draw_pixels_of) */
 
 void screen_hd_block(int on)
 {
@@ -193,11 +194,16 @@ static int hd_entry(resource_id id, int index, const struct graphic_frame *f)
     }
     hd_log_draw(id, index, f->width, f->height);
     entry = hd_pack_find(id, index);
-    if (entry < 0) {
-        return -1;
+    if (entry >= 0) {
+        hd_pack_size(entry, &w, &h);
+        if (w != HD_SCALE * f->width || h != HD_SCALE * f->height) {
+            entry = -1;
+        }
     }
-    hd_pack_size(entry, &w, &h);
-    return w == HD_SCALE * f->width && h == HD_SCALE * f->height ? entry : -1;
+    if (entry < 0) {
+        hd_note_missing(id, index);
+    }
+    return entry;
 }
 
 /* The draw that a blit of `src` (of a frame `fw` wide) to `dst` is, for
@@ -209,12 +215,12 @@ static u16 hd_draw_op(int entry, const u8 *table, struct rect src, struct rect d
     if (entry >= 0) {
         int ox = mirror ? dst.left - (fw - src.right) : dst.left - src.left;
 
-        return hd_op(HD_IMAGE, entry, ox, dst.top - src.top, fw, mirror, t);
+        return hd_op(HD_IMAGE, entry, ox, dst.top - src.top, fw, mirror, t, s_hd_mask);
     }
     if (t >= 0) {
-        return hd_op(HD_FLAT_TRANS, -1, 0, 0, 0, 0, t);
+        return hd_op(HD_FLAT_TRANS, -1, 0, 0, 0, 0, t, 0);
     }
-    return s_hd_block ? hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1) : 0;
+    return s_hd_block ? hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1, 0) : 0;
 }
 
 /* Pixel `at` of the output goes from `before` to `after`, drawn by `op`
@@ -269,7 +275,7 @@ static void blit_hd(const u8 *pixels, int pitch, struct rect src, struct rect ds
  * block, for the records. */
 static void hd_fill(int x0, int y0, int x1, int y1, u8 colour)
 {
-    u16 op = hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1);
+    u16 op = hd_op(HD_BLOCK, -1, 0, 0, 0, 0, -1, 0);
     int x, y;
 
     for (y = y0; y <= y1; y++) {
@@ -494,6 +500,13 @@ static int draw_core(resource_id id, int index, int x, int y, u32 flags,
  * -1. */
 int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, int y, int table)
 {
+    return screen_draw_pixels_of(0, -1, f, pixels, x, y, table);
+}
+
+int screen_draw_pixels_of(resource_id id, int index, const struct graphic_frame *f, const u8 *pixels,
+                          int x, int y, int table)
+{
+    int entry = -1;
     const u8 *saved = s_trans_table;
     struct rect src, dst;
     u32 flags = 0;
@@ -516,7 +529,17 @@ int screen_draw_pixels(const struct graphic_frame *f, const u8 *pixels, int x, i
             flags = SCREEN_FLAG_TRANS;
         }
     }
-    blit(pixels, f->width, src, dst, flags, 1, -1);
+    if (id != 0) {
+        entry = hd_entry(id, index, f);
+        if (entry >= 0) {
+            s_hd_mask = hd_mask(entry, pixels, f->width, f->height);
+            if (s_hd_mask == 0) {
+                entry = -1;
+            }
+        }
+    }
+    blit(pixels, f->width, src, dst, flags, 1, entry);
+    s_hd_mask = 0;
     s_trans_table = saved;
     return 1;
 }
@@ -739,7 +762,7 @@ int screen_draw_crossfade(resource_id id, int index, int x, int y,
         int under_entry = hd_entry(under, 0, &u);
 
         top_op = hd_draw_op(hd_entry(id, index, &f), s_trans_table, src, dst, f.width, 0);
-        under_op = under_entry >= 0 ? hd_op(HD_IMAGE, under_entry, -under_x, -under_y, u.width, 0, -1)
+        under_op = under_entry >= 0 ? hd_op(HD_IMAGE, under_entry, -under_x, -under_y, u.width, 0, -1, 0)
                                     : 0;
     }
     for (j = 0; j < h; j++) {

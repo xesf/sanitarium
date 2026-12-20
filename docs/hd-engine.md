@@ -56,13 +56,18 @@ When the frame is shown (`hd_compose`, from `screen_present` and
 - **Text, the cursor, filled boxes and lines:** 2 x 2 blocks of the
   pixel's colour, so they stay sharp (`screen_hd_block`). The pack has
   no fonts or cursors.
+- **The conversations' portraits** are drawn from processed pixels (the
+  dark backdrop that reaches the frame's edge taken out,
+  `portrait_pixels` in `encounter.c`) through `screen_draw_pixels_of`,
+  which names the graphic: the HD image is drawn with the processed
+  pixels as its alpha, at 2x and softened by about a pixel (`hd_mask`),
+  through the fading table of the one who does not speak.
 - **Anything else:** the 8 bit frame through the engine's own 2x filter.
-  That is the graphics the pack lacks, the portraits of the
-  conversations (drawn from processed pixels), the extension strips, the
-  focus icons, the movies (`movie.c` writes into the frame), and any
-  pixel some code writes straight into the frame: its record no longer
-  matches (`shadow`), so it falls back. Nothing the 8 bit frame does not
-  show can be shown.
+  That is the graphics the pack lacks (the fonts, by design), the
+  extension strips, the focus icons, the movies (`movie.c` writes into
+  the frame), and any pixel some code writes straight into the frame:
+  its record no longer matches (`shadow`), so it falls back. Nothing the
+  8 bit frame does not show can be shown.
 
 The filter: each output pixel mixes its source pixel with its three
 nearest neighbours (bilinear weights 9, 3, 3, 1 at 2x), each neighbour
@@ -73,28 +78,33 @@ is copied.
 
 ## Palettes
 
-The pack's colours are made under the entry's palette. The palette
-shown differs during the game's effects, so each frame the engine fits,
-for every palette the drawn images name, the affine map (3 x 3 and an
-offset, least squares over the palette's entries) from that palette to
-the palette shown:
+The pack's colours are made under the entry's palette; the palette
+shown differs during the game's effects. An HD pixel P stands where the
+frame has index c, made from the entry's colour base[c], and is shown as
 
-| Effect | Where | In HD |
+    shown[c] + M (P - base[c])
+
+the colour the game shows there now, with the HD detail carried by M,
+the linear part of the affine map (3 x 3 and an offset, least squares
+over the palette's entries) from the image's palette to the one shown,
+fitted each time the palette shown changes. It is exact on every
+pixel's own colour, whatever the palette:
+
+| Effect | Where | M |
 |---|---|---|
-| fade to black or to a colour | `screen_fade_to_colour` (scripts, the VCR, the matte's end) | a per channel map, exact |
-| fade between palettes | `screen_fade_to_palette` (scene starts, opcode fades, actors) | affine, exact when the palettes are related by one (a fade from black) |
-| the matte's grey | `world_grey_step`, `world_matte_step` (the palette toward its grey) | a 3 x 3 map, exact |
-| the grey palette | `screen_grey_palette` | a 3 x 3 map, exact |
-| gamma levels | `screen_gamma_level` | affine, plus a per entry correction (below) |
-| flash and area palettes | chapter 5's flash, chapter 9's players, the writings' dim wall, the areas | affine, plus the correction |
-| a palette set black | the puzzles, the viewer, before a fade | a map to black |
+| fade to black or to a colour | `screen_fade_to_colour` (scripts, the VCR, the matte's end) | per channel, exact |
+| fade between palettes | `screen_fade_to_palette` (scene starts, opcode fades, actors) | affine |
+| the matte's grey | `world_grey_step`, `world_matte_step` | 3 x 3, exact |
+| the grey palette | `screen_grey_palette` | 3 x 3, exact |
+| gamma levels | `screen_gamma_level` | close (each entry is brightened by its own brightest channel) |
+| flash and area palettes | chapter 5's flash, the writings' dim wall, the areas | close, or the identity |
 
-The gamma levels brighten each entry by its own brightest channel, which
-no affine map fits. What the map leaves is kept per entry of the image's
-palette, and added to each HD pixel by its nearest entry (a 64 x 64 x 64
-grid kept per palette): exact on the palette's own colours, close
-between them. When no map fits within 32 of 255 (RMS), the image's
-palette is not the one shown, and its pixels fall back to the filter.
+When the map fits worse than 8 of 255 (RMS), M is the identity. When it
+fits worse than 12, the shown palette is not an effect of the image's:
+the frame's dithering would turn `shown[c] - base[c]` into coloured
+noise (tried, also averaged over the 3 x 3 neighbours: the hues still
+shift), so the image is left out and the frame filtered. A soft edge
+past the frame (no index) takes the whole affine map.
 
 No palette cycling was found: every palette change goes through
 `screen_set_palette` from the effects above, the movies (their own
@@ -129,9 +139,10 @@ On a MacBook (Apple silicon), scene 5 at 16:10, 50 compositions
 
 | | Composition |
 |---|---|
+| real pack, scene 5 (also gamma 8, a talk, 16:9) | 3.3 .. 3.4 ms |
+| real pack, scene 12 (all filtered) | 5.0 ms |
 | test pack, palette as made | 3.7 ms |
 | test pack, 16:9 | 3.9 ms |
-| test pack, gamma level 8 (the correction) | 9.6 ms |
 | test pack, in a conversation (translucent box) | 4.1 ms |
 | no pack (everything filtered), 16:10 | 6.1 ms |
 | no pack, 16:9 | 6.7 ms |
@@ -143,7 +154,7 @@ composition and CoreGraphics): 3.7 ms a frame. The world's frame is
 Not measured on the devices: the Steam Deck's CPU (Zen 2) is about 2 to
 3 times slower a core, so about 10 to 25 ms a frame with the X11 copy;
 an Android handheld's small cores may be 5 to 8 times slower, about 20
-to 50 ms, near the budget at gamma 8. The composition is one thread and
+to 40 ms. The composition is one thread and
 plain C; rows split over threads would be the first step if a device
 needs it.
 
@@ -154,6 +165,36 @@ needs it.
 - `SANITARIUM_HD_LOG=<file>` (with `--hd`): each graphic frame drawn,
   once, with its size and the palette loaded last.
 - `SANITARIUM_HD_BENCH=<n>`: the times above.
+- `SAN_DEBUG=1`: the palette fits, and each frame drawn that the pack
+  lacks.
+
+## With the real pack
+
+`data/HD.pak` of `tools/hd_pack.py` (38,403 images), at 16:10, against
+the 8 bit shot boxed down (the means include Real-ESRGAN's own
+detail):
+
+| Shot | Mean | Off by more than 64 |
+|---|---|---|
+| scene 5 | 8.8 | 0.05 % |
+| scene 5, gamma 4 / 8 | 8.9 / 9.0 | 0.05 % |
+| scene 5, the first talk (portraits HD) | 8.4 | 0.05 % |
+| scene 9, a talk | 8.3 | 0.07 % |
+| scene 7 | 17.7 | 1.4 % (the pack's tone; the palette is the same) |
+
+What still falls back to the filter (`SANITARIUM_HD_TINT=1` on scenes
+5 to 17 and talks):
+
+- **Scenes 12 and 13, all of them.** The pack makes their graphics under
+  the scene's palette (WorldStats +0x60: 0x800C0014, 0x800D0014), but
+  the game shows the player's area palette (`world_scene_palette`):
+  0x800C018F in scene 12 (RMS 27.8 from 0x800C0014), another in scene
+  13 (19.5). The portraits of scene 12 are 0x800C0014 in the pack too.
+  The pack needs the palette that is shown.
+- Scene 7's 0x80070163 graphics (an icon of the talks) are not shown
+  under it either.
+- By design: the fonts (blocks), the extension strips, the focus icons,
+  the movies.
 
 ## Checked
 
@@ -166,7 +207,6 @@ each HD shot boxed down by 2 against the 8 bit shot, the mean of
 |---|---|---|
 | scene 5, 16:10 / 16:9 / 4:3 | 3.1 / 3.1 / 2.5 | 0 % |
 | scene 5, camera moved | 2.7 | 0 % |
-| scene 5, gamma 4 / 8 | 3.7 / 4.7 | 0.01 % / 0.10 % |
 | scene 5, a conversation (the box, the matte) | 3.5 .. 4.1 | 0.1 % |
 | the fisherman puzzle | 5.4 | 0.01 % |
 | the main menu / the credits | 1.4 / 0.4 | 0.04 % / 0 % |

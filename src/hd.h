@@ -96,7 +96,13 @@ void hd_reset(void);
 /* A draw: `kind` of pack entry `entry`, its frame's top left corner at
  * (ox, oy) in the view, `fw` wide, mirrored or not, through translucency
  * table `table` or -1. Returns its number for the records (never 0). */
-u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int table);
+u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int table, u32 mask);
+
+/* A mask for an image drawn from processed 8 bit pixels (`pixels`, w x
+ * h, colour 0 left out, such as the portraits without their backdrop):
+ * the image's alpha becomes theirs at 2x, softened by about a pixel.
+ * Returns the handle for hd_op, 0 when none could be made. */
+u32 hd_mask(int entry, const u8 *pixels, int w, int h);
 
 /* Whether the image of draw `op` has alpha. */
 int hd_op_alpha(u16 op);
@@ -107,6 +113,9 @@ int hd_op_covers(u16 op, int x, int y);
 
 /* The last palette loaded, noted for SANITARIUM_HD_LOG. */
 void hd_note_palette(resource_id id);
+
+/* A frame drawn that the pack lacks (logged with SAN_DEBUG). */
+void hd_note_missing(resource_id id, int frame);
 
 /* Notes a frame drawn, for SANITARIUM_HD_LOG (see hd.c). */
 void hd_log_draw(resource_id id, int frame, int width, int height);

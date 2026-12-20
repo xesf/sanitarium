@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <time.h>
 
 #include "graphic.h"
@@ -29,10 +30,83 @@ struct op {
     s16 table;
     int entry;
     int ox, oy, fw;
+    u32 mask;           /* hd_mask's handle, or 0 */
 };
 
+/* Masks at 2x made from processed 8 bit pixels (hd_mask): a few, each
+ * named by a handle of its slot and a count, so that a record whose
+ * mask was replaced falls back. */
+#define MASKS 8
+#define MASK_SLOT_BITS 8
+
+static struct {
+    int entry;
+    u32 hash;
+    u32 count;
+    int width, height;  /* at 2x */
+    u8 *alpha;
+} s_masks[MASKS];
+static int s_mask_next;
+static u32 s_mask_count;
+
+static const u8 *mask_of(u32 handle, int *width)
+{
+    int slot = (int)(handle & ((1u << MASK_SLOT_BITS) - 1)) - 1;
+
+    if (handle == 0 || slot < 0 || slot >= MASKS || s_masks[slot].alpha == NULL
+        || s_masks[slot].count != handle >> MASK_SLOT_BITS) {
+        return NULL;
+    }
+    *width = s_masks[slot].width;
+    return s_masks[slot].alpha;
+}
+
+u32 hd_mask(int entry, const u8 *pixels, int w, int h)
+{
+    u32 hash = 2166136261u;
+    int i, j, slot;
+    u8 *alpha;
+
+    for (i = 0; i < w * h; i++) {
+        hash = (hash ^ (pixels[i] != 0)) * 16777619u;
+    }
+    for (i = 0; i < MASKS; i++) {
+        if (s_masks[i].alpha != NULL && s_masks[i].entry == entry && s_masks[i].hash == hash
+            && s_masks[i].width == HD_SCALE * w && s_masks[i].height == HD_SCALE * h) {
+            return (s_masks[i].count << MASK_SLOT_BITS) | (u32)(i + 1);
+        }
+    }
+    slot = s_mask_next;
+    s_mask_next = (s_mask_next + 1) % MASKS;
+    alpha = malloc((size_t)(HD_SCALE * w) * (size_t)(HD_SCALE * h));
+    if (alpha == NULL) {
+        return 0;
+    }
+    free(s_masks[slot].alpha);
+    s_masks[slot].alpha = alpha;
+    s_masks[slot].entry = entry;
+    s_masks[slot].hash = hash;
+    s_masks[slot].width = HD_SCALE * w;
+    s_masks[slot].height = HD_SCALE * h;
+    s_masks[slot].count = ++s_mask_count & 0xFFFFFF;
+    /* Each 2x pixel: the bilinear mix (9, 3, 3, 1) of its pixel and the
+     * three nearest, outside the frame see-through: an edge of about one
+     * pixel at 2x. */
+    for (j = 0; j < HD_SCALE * h; j++) {
+        int y = j / HD_SCALE, ny = y + (j & 1 ? 1 : -1);
+
+        for (i = 0; i < HD_SCALE * w; i++) {
+            int x = i / HD_SCALE, nx = x + (i & 1 ? 1 : -1);
+#define ON(xx, yy) ((xx) >= 0 && (yy) >= 0 && (xx) < w && (yy) < h && pixels[(yy) * w + (xx)] != 0)
+            int v = 9 * ON(x, y) + 3 * ON(nx, y) + 3 * ON(x, ny) + ON(nx, ny);
+#undef ON
+            alpha[(size_t)j * (size_t)(HD_SCALE * w) + (size_t)i] = (u8)(v * 255 / 16);
+        }
+    }
+    return (s_masks[slot].count << MASK_SLOT_BITS) | (u32)(slot + 1);
+}
+
 static int s_on;
-static void nearest_free(void);
 static u32 *s_frame;
 static struct op s_ops[OPS_MAX + 1];
 static int s_op_count;          /* used: 1 .. s_op_count */
@@ -69,7 +143,14 @@ void hd_shutdown(void)
     free(s_frame);
     s_frame = NULL;
     s_on = 0;
-    nearest_free();
+    {
+        int i;
+
+        for (i = 0; i < MASKS; i++) {
+            free(s_masks[i].alpha);
+            s_masks[i].alpha = NULL;
+        }
+    }
 }
 
 static void ops_clear(void)
@@ -114,7 +195,7 @@ static u32 op_hash(const struct op *o)
 
     h ^= (u32)o->entry * 0x85EBCA77u;
     h ^= (u32)o->ox * 0xC2B2AE3Du + (u32)o->oy * 0x27D4EB2Fu;
-    h ^= (u32)o->fw * 0x165667B1u + (u32)o->table * 0x9E3779B9u + o->mirror;
+    h ^= (u32)o->fw * 0x165667B1u + (u32)o->table * 0x9E3779B9u + o->mirror + o->mask * 0x27D4EB2Fu;
     h ^= h >> 15;
     return h & (OPS_HASH - 1);
 }
@@ -122,7 +203,8 @@ static u32 op_hash(const struct op *o)
 static int op_same(const struct op *a, const struct op *b)
 {
     return a->kind == b->kind && a->mirror == b->mirror && a->table == b->table
-           && a->entry == b->entry && a->ox == b->ox && a->oy == b->oy && a->fw == b->fw;
+           && a->entry == b->entry && a->ox == b->ox && a->oy == b->oy && a->fw == b->fw
+           && a->mask == b->mask;
 }
 
 static void hash_insert(int n)
@@ -215,7 +297,19 @@ void hd_log_draw(resource_id id, int frame, int width, int height)
     }
 }
 
-u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int table)
+void hd_note_missing(resource_id id, int frame)
+{
+    static u32 seen[256];
+    u32 key = (id * 0x9E3779B1u) ^ (u32)frame;
+
+    if (seen[key % 256] == key + 1) {
+        return;
+    }
+    seen[key % 256] = key + 1;
+    san_log("HD: no image for %08X frame %d\n", (unsigned)id, frame);
+}
+
+u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int table, u32 mask)
 {
     struct op o;
     u32 h;
@@ -228,6 +322,7 @@ u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int 
     o.fw = kind == HD_IMAGE ? fw : 0;
     o.mirror = (u8)(kind == HD_IMAGE && mirror);
     o.table = (s16)(kind == HD_IMAGE || kind == HD_FLAT_TRANS ? table : -1);
+    o.mask = kind == HD_IMAGE ? mask : 0;
     h = op_hash(&o);
     while (s_op_hash[h] != 0) {
         if (op_same(&s_ops[s_op_hash[h]], &o)) {
@@ -250,7 +345,8 @@ int hd_op_alpha(u16 op)
 {
     struct hd_image img;
 
-    return s_ops[op].kind == HD_IMAGE && hd_pack_image(s_ops[op].entry, &img) && img.alpha;
+    return s_ops[op].kind == HD_IMAGE && hd_pack_image(s_ops[op].entry, &img)
+           && (img.alpha || s_ops[op].mask != 0);
 }
 
 int hd_op_covers(u16 op, int x, int y)
@@ -272,7 +368,16 @@ int hd_op_covers(u16 op, int x, int y)
     }
     for (j = 0; j < HD_SCALE; j++) {
         for (i = 0; i < HD_SCALE; i++) {
-            if (img.pixels[(size_t)(iy + j) * (size_t)img.width + (size_t)(ix + i)] >> 24) {
+            size_t at = (size_t)(iy + j) * (size_t)img.width + (size_t)(ix + i);
+
+            if (o->mask != 0) {
+                int mw;
+                const u8 *m = mask_of(o->mask, &mw);
+
+                if (m != NULL && m[at] != 0 && (img.pixels[at] >> 24) != 0) {
+                    return 1;
+                }
+            } else if (img.pixels[at] >> 24) {
                 return 1;
             }
         }
@@ -284,36 +389,40 @@ int hd_op_covers(u16 op, int x, int y)
 /* Palette transforms                                                  */
 
 /* How the colours of an image made under one palette look under the
- * palette now: the affine map (3 x 3 and an offset) that best takes the
- * entries of the one onto the other, by least squares. It is exact for
- * the game's effects, which are all affine in RGB: fades to black or to a
- * colour, a fade between a palette and its grey (the matte), the grey
- * palette; the gamma levels and the flash palettes are close. A palette
- * that no such map fits (the image's palette is not the one shown) gives
- * no transform, and the image is not used. */
+ * palette now. The HD pixel P stands where the frame has index c, made
+ * from the entry's colour base[c]: it becomes
+ *
+ *   shown[c] + M (P - base[c])
+ *
+ * the colour the game shows there now, with the HD detail mapped by M,
+ * the linear part of the affine map (least squares over the entries the
+ * palette sets) that takes the image's palette to the one shown. That is
+ * exact on every pixel's own colour whatever the palette now (fades,
+ * the matte's grey, gamma, flashes, a palette that replaced some
+ * entries), and M carries the detail through the game's effects, which
+ * are affine in RGB but the gamma. When the map fits badly (the shown
+ * palette is not one of those effects of the image's), M is the
+ * identity. A pixel without its index (a soft edge past the frame) takes
+ * the whole affine map. */
 enum xform_kind {
-    XFORM_NONE,         /* no fit: do not use the image */
+    XFORM_NONE,         /* not made under this palette: not used */
     XFORM_IDENTITY,
-    XFORM_LUT,          /* each channel on its own */
+    XFORM_LUT,          /* M diagonal: each channel on its own */
     XFORM_MATRIX
 };
 
 struct xform {
     enum xform_kind kind;
-    u8 lut[3][256];
-    s32 m[3][4];        /* 16.16 */
-    /* What the affine map leaves (the gamma levels brighten each entry
-     * by its own brightest channel): per entry of the image's palette,
-     * the palette now less the map of it, added to each pixel by its
-     * nearest entry. Exact on the palette's own colours. */
-    const u8 *nearest;  /* NULL: none needed */
-    s16 residual[256][3];
+    s16 lut[3][256];    /* XFORM_LUT: M's diagonal times each value */
+    s32 m[3][3];        /* XFORM_MATRIX: 16.16 */
+    s16 offset[3];      /* the map's offset, for pixels without an index */
+    s16 target[256][3]; /* shown[c] - M base[c] */
 };
 
-static u32 xform_apply(const struct xform *x, u32 c);
-
 #define XFORM_SLOTS 16
-#define FIT_RMS_MAX 32.0    /* of 255: past this the palettes are unrelated */
+#define FIT_GOOD 8.0        /* RMS of 255: past this M is the identity */
+#define FIT_REJECT 12.0     /* past this the image's palette is not one the
+                             * palette shown was made from: not used */
 #define FIT_CROSS_MAX 0.004 /* off-diagonal terms below this: per channel */
 
 static struct {
@@ -325,74 +434,6 @@ static int s_xform_next;
 static u32 s_generation = 1;    /* changes with the palette shown */
 static u8 s_shown[256 * 3];
 static u32 s_pal[256];          /* the palette shown, 0x00RRGGBB */
-
-/* The nearest entry of a palette to each colour, on a grid of
- * NEAREST_BITS a channel; kept for a few palettes (they never change). */
-#define NEAREST_BITS 6
-#define NEAREST_CELLS (1 << (3 * NEAREST_BITS))
-#define NEAREST_SLOTS 4
-#define RESIDUAL_MIN 2      /* of 255: below this the map alone is used */
-
-static struct {
-    resource_id palette;
-    u8 *grid;
-} s_nearest[NEAREST_SLOTS];
-static int s_nearest_next;
-
-static void nearest_free(void)
-{
-    int i;
-
-    for (i = 0; i < NEAREST_SLOTS; i++) {
-        free(s_nearest[i].grid);
-        s_nearest[i].grid = NULL;
-    }
-}
-
-static const u8 *nearest_of(resource_id palette, const u8 *base, const u8 *used)
-{
-    int i, cell, slot;
-    u8 *grid;
-
-    for (i = 0; i < NEAREST_SLOTS; i++) {
-        if (s_nearest[i].grid != NULL && s_nearest[i].palette == palette) {
-            return s_nearest[i].grid;
-        }
-    }
-    slot = s_nearest_next;
-    s_nearest_next = (s_nearest_next + 1) % NEAREST_SLOTS;
-    grid = s_nearest[slot].grid != NULL ? s_nearest[slot].grid : malloc(NEAREST_CELLS);
-    if (grid == NULL) {
-        return NULL;
-    }
-    s_nearest[slot].grid = grid;
-    s_nearest[slot].palette = palette;
-    for (cell = 0; cell < NEAREST_CELLS; cell++) {
-        int r = ((cell >> (2 * NEAREST_BITS)) << (8 - NEAREST_BITS)) + (1 << (7 - NEAREST_BITS));
-        int g = (((cell >> NEAREST_BITS) & ((1 << NEAREST_BITS) - 1)) << (8 - NEAREST_BITS))
-                + (1 << (7 - NEAREST_BITS));
-        int b = ((cell & ((1 << NEAREST_BITS) - 1)) << (8 - NEAREST_BITS)) + (1 << (7 - NEAREST_BITS));
-        int best = 0, best_d = 1 << 30;
-
-        for (i = 0; i < 256; i++) {
-            int dr, dg, db, d;
-
-            if (!used[i]) {
-                continue;
-            }
-            dr = r - base[3 * i];
-            dg = g - base[3 * i + 1];
-            db = b - base[3 * i + 2];
-            d = dr * dr + dg * dg + db * db;
-            if (d < best_d) {
-                best_d = d;
-                best = i;
-            }
-        }
-        grid[cell] = (u8)best;
-    }
-    return grid;
-}
 
 /* Solves the n x n system a x = b (n <= 4) in place; returns 0 when it
  * is singular. */
@@ -441,25 +482,16 @@ static int solve(double a[4][4], double b[4], int n)
     return 1;
 }
 
-static u8 clamp_u8(double v)
-{
-    return (u8)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5);
-}
-
 static void fit_xform(resource_id palette, struct xform *x)
 {
     u8 base[256 * 3];
     u8 used[256];
     int count, first, i, c, k, j, same = 1, cross = 0;
     double ata[4][4], m[3][4], err = 0;
-    int n = 0;
+    int n = 0, fitted = 1;
 
-    x->kind = XFORM_NONE;
-    if (palette == 0) {
-        x->kind = XFORM_IDENTITY;
-        return;
-    }
-    if (graphic_palette_data(palette, &count, &first) == NULL) {
+    x->kind = XFORM_IDENTITY;
+    if (palette == 0 || graphic_palette_data(palette, &count, &first) == NULL) {
         return;
     }
     memset(base, 0, sizeof(base));
@@ -475,7 +507,6 @@ static void fit_xform(resource_id palette, struct xform *x)
         }
     }
     if (same) {
-        x->kind = XFORM_IDENTITY;
         return;
     }
     memset(ata, 0, sizeof(ata));
@@ -499,7 +530,7 @@ static void fit_xform(resource_id palette, struct xform *x)
     for (j = 0; j < 3; j++) {
         ata[j][j] += 1e-3;      /* steadies a palette with few colours */
     }
-    for (c = 0; c < 3; c++) {
+    for (c = 0; c < 3 && fitted; c++) {
         double a[4][4], b[4] = { 0, 0, 0, 0 };
 
         memcpy(a, ata, sizeof(a));
@@ -513,69 +544,71 @@ static void fit_xform(resource_id palette, struct xform *x)
                 b[3] += t;
             }
         }
-        if (!solve(a, b, 4)) {
-            return;
-        }
+        fitted = solve(a, b, 4);
         for (k = 0; k < 4; k++) {
             m[c][k] = b[k];
         }
     }
-    for (i = 0; i < 256; i++) {
-        if (used[i]) {
-            for (c = 0; c < 3; c++) {
-                double d = m[c][0] * base[3 * i] + m[c][1] * base[3 * i + 1] + m[c][2] * base[3 * i + 2]
-                           + m[c][3] - s_shown[3 * i + c];
+    if (fitted) {
+        for (i = 0; i < 256; i++) {
+            if (used[i]) {
+                for (c = 0; c < 3; c++) {
+                    double d = m[c][0] * base[3 * i] + m[c][1] * base[3 * i + 1]
+                               + m[c][2] * base[3 * i + 2] + m[c][3] - s_shown[3 * i + c];
 
-                err += d * d;
+                    err += d * d;
+                }
             }
         }
     }
-    if (n == 0 || err / (3.0 * n) > FIT_RMS_MAX * FIT_RMS_MAX) {
+    if (fitted && n > 0 && err / (3.0 * n) > FIT_REJECT * FIT_REJECT) {
+        /* Another palette than the image's (a scene's area palette over
+         * its main one): the pixels' colours change unrelatedly, and the
+         * frame's dithering turns the per index terms into noise (tried:
+         * the change averaged over the neighbours still shifted hues).
+         * The image is left out and the frame filtered. */
+        san_log("HD: palette %08X is not the one shown (rms %.1f): filtered\n", (unsigned)palette,
+                sqrt(err / (3.0 * n)));
+        x->kind = XFORM_NONE;
         return;
     }
+    if (!fitted || n == 0 || err / (3.0 * n) > FIT_GOOD * FIT_GOOD) {
+        memset(m, 0, sizeof(m));
+        m[0][0] = m[1][1] = m[2][2] = 1;
+    }
+    san_log("HD: palette %08X onto the palette shown: rms %.1f%s\n", (unsigned)palette,
+            n > 0 ? sqrt(err / (3.0 * n)) : 0.0, m[0][3] == 0 && m[0][0] == 1 ? " (identity)" : "");
     for (c = 0; c < 3; c++) {
         for (k = 0; k < 3; k++) {
             if (k != c && (m[c][k] > FIT_CROSS_MAX || m[c][k] < -FIT_CROSS_MAX)) {
                 cross = 1;
             }
         }
+        x->offset[c] = (s16)(m[c][3] < 0 ? m[c][3] - 0.5 : m[c][3] + 0.5);
     }
-    x->nearest = NULL;
     if (!cross) {
         x->kind = XFORM_LUT;
         for (c = 0; c < 3; c++) {
             for (i = 0; i < 256; i++) {
-                x->lut[c][i] = clamp_u8(m[c][c] * i + m[c][3]);
+                double v = m[c][c] * i;
+
+                x->lut[c][i] = (s16)(v < 0 ? v - 0.5 : v + 0.5);
             }
         }
     } else {
         x->kind = XFORM_MATRIX;
         for (c = 0; c < 3; c++) {
-            for (k = 0; k < 4; k++) {
+            for (k = 0; k < 3; k++) {
                 x->m[c][k] = (s32)(m[c][k] * 65536.0 + (m[c][k] < 0 ? -0.5 : 0.5));
             }
         }
     }
-    {
-        int worst = 0;
+    for (i = 0; i < 256; i++) {
+        for (c = 0; c < 3; c++) {
+            double v = m[c][0] * base[3 * i] + m[c][1] * base[3 * i + 1] + m[c][2] * base[3 * i + 2];
 
-        memset(x->residual, 0, sizeof(x->residual));
-        for (i = 0; i < 256; i++) {
-            u32 mapped;
-
-            if (!used[i]) {
-                continue;
-            }
-            mapped = xform_apply(x, ((u32)base[3 * i] << 16) | ((u32)base[3 * i + 1] << 8) | base[3 * i + 2]);
-            for (c = 0; c < 3; c++) {
-                int d = (int)s_shown[3 * i + c] - (int)((mapped >> (16 - 8 * c)) & 0xFF);
-
-                x->residual[i][c] = (s16)d;
-                worst = SAN_MAX(worst, d < 0 ? -d : d);
-            }
-        }
-        if (worst > RESIDUAL_MIN) {
-            x->nearest = nearest_of(palette, base, used);
+            v = used[i] ? s_shown[3 * i + c] - v : m[c][3];
+            x->target[i][c] = (s16)(v < 0 ? v - 0.5 : v + 0.5);
         }
     }
 }
@@ -597,34 +630,30 @@ static const struct xform *xform_of(resource_id palette)
     return &s_xforms[i].x;
 }
 
-static u32 xform_apply(const struct xform *x, u32 c)
+/* HD pixel `c` (0xAARRGGBB) where the frame has index `index`, -1 for
+ * none. */
+static u32 xform_apply(const struct xform *x, u32 c, int index)
 {
     int r = (int)((c >> 16) & 0xFF), g = (int)((c >> 8) & 0xFF), b = (int)(c & 0xFF);
+    const s16 *add = index >= 0 ? x->target[index] : x->offset;
     s32 o[3];
     int k;
 
+    if (x->kind == XFORM_IDENTITY || x->kind == XFORM_NONE) {
+        return c;
+    }
     if (x->kind == XFORM_LUT) {
         o[0] = x->lut[0][r];
         o[1] = x->lut[1][g];
         o[2] = x->lut[2][b];
-    } else if (x->kind == XFORM_MATRIX) {
-        for (k = 0; k < 3; k++) {
-            s32 v = (x->m[k][0] * r + x->m[k][1] * g + x->m[k][2] * b + x->m[k][3]) >> 16;
-
-            o[k] = v < 0 ? 0 : v > 255 ? 255 : v;
-        }
     } else {
-        return c;
-    }
-    if (x->nearest != NULL) {
-        const s16 *d = x->residual[x->nearest[((r >> (8 - NEAREST_BITS)) << (2 * NEAREST_BITS))
-                                              | ((g >> (8 - NEAREST_BITS)) << NEAREST_BITS)
-                                              | (b >> (8 - NEAREST_BITS))]];
-
         for (k = 0; k < 3; k++) {
-            o[k] += d[k];
-            o[k] = o[k] < 0 ? 0 : o[k] > 255 ? 255 : o[k];
+            o[k] = (x->m[k][0] * r + x->m[k][1] * g + x->m[k][2] * b + 32768) >> 16;
         }
+    }
+    for (k = 0; k < 3; k++) {
+        o[k] += add[k];
+        o[k] = o[k] < 0 ? 0 : o[k] > 255 ? 255 : o[k];
     }
     return (c & 0xFF000000u) | ((u32)o[0] << 16) | ((u32)o[1] << 8) | (u32)o[2];
 }
@@ -832,6 +861,7 @@ static void filter(int bx, int by, u32 *o0, u32 *o1)
 struct ready {
     u16 op;
     int ok;
+    const u8 *mask;     /* its alpha at 2x, or NULL */
     struct hd_image img;
     const struct xform *x;
     const struct blend *bl;
@@ -844,14 +874,21 @@ static void ready_op(struct ready *r, u16 op)
     r->op = op;
     r->ok = 0;
     r->bl = NULL;
+    r->mask = NULL;
     if (o->kind == HD_IMAGE) {
+        int mw;
+
         if (!hd_pack_image(o->entry, &r->img)) {
+            return;
+        }
+        if (o->mask != 0 && ((r->mask = mask_of(o->mask, &mw)) == NULL || mw != r->img.width)) {
             return;
         }
         r->x = xform_of(r->img.palette);
         if (r->x->kind == XFORM_NONE) {
             return;
         }
+
     }
     if (o->table >= 0) {
         r->bl = blend_of(o->table);
@@ -864,7 +901,7 @@ static void ready_op(struct ready *r, u16 op)
 
 /* The image's pixel for sub-pixel (i, j) of view pixel (x, y), or 0 with
  * alpha 0 outside it. */
-static u32 sample(const struct ready *r, int x, int y, int i, int j)
+static u32 sample(const struct ready *r, int x, int y, int i, int j, int index)
 {
     const struct op *o = &s_ops[r->op];
     int ix = HD_SCALE * (x - o->ox) + i, iy = HD_SCALE * (y - o->oy) + j;
@@ -875,7 +912,22 @@ static u32 sample(const struct ready *r, int x, int y, int i, int j)
     if (ix < 0 || iy < 0 || ix >= r->img.width || iy >= r->img.height) {
         return 0;
     }
-    return xform_apply(r->x, r->img.pixels[(size_t)iy * (size_t)r->img.width + (size_t)ix]);
+    {
+        size_t at = (size_t)iy * (size_t)r->img.width + (size_t)ix;
+        u32 c;
+
+        /* Colour 0 of an image with a colour key is no colour of its:
+         * the soft edge past the frame (hd_op_covers). */
+        if (index == 0 && (r->img.alpha || r->mask != NULL)) {
+            index = -1;
+        }
+        c = xform_apply(r->x, r->img.pixels[at], index);
+
+        if (r->mask != NULL) {
+            c = (c & 0xFFFFFFu) | ((((c >> 24) * r->mask[at] + 127) / 255) << 24);
+        }
+        return c;
+    }
 }
 
 static int s_time_us, s_time_count;
@@ -953,12 +1005,12 @@ void hd_compose(void)
                 }
                 continue;
             }
-            if (o->kind == HD_IMAGE && top.bl == NULL && !top.img.alpha) {
+            if (o->kind == HD_IMAGE && top.bl == NULL && !top.img.alpha && top.mask == NULL) {
                 /* The usual case: an opaque image. */
-                o0[0] = sample(&top, x, by, 0, 0) & 0xFFFFFFu;
-                o0[1] = sample(&top, x, by, 1, 0) & 0xFFFFFFu;
-                o1[0] = sample(&top, x, by, 0, 1) & 0xFFFFFFu;
-                o1[1] = sample(&top, x, by, 1, 1) & 0xFFFFFFu;
+                o0[0] = sample(&top, x, by, 0, 0, l->src[at]) & 0xFFFFFFu;
+                o0[1] = sample(&top, x, by, 1, 0, l->src[at]) & 0xFFFFFFu;
+                o1[0] = sample(&top, x, by, 0, 1, l->src[at]) & 0xFFFFFFu;
+                o1[1] = sample(&top, x, by, 1, 1, l->src[at]) & 0xFFFFFFu;
                 continue;
             }
             {
@@ -978,12 +1030,12 @@ void hd_compose(void)
                     u32 below = flat_under, above;
 
                     if (u != 0 && under.ok && s_ops[u].kind == HD_IMAGE) {
-                        below = over(sample(&under, x, by, si, sj), flat_under);
+                        below = over(sample(&under, x, by, si, sj, l->under_index[at]), flat_under);
                     }
                     if (o->kind == HD_FLAT_TRANS) {
                         above = s_pal[l->src[at]] | 0xFF000000u;
                     } else {
-                        above = sample(&top, x, by, si, sj);
+                        above = sample(&top, x, by, si, sj, l->src[at]);
                     }
                     if (top.bl != NULL) {
                         above = (above & 0xFF000000u) | blend_apply(top.bl, above, below);
