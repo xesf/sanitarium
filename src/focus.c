@@ -34,7 +34,10 @@ static struct {
     int anchor_x, anchor_y; /* where the player stood then */
     int marking;            /* the hotspots are shown */
     int scene;
-} s_focus = { -1, 0, 0, 0, 0, 0, 0 };
+    int used;               /* used with A: kept until he is steered or
+                             * another is chosen */
+    int hidden;             /* kept while a script runs, not drawn */
+} s_focus = { -1, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 /* A push of the stick or the d-pad: which way, what was in focus then,
  * and where and when he began to walk that way. */
@@ -53,7 +56,24 @@ void focus_reset(void)
     s_focus.index = -1;
     s_focus.manual = 0;
     s_focus.marking = 0;
+    s_focus.used = 0;
+    s_focus.hidden = 0;
     s_push.active = 0;
+}
+
+/* Not in the original: while the game holds the player (a script, the
+ * matte), the hotspot just used stays in focus, hidden, so that when he
+ * is free again the focus is where it was: what he used, not the best
+ * one from where the action left him. Otherwise the focus is dropped. */
+void focus_hold(void)
+{
+    if (s_focus.used && s_focus.index >= 0) {
+        s_focus.hidden = 1;
+        s_focus.marking = 0;
+        s_push.active = 0;
+    } else {
+        focus_reset();
+    }
 }
 
 int focus_current(int *type)
@@ -121,6 +141,7 @@ static void set_focus(int i, int manual)
     s_focus.index = i >= 0 ? s_spots[i].index : -1;
     s_focus.type = i >= 0 ? s_spots[i].type : 0;
     s_focus.manual = manual && i >= 0;
+    s_focus.used = 0;
     player_feet(&s_focus.anchor_x, &s_focus.anchor_y);
 }
 
@@ -149,6 +170,9 @@ static void choose(int px, int py, int dir, int moving)
 {
     int best, cur = find(s_focus.index, s_focus.type);
 
+    if (s_focus.used && cur >= 0 && !moving) {
+        return;     /* what he used, until he is steered */
+    }
     if (s_focus.manual && cur >= 0
         && distance(px - s_focus.anchor_x, py - s_focus.anchor_y) < (moving ? PUSH_STILL : LEAVE_MANUAL)) {
         return;
@@ -368,9 +392,10 @@ int focus_update(void)
     g_world.item_focus = -1;
     s_count = 0;
     if (status == ACTOR_STATUS_DISABLED || g_world.matte > 0) {
-        s_focus.index = -1;
+        focus_hold();
         return 0;
     }
+    s_focus.hidden = 0;
     if (input_pressed(INPUT_INVENTORY) && world_toggle_inventory()) {
         g_world.item_focus = 0;
         return 1;
@@ -404,8 +429,12 @@ int focus_update(void)
     if (find(s_focus.index, s_focus.type) < 0) {
         s_focus.index = -1;
     }
+    if (find(s_focus.index, s_focus.type) < 0) {
+        s_focus.used = 0;
+    }
     if (input_pressed(INPUT_CONFIRM) && s_focus.index >= 0) {
         world_use_hotspot(s_focus.index, s_focus.type);
+        s_focus.used = 1;
     }
     return s_focus.marking;
 }
@@ -620,6 +649,9 @@ void focus_draw(void)
 {
     int i, cur = find(s_focus.index, s_focus.type);
 
+    if (s_focus.hidden) {
+        return;
+    }
     if (s_focus.marking) {
         for (i = 0; i < s_count; i++) {
             if (i != cur) {

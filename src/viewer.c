@@ -567,7 +567,7 @@ static void viewer_update(struct viewer *v)
         }
         blocked = 1;
     } else if (!menu && (gated = viewer_gate()) != 0) {
-        focus_reset();
+        focus_hold();
     } else if (!menu && !input_pointer_mode()) {
         blocked = focus_update();
     } else if (input_pointer_mode()) {
@@ -1061,7 +1061,7 @@ int viewer_run(const struct viewer_options *opt)
                     int gated = viewer_gate();
 
                     if (gated) {
-                        focus_reset();
+                        focus_hold();
                         if (g_input.pressed) {
                             printf("frame %u: buttons dropped (%s)\n", (unsigned)g_world.frames,
                                    script_line_cut() ? "the line stops"

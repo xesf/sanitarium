@@ -17,6 +17,8 @@ void focus_draw(void);
 
 /* Forget the focus (a new scene, back to the pointer). */
 void focus_reset(void);
+/* While the game holds the player: the hotspot just used is kept. */
+void focus_hold(void);
 
 /* The hotspot in focus: its index and hit type, or -1. */
 int focus_current(int *type);
