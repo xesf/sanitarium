@@ -709,8 +709,14 @@ void platform_audio_unlock(void)
 
 u32 platform_ticks(void)
 {
-    uint64_t elapsed = mach_absolute_time() - s_start;
+    uint64_t elapsed;
 
+    if (s_timebase.denom == 0) {
+        /* Before the window (a headless --shot): start the clock now. */
+        mach_timebase_info(&s_timebase);
+        s_start = mach_absolute_time();
+    }
+    elapsed = mach_absolute_time() - s_start;
     return (u32)(elapsed * s_timebase.numer / s_timebase.denom / 1000000u);
 }
 

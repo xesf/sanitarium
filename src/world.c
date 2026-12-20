@@ -1290,14 +1290,16 @@ int world_direction(int x1, int y1, int x2, int y2)
     if (dx == 0) {
         angle = 90;
     } else {
-        s32 index = (s32)(((u32)dy << 8)) / dx;
+        /* Unsigned, as the original divides (div): dy << 8 drops its top
+         * bits for a rise of 128 or more, but never turns negative. */
+        u32 index = ((u32)dy << 8) / (u32)dx;
 
         if (index < 256) {
             angle = angle_table[0][index];
-        } else if ((u32)index < 4096) {
-            angle = angle_table[1][(u32)index >> 4];
-        } else if ((u32)index < 65536) {
-            angle = angle_table[2][(u32)index >> 8];
+        } else if (index < 4096) {
+            angle = angle_table[1][index >> 4];
+        } else if (index < 65536) {
+            angle = angle_table[2][index >> 8];
         } else {
             angle = 90;
         }
