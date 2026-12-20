@@ -17,6 +17,7 @@
 #include "encounter.h"
 #include "game.h"
 #include "graphic.h"
+#include "hd.h"
 #include "input.h"
 #include "platform.h"
 #include "resource.h"
@@ -1729,6 +1730,13 @@ void encounter_draw(void)
             break;
         }
         case OP_CROSSFADE:
+            if (!hd_enabled()) {
+                /* Not in the original's default: without HD the box is
+                 * drawn opaque, black, as the original does at the
+                 * lowest performance settings (cfgPerformance <= 1). */
+                screen_draw(o->id, o->frame, ox + o->x, o->y, 0);
+                break;
+            }
             /* The scene's background under the box: the camera's pixel
              * at the view's top left, less the view's own offset. */
             screen_draw_crossfade(o->id, o->frame, ox + o->x, o->y, o->under,

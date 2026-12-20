@@ -459,7 +459,8 @@ placed by the machine code (queue at 0x543428):
 - The keyword list: 3 columns 145 apart, 8 rows 16 apart, from the
   right of the player's portrait plus the arrow's width.
 - The box cross-fades with the scene's background (cfgPerformance > 1,
-  the default 4), not with the actors.
+  the default 4), not with the actors. Here it does so only in HD;
+  without HD it is drawn opaque, as at cfgPerformance <= 1.
 - "Goodbye" is compared with the keyword's text (English data); other
   languages would mark it chosen.
 
