@@ -1641,6 +1641,14 @@ enum menu_request menu_frame(u32 now, int *arg)
         s.px = g_input.pointer_x - g_screen.origin_x;
         s.py = g_input.pointer_y;
     }
+    if (input_pressed(INPUT_TOGGLE_ASPECT) && s.screen != MENU_KEYBOARD) {
+        /* Not in the original: the view toggle, as in the game; not where
+         * a key is being chosen. The screen is drawn again below. */
+        screen_cycle_view();
+        if (input_pointer_mode() && g_input.pointer_inside) {
+            s.px = g_input.pointer_x - g_screen.origin_x;
+        }
+    }
     input();
     s.ticking = 0;
     if (now >= s.next_tick) {
