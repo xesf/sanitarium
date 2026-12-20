@@ -64,8 +64,9 @@ When the frame is shown (`hd_compose`, from `screen_present` and
   through the fading table of the one who does not speak.
 - **Anything else:** the 8 bit frame through the engine's own 2x filter.
   That is the graphics the pack lacks (the fonts, by design), the
-  extension strips, the focus icons, the movies (`movie.c` writes into
-  the frame), and any pixel some code writes straight into the frame:
+  extension strips, the focus icons, the movies without an HD file
+  (`movie.c` writes into the frame; see "Movies" for those with one),
+  and any pixel some code writes straight into the frame:
   its record no longer matches (`shadow`), so it falls back. Nothing the
   8 bit frame does not show can be shown.
 
@@ -122,6 +123,71 @@ whose size is not twice its frame's, or that does not decode, is left
 out and its graphic is filtered.
 
 The HD frame itself and the records take about 9 MB.
+
+## Movies
+
+The code is `src/hdmovie.c` (the `.hdm` file, see
+[hd.md](hd.md#movies)), `src/jpeg.c` (our own baseline JPEG decoder)
+and `movie.c`, with the picture in `hd.c`.
+
+`movie.c` plays the SMK exactly as before: its sound, its timing, the
+captions, the skip, and its 8 bit picture into the frame. When the HD
+mode is on and `data/HDMovies/MOVnnn.hdm` exists for the movie (with
+any frame count; a frame past its end is filtered), each frame shown
+also takes the HD file's frame of the same number:
+
+1. Right after the SMK frame is decoded, before the wait for its time,
+   its JPEG is read and decoded (`hd_movie_frame`). A frame that repeats
+   the one decoded last is not decoded again.
+2. The 8 bit picture is drawn as before, in the rectangle the movie
+   view gives (fit, original, lines or fill). The layer records of that
+   rectangle are dropped (`hd_forget`), so that only what is drawn after
+   it, the caption over the picture, holds pixels there.
+3. The caption is drawn as before: its text keeps its 2 x 2 blocks, the
+   bar under the picture its fill. The see-through box of a long
+   caption (`dim_rect`) is noted with `hd_dim_picture`, at the same 50 %.
+4. `hd_set_picture` gives the decoded frame and the rectangle to
+   `hd_compose`: each pixel of the rectangle that no draw holds takes
+   the picture at 2x, scaled bilinearly from 1280 x 640 to twice the
+   rectangle (exact at 1:1 in the original and lines views), darkened
+   in the box. In the original view the odd rows of the picture stay
+   black, as the 8 bit frame's scan lines.
+
+The movies' fades are palette changes in the SMK; the HD frames were
+made with each frame's palette, so they carry the fades. No other
+palette effect runs during a movie. Without the file, or with the mode
+off, nothing of this runs.
+
+`--movie=<n> --time=<ms> --hd --shot=<file>` writes the HD frame of a
+movie; only the frame shot is decoded.
+
+The decoder (`jpeg.c`, about 800 lines) reads sequential Huffman JPEG
+with 8 bit samples, grey or YCbCr at sampling factors 1 or 2 (4:4:4,
+4:2:2, 4:2:0), and restart markers; not progressive or arithmetic
+files. It decodes as libjpeg does by default: the integer IDCT of
+`jidctint.c`, the "fancy" triangle upsampling of the chroma, libjpeg's
+fixed point YCbCr to RGB. Against Pillow on the same files (4:2:0, 4:2:2,
+4:4:4, grey, restart markers every 37 blocks and every row, quality 50
+to 100, odd sizes from 1 x 1, noise, and real movie frames) it is
+exact: the largest difference is 0.
+
+Measured on an Apple M5 Pro (`SANITARIUM_HD_BENCH=1 sanitarium --movie=3
+--hd`, which prints the decoding time at the movie's end, and the
+present's every 100 frames), at 16:10 in the fit view:
+
+| | Time a frame |
+|---|---|
+| decoding a 1280 x 640 JPEG, MOV003 (107 KB a frame) | 3.0 ms, at most 4.5 |
+| decoding, MOV000 (67 KB) | 1.5 ms, at most 3.8 |
+| the composition with the picture | 2.0 ms |
+| the whole present (composition and CoreGraphics) | 2.9 ms |
+| the frame's time at 15 frames a second | 66.7 ms |
+
+Two frames a movie come late, at its start (the window's first
+frames). The decoding runs on the main thread before the wait for the
+frame's time: there is no need for a thread. The Steam Deck's Zen 2
+core is about 2.5 to 3 times slower: about 8 to 9 ms to decode and
+15 to 25 ms a frame in all, under half the budget.
 
 ## The backends
 
@@ -218,7 +284,7 @@ without `--hd` is byte for byte the same as before.
 
 ## Left to do
 
-- Movies are filtered; HD movies come through their own decoder.
+- HD movies exist for the first test set only (hd.md, "Movies").
 - The inventory ring was not caught in a shot (it draws through the
   same `screen_draw` as the other sprites).
 - The camera moves by whole 8 bit pixels: the HD frame scrolls by 2.

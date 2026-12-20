@@ -358,6 +358,109 @@ and by numbers (the tone shift in shadows, the flicker between frames).
 - Lanczos, with or without removing the dither first: no artifacts and
   no gain; the dither just gets bigger.
 
-The movies are not in the pack. The pilot's findings for them
-(Real-ESRGAN per frame with tone restore, stored as motion JPEG) are a
-separate step.
+The movies are not in the pack: they have files of their own, below.
+
+## Movies
+
+The HD movies, `data/HDMovies/MOVnnn.hdm`, hold every frame of a movie
+at twice the size the player sees: 1280 x 640 for the 640 x 320
+picture. They are made like the pack, on the owner's computer, and stay
+there (`data/` is never published). The engine plays the sound, the
+timing and the captions from the original SMK as before and takes each
+frame's picture from the HD file (see
+[hd-engine.md](hd-engine.md#movies)).
+
+### Making them
+
+```sh
+PY=.venv-outpaint/bin/python
+$PY tools/hd_movies.py run          # upscales into backup/hd-movies/
+$PY tools/hd_movies.py build        # writes data/HDMovies/MOVnnn.hdm
+$PY tools/hd_movies.py check        # parses them, decodes a few frames
+```
+
+`--movies 0,1,3` picks the movies; the default is the first test set
+below. `run` exports each movie's frames with the engine
+(`sanitarium --movie-frames=<n>:<folder>`, the indices and the palette
+each frame is shown with), then makes each frame:
+
+1. The 640 x 160 picture (shown with each line twice) is stretched to
+   640 x 320 with Lanczos in y only, so the model sees square pixels.
+   MOV000 is 640 x 320 already.
+2. Real-ESRGAN x4plus at 4x, on the whole frame (no tiles), in half
+   precision; an area filter down to 2x.
+3. The tone restore, as for the pack.
+4. A baseline JPEG, 4:2:0, quality 85, Huffman tables optimised
+   (Pillow), written to `backup/hd-movies/MOVnnn/NNNNN.jpg`.
+
+A frame already in the cache is not made again, so a stopped run goes
+on. A frame whose pixels and palette are the same as an earlier frame's
+is not made at all: it takes the earlier frame's JPEG (`same.txt`).
+The fades in the movies are palette changes in the SMK, so each frame
+is made with its own palette and the fades are in the JPEGs.
+
+### The first test set
+
+The movies of a new game, and of chapters 1 and 2: the logo and the
+opening (`Game_playIntro`, `viewer.c`), and the movies the scripts of
+scenes 5 and 6 play (opcode 0x2D, found by reading every script of
+SCN.005 and SCN.006). MOV011 does not exist.
+
+| Movie | Played by | Frames | Repeats | Size |
+|---|---|---|---|---|
+| MOV000 | the start: the logos (640 x 320, not interlaced) | 582 | 139 | 29.6 MB |
+| MOV001 | a new game: the opening | 883 | 219 | 53.9 MB |
+| MOV003 | scene 5, script 37: the angel, the end of chapter 1 | 965 | 28 | 100.2 MB |
+| MOV002 | scene 6, script 120 | 618 | 2 | 80.5 MB |
+| MOV004 | scene 6, scripts 23, 24, 106 (the children) | 154 | 1 | 18.3 MB |
+| MOV005 | scene 6, script 11 | 151 | 1 | 19.7 MB |
+| MOV006 | scene 6, script 44 (the cemetery) | 320 | 1 | 37.3 MB |
+| MOV007 | scene 6, scripts 23 .. 198 | 50 | 0 | 4.3 MB |
+| MOV008 | scene 6, scripts 23 .. 198 | 154 | 1 | 17.5 MB |
+| MOV009 | scene 6, scripts 23 .. 198 | 254 | 2 | 28.2 MB |
+| MOV010 | scene 6, scripts 108, 109 | 126 | 0 | 14.9 MB |
+| MOV012 | scene 6, script 149: the end of chapter 2 | 191 | 37 | 13.3 MB |
+| | | 4,448 | 431 | 418 MB |
+
+Scene 6 also plays MOV001 again (script 120). Movies that a talk plays
+(the encounters' opcode 23) were not looked for.
+
+On an Apple M5 Pro, with another job using the GPU, `run` took 106
+minutes for the 4,017 distinct frames: 1.6 to 2.4 s a frame (the pilot
+measured 1.05 s with the GPU free). The JPEGs are 67 to 131 KB a frame,
+94 KB on average with the repeats; 418 MB in all, against 130 MB of
+SMK. The cache (`backup/hd-movies/`, the exported frames and the JPEGs)
+is 1.0 GB.
+
+### The format
+
+`MOVnnn.hdm`, little endian.
+
+Header, 32 bytes:
+
+| Offset | Type | |
+|---|---|---|
+| 0x00 | char[4] | `SANM` |
+| 0x04 | u32 | version, 1 |
+| 0x08 | u16 | width (1280) |
+| 0x0A | u16 | height (640) |
+| 0x0C | u32 | frame count, the SMK's |
+| 0x10 | u32 | microseconds a frame, the SMK's (66,660: 15 a second) |
+| 0x14 | u32 | the movie's number |
+| 0x18 | u32 | flags, 0 |
+| 0x1C | u32 | reserved, 0 |
+
+Then the index, 8 bytes a frame: u32 offset of the frame's JPEG from
+the start of the file, u32 its size. Frames that repeat an earlier one
+have its offset and size. Then the JPEGs, one for each distinct frame:
+baseline (SOF0), YCbCr 4:2:0, no restart markers (the engine's decoder
+reads them anyway). The engine needs the same frame count as the SMK;
+the timing stays the SMK's.
+
+### The rest of the movies
+
+The other 28 movies have 20,884 frames (25,332 in all 40). At 1.05 s
+a frame with the GPU free that is about 6 hours (about 11 hours with
+the GPU shared, as here), less the repeats. At 94 KB a frame they make
+about 2 GB, 2.4 GB for all the movies. Then `run --movies` with their
+numbers and `build`: the tool and the engine need nothing more.
