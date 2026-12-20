@@ -80,6 +80,8 @@ void screen_set_aspect(enum screen_aspect aspect);
 
 /* Wide <-> 4:3. */
 void screen_toggle_aspect(void);
+/* The view toggle: 4:3, wide, wide in HD (with an HD pack). */
+void screen_cycle_view(void);
 const char *screen_aspect_name(enum screen_aspect aspect);
 int screen_aspect_width(enum screen_aspect aspect);
 

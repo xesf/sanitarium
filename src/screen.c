@@ -84,6 +84,26 @@ void screen_toggle_aspect(void)
     screen_set_aspect(g_screen.aspect == SCREEN_ASPECT_4_3 ? g_screen.wide : SCREEN_ASPECT_4_3);
 }
 
+/* Not in the original. The view toggle goes round the 4:3 view, the wide
+ * view, and the wide view in HD (only with an HD pack); from any other
+ * state it starts at the 4:3 view. The menu's HD Art setting follows. */
+void screen_cycle_view(void)
+{
+    int wide = g_screen.aspect != SCREEN_ASPECT_4_3;
+
+    if (!wide) {
+        hd_set_enabled(0);
+        screen_toggle_aspect();
+    } else if (!hd_enabled() && hd_pack_count() > 0) {
+        hd_set_enabled(1);
+        hd_reset();
+    } else {
+        hd_set_enabled(0);
+        screen_toggle_aspect();
+    }
+    g_config.hd = hd_enabled();
+}
+
 void screen_clear(u8 colour)
 {
     int y;

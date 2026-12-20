@@ -243,7 +243,7 @@ static void decode_hd(struct player *pl)
     clock_t t0;
     double ms;
 
-    if (pl->hd == NULL) {
+    if (pl->hd == NULL || !hd_enabled()) {
         return;
     }
     t0 = clock();
@@ -459,7 +459,7 @@ static void draw_frame(struct player *pl)
 
     draw_picture(pl->smk);
     picture_rect(pl->smk, &x, &y, &w, &h);
-    s_hd_shown = pl->hd != NULL && pl->hd_pixels != NULL;
+    s_hd_shown = pl->hd != NULL && pl->hd_pixels != NULL && hd_enabled();
     if (s_hd_shown) {
         hd_forget(x, y, w, h);
         hd_dim_picture(0, 0, 0, 0, 0);
@@ -522,6 +522,15 @@ int movie_play(int number)
         if (input_down(INPUT_QUIT)) {
             quit = 1;
             break;
+        }
+        if (input_pressed(INPUT_TOGGLE_ASPECT)) {
+            /* Not in the original: the view toggle, as in the game. The
+             * HD frame comes with the next frame. */
+            screen_cycle_view();
+            if (pl.hd == NULL) {
+                open_hd(&pl);
+            }
+            pl.redraw = 2;
         }
         if (input_pressed(INPUT_SKIP) || input_pressed(INPUT_CANCEL) || input_pressed(INPUT_CONFIRM)
             || input_pressed(INPUT_POINTER_PRIMARY) || input_pressed(INPUT_MENU)) {
