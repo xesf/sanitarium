@@ -387,11 +387,28 @@ each frame is shown with), then makes each frame:
 1. The 640 x 160 picture (shown with each line twice) is stretched to
    640 x 320 with Lanczos in y only, so the model sees square pixels.
    MOV000 is 640 x 320 already.
-2. Real-ESRGAN x4plus at 4x, on the whole frame (no tiles), in half
+2. Cleaned (`clean`):
+   - **De-dither.** The movies were dithered with a checkerboard at
+     640 x 320, and the interlaced ones then lost every other row. What
+     is left is vertical stripes 1 pixel wide: across, a strong peak at
+     the Nyquist frequency (MOV003: 248 against 97 at mid band), and
+     none down. MOV000, which is not interlaced, has it both ways. The
+     model sharpened these stripes into ridges, worse than the original.
+     A [1 2 1] / 4 filter across (and down for MOV000) removes exactly
+     that pattern. It is mixed in where it changes a pixel by less than
+     12 levels, and faded out by 28, so the film scratches and edges stay.
+   - **Deband.** A Gaussian blur (sigma 1.2) is mixed in where the
+     picture is within 2 levels of it, and faded out by 5. This turns
+     the palette's bands into gradients and leaves anything with
+     contrast alone. A stronger setting (3 to 7, sigma 1.6) made the
+     sepia movies' grain look painted.
+3. Real-ESRGAN x4plus at 4x, on the whole frame (no tiles), in half
    precision; an area filter down to 2x.
-3. The tone restore, as for the pack.
-4. A baseline JPEG, 4:2:0, quality 85, Huffman tables optimised
-   (Pillow), written to `backup/hd-movies/MOVnnn/NNNNN.jpg`.
+4. The tone restore, as for the pack, against the cleaned frame.
+5. A baseline JPEG, 4:2:0, quality 85, Huffman tables optimised
+   (Pillow), written to `backup/hd-movies/MOVnnn/v2/NNNNN.jpg`. Each
+   version of the processing has its own folder (`PIPELINE`), so a
+   change never mixes frames.
 
 A frame already in the cache is not made again, so a stopped run goes
 on. A frame whose pixels and palette are the same as an earlier frame's
@@ -408,29 +425,30 @@ SCN.005 and SCN.006). MOV011 does not exist.
 
 | Movie | Played by | Frames | Repeats | Size |
 |---|---|---|---|---|
-| MOV000 | the start: the logos (640 x 320, not interlaced) | 582 | 139 | 29.6 MB |
-| MOV001 | a new game: the opening | 883 | 219 | 53.9 MB |
-| MOV003 | scene 5, script 37: the angel, the end of chapter 1 | 965 | 28 | 100.2 MB |
-| MOV002 | scene 6, script 120 | 618 | 2 | 80.5 MB |
-| MOV004 | scene 6, scripts 23, 24, 106 (the children) | 154 | 1 | 18.3 MB |
-| MOV005 | scene 6, script 11 | 151 | 1 | 19.7 MB |
-| MOV006 | scene 6, script 44 (the cemetery) | 320 | 1 | 37.3 MB |
-| MOV007 | scene 6, scripts 23 .. 198 | 50 | 0 | 4.3 MB |
-| MOV008 | scene 6, scripts 23 .. 198 | 154 | 1 | 17.5 MB |
-| MOV009 | scene 6, scripts 23 .. 198 | 254 | 2 | 28.2 MB |
-| MOV010 | scene 6, scripts 108, 109 | 126 | 0 | 14.9 MB |
-| MOV012 | scene 6, script 149: the end of chapter 2 | 191 | 37 | 13.3 MB |
-| | | 4,448 | 431 | 418 MB |
+| MOV000 | the start: the logos (640 x 320, not interlaced) | 582 | 139 | 24.9 MB |
+| MOV001 | a new game: the opening | 883 | 219 | 40.2 MB |
+| MOV003 | scene 5, script 37: the angel, the end of chapter 1 | 965 | 28 | 73.0 MB |
+| MOV002 | scene 6, script 120 | 618 | 2 | 65.9 MB |
+| MOV004 | scene 6, scripts 23, 24, 106 (the children) | 154 | 1 | 14.8 MB |
+| MOV005 | scene 6, script 11 | 151 | 1 | 6.6 MB |
+| MOV006 | scene 6, script 44 (the cemetery) | 320 | 1 | 32.1 MB |
+| MOV007 | scene 6, scripts 23 .. 198 | 50 | 0 | 2.4 MB |
+| MOV008 | scene 6, scripts 23 .. 198 | 154 | 1 | 12.4 MB |
+| MOV009 | scene 6, scripts 23 .. 198 | 254 | 2 | 20.7 MB |
+| MOV010 | scene 6, scripts 108, 109 | 126 | 0 | 12.0 MB |
+| MOV012 | scene 6, script 149: the end of chapter 2 | 191 | 37 | 6.7 MB |
+| | | 4,448 | 431 | 312 MB |
 
 Scene 6 also plays MOV001 again (script 120). Movies that a talk plays
 (the encounters' opcode 23) were not looked for.
 
-On an Apple M5 Pro, with another job using the GPU, `run` took 106
-minutes for the 4,017 distinct frames: 1.6 to 2.4 s a frame (the pilot
-measured 1.05 s with the GPU free). The JPEGs are 67 to 131 KB a frame,
-94 KB on average with the repeats; 418 MB in all, against 130 MB of
-SMK. The cache (`backup/hd-movies/`, the exported frames and the JPEGs)
-is 1.0 GB.
+On an Apple M5 Pro with the GPU free, `run` took 54 minutes for the
+4,017 distinct frames, 0.65 to 0.8 s a frame (1.6 to 2.4 s with
+another job on the GPU). The JPEGs are 44 to 107 KB a frame, 70 KB on
+average with the repeats; 312 MB in all, against 130 MB of SMK. The
+cleaned frames compress better: without the cleaning they were 418 MB.
+The cache (`backup/hd-movies/`, the exported frames and the JPEGs of
+each version) is about 1.5 GB.
 
 ### The format
 
@@ -459,8 +477,8 @@ the timing stays the SMK's.
 
 ### The rest of the movies
 
-The other 28 movies have 20,884 frames (25,332 in all 40). At 1.05 s
-a frame with the GPU free that is about 6 hours (about 11 hours with
-the GPU shared, as here), less the repeats. At 94 KB a frame they make
-about 2 GB, 2.4 GB for all the movies. Then `run --movies` with their
+The other 28 movies have 20,884 frames (25,332 in all 40). At 0.7 s
+a frame with the GPU free that is about 4 hours (about 11 hours with
+the GPU shared), less the repeats. At 70 KB a frame they make
+about 1.5 GB, 1.8 GB for all the movies. Then `run --movies` with their
 numbers and `build`: the tool and the engine need nothing more.

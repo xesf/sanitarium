@@ -6,7 +6,7 @@ computer from the owner's data. See docs/hd.md, "Movies".
     tools/hd_movies.py run --models MODELS [--cache backup/hd-movies]
                            [--movies 0,1,3,...]
         Exports each movie's frames with the engine (--movie-frames), then
-        upscales every frame into CACHE/MOVnnn/NNNNN.jpg. A frame already
+        upscales every frame into CACHE/MOVnnn/v2/NNNNN.jpg. A frame already
         there is not done again, so a stopped run goes on where it was. A
         frame whose pixels and palette repeat an earlier frame's is not
         upscaled; it takes the earlier JPEG (CACHE/MOVnnn/same.txt).
@@ -20,9 +20,13 @@ computer from the owner's data. See docs/hd.md, "Movies".
 
 Each frame: the 640 x 160 picture (shown with each line twice) is
 stretched to 640 x 320 with Lanczos in y only, so the model sees square
-pixels; MOV000 is 640 x 320 already. Then Real-ESRGAN x4plus at 4x, an
-area filter down to 2x, and the tone restore of tools/hd_pack.py. The
-result is a baseline JPEG, 4:2:0, quality 85.
+pixels; MOV000 is 640 x 320 already. Then it is cleaned: the movies'
+checkerboard dither (vertical stripes in the interlaced ones) is
+smoothed where its contrast is low, and the palette's bands are blurred
+where the picture is nearly flat (`clean`). Then Real-ESRGAN x4plus at
+4x, an area filter down to 2x, and the tone restore of tools/hd_pack.py
+against the cleaned frame. The result is a baseline JPEG, 4:2:0,
+quality 85.
 
 .hdm format (little endian):
     header, 32 bytes:
@@ -128,15 +132,54 @@ def stretch(rgb):
     return cv2.resize(rgb, (w, 2 * h), interpolation=cv2.INTER_LANCZOS4)
 
 
-def upscale_frame(m, rgb):
-    """The whole frame through the model (no tiles: 640 x 320 fits), 4x to
-    2x by area, then the tone restore. uint8 out."""
+# The movies were dithered with a checkerboard at 640 x 320; the
+# interlaced ones then lost every other row, which leaves vertical
+# stripes of 1 pixel (a strong peak at the Nyquist frequency across, none
+# down). The model sharpens them into ridges. So before it:
+DITHER_LOW, DITHER_HIGH = 12.0, 28.0    # alternation, levels: below, all smoothed
+BAND_SIGMA = 1.2                         # the deband's blur, at 1x
+BAND_LOW, BAND_HIGH = 2.0, 5.0           # local contrast: below, all smoothed
+
+
+def gate(diff, low, high):
+    """1 where the largest channel of |diff| is under `low`, 0 over `high`."""
+    d = np.abs(diff).max(axis=2, keepdims=True)
+    return np.clip((high - d) / (high - low), 0, 1)
+
+
+def clean(rgb, plain):
+    """De-dither, then deband; float in 0..255 out.
+
+    De-dither: a [1 2 1] / 4 filter across (and down for the movies that
+    are not interlaced) removes exactly the period-2 pattern. It is mixed
+    in only where it changes a pixel by less than DITHER_HIGH, so the film
+    scratches (thin lines brighter than that) and real edges stay.
+    Deband: a Gaussian blur, mixed in only where the picture is already
+    within a palette step or so of it, so the bands of the 8 bit palette
+    become gradients and anything with contrast is left alone."""
+    import cv2
+    f = rgb.astype(np.float32)
+    k = np.array([0.25, 0.5, 0.25], np.float32)
+    one = np.array([1.0], np.float32)
+    low = cv2.sepFilter2D(f, -1, k, k if plain else one, borderType=cv2.BORDER_REFLECT)
+    w = gate(f - low, DITHER_LOW, DITHER_HIGH)
+    f = low * w + f * (1 - w)
+    blur = cv2.GaussianBlur(f, (0, 0), BAND_SIGMA, borderType=cv2.BORDER_REFLECT)
+    w = gate(f - blur, BAND_LOW, BAND_HIGH)
+    return np.clip(blur * w + f * (1 - w), 0, 255)
+
+
+def upscale_frame(m, rgb, plain):
+    """The frame cleaned (de-dithered, debanded), then through the model
+    whole (no tiles: 640 x 320 fits), 4x to 2x by area, then the tone
+    restore against the cleaned frame. uint8 out."""
     import cv2
     import torch
     sys.path.insert(0, HERE)
     import hd_pack
+    rgb = clean(rgb, plain)
     h, w, _ = rgb.shape
-    x = torch.from_numpy(rgb.astype(np.float32) / 255).permute(2, 0, 1)[None].half()
+    x = torch.from_numpy(rgb / 255).permute(2, 0, 1)[None].half()
     with torch.no_grad():
         y = m.model(x.to("mps")).float().clamp(0, 1).cpu()[0].permute(1, 2, 0).numpy()
     up = cv2.resize(y, (2 * w, 2 * h), interpolation=cv2.INTER_AREA) * 255
@@ -156,6 +199,16 @@ def movie_dir(cache, n):
     return os.path.join(cache, "MOV%03d" % n)
 
 
+# The frames of each version of the processing go in their own folder,
+# so a change never mixes old and new frames. 1: no cleaning (in
+# MOVnnn/ itself); 2: de-dither and deband first.
+PIPELINE = 2
+
+
+def jpeg_path(cache, n, frame):
+    return os.path.join(movie_dir(cache, n), "v%d" % PIPELINE, "%05d.jpg" % frame)
+
+
 def cmd_run(args):
     sys.path.insert(0, HERE)
     import hd_pack
@@ -172,8 +225,8 @@ def cmd_run(args):
         with open(os.path.join(movie_dir(args.cache, n), "same.txt"), "w") as f:
             for a in sorted(same):
                 f.write("%d %d\n" % (a, same[a]))
-        left = [fr for fr in frames if fr not in same
-                and not os.path.exists(os.path.join(movie_dir(args.cache, n), "%05d.jpg" % fr))]
+        os.makedirs(os.path.dirname(jpeg_path(args.cache, n, 0)), exist_ok=True)
+        left = [fr for fr in frames if fr not in same and not os.path.exists(jpeg_path(args.cache, n, fr))]
         log("movie %d: %d frames (%s, %d us), %d repeat, %d to do"
             % (n, len(frames), kind, us, len(same), len(left)), logf)
         todo.append((n, src, kind, left))
@@ -185,9 +238,9 @@ def cmd_run(args):
             _, _, rgb = read_frame(src, fr)
             if kind != "plain":
                 rgb = stretch(rgb)
-            out = upscale_frame(m, rgb)
+            out = upscale_frame(m, rgb, kind == "plain")
             assert out.shape == (OUT_H, OUT_W, 3), out.shape
-            path = os.path.join(movie_dir(args.cache, n), "%05d.jpg" % fr)
+            path = jpeg_path(args.cache, n, fr)
             with open(path + ".tmp", "wb") as f:
                 f.write(encode_jpeg(out))
             os.replace(path + ".tmp", path)
@@ -214,7 +267,7 @@ def cmd_build(args):
             for line in open(os.path.join(d, "same.txt")):
                 a, b = line.split()
                 same[int(a)] = int(b)
-        missing = [f for f in frames if f not in same and not os.path.exists(os.path.join(d, "%05d.jpg" % f))]
+        missing = [f for f in frames if f not in same and not os.path.exists(jpeg_path(args.cache, n, f))]
         if missing:
             print("movie %d: %d frames not made yet" % (n, len(missing)))
             continue
@@ -227,7 +280,7 @@ def cmd_build(args):
             if f in same:
                 index[f] = index[same[f]]
                 continue
-            b = open(os.path.join(d, "%05d.jpg" % f), "rb").read()
+            b = open(jpeg_path(args.cache, n, f), "rb").read()
             blobs.append(b)
             index[f] = (at, len(b))
             at += len(b)
