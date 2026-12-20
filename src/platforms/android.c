@@ -24,6 +24,7 @@
 #include <android/native_window.h>
 #include <android/window.h>
 #include <android_native_app_glue.h>
+#include <dirent.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -669,9 +670,40 @@ static const char *external_dir(void)
     return dir != NULL ? dir : s_app->activity->internalDataPath;
 }
 
+/* The app's folder on removable storage (an SD card): the same path as
+ * on shared storage, under /storage/<volume>/ in place of
+ * /storage/emulated/<user>/. The app may read it without a permission.
+ * Returns how many were written. */
+static int removable_dirs(char paths[][1024], int max)
+{
+    const char *own = external_dir(), *tail = strstr(own, "/Android/data/");
+    DIR *d;
+    struct dirent *e;
+    int count = 0;
+
+    if (tail == NULL || (d = opendir("/storage")) == NULL) {
+        return 0;
+    }
+    while (count < max && (e = readdir(d)) != NULL) {
+        struct stat st;
+
+        if (e->d_name[0] == '.' || strcmp(e->d_name, "emulated") == 0 || strcmp(e->d_name, "self") == 0) {
+            continue;
+        }
+        snprintf(paths[count], 1024, "/storage/%s%s", e->d_name, tail);
+        if (stat(paths[count], &st) == 0 && S_ISDIR(st.st_mode)) {
+            count++;
+        }
+    }
+    closedir(d);
+    return count;
+}
+
+/* An SD card first: the game with its HD files is too big for some
+ * handhelds' own storage. */
 int backend_data_dir_candidates(char paths[][1024], int max)
 {
-    int count = 0;
+    int count = removable_dirs(paths, max > 2 ? max - 2 : 0);
 
     if (count < max) {
         snprintf(paths[count++], 1024, "%s", external_dir());

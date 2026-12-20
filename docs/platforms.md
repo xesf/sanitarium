@@ -147,8 +147,11 @@ built with the SDK's NDK, aapt2 and apksigner, without Gradle; Android
 - Files: the game data in the app's folder on shared storage,
   `Android/data/io.github.xesf.sanitarium/files/` (the files of the
   game's folder, as in `data/`: RES.*, SCN.*, Vids/, Music/, SNTRM.DAT,
-  vids.cap; about 2.1 GB for GOG). Saves and settings in the app's
-  private folder (`files/Sanitarium/`).
+  vids.cap; about 2.1 GB for GOG). The same folder on an SD card,
+  `/storage/<card>/Android/data/io.github.xesf.sanitarium/files/`, is
+  looked at first: with the HD pack and movies the game needs about
+  5.8 GB. Saves and settings in the app's private folder
+  (`files/Sanitarium/`).
 - The screen stays on, landscape only, full screen.
 
 Build, install and copy the data, with the device connected and USB
@@ -160,6 +163,8 @@ CMake, and a JDK; set `ANDROID_HOME` if the SDK is not in
 ABIS=arm64-v8a make android      # build/android/sanitarium.apk; all ABIs without ABIS
 make android-install
 make android-data                # data/ to the device (2.1 GB: a few minutes)
+make android-data ANDROID_DATA=/storage/<card>/Android/data/io.github.xesf.sanitarium/files
+                                 # or to an SD card (adb shell ls /storage)
 ```
 
 With more than one device, name one with `ADB_SERIAL=<serial>`. Without

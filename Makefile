@@ -111,7 +111,7 @@ shots: $(TARGET)
 # the game's files (data/) to the app's folder there. ADB_SERIAL picks a
 # device when more than one is connected.
 ADB := adb $(if $(ADB_SERIAL),-s $(ADB_SERIAL))
-ANDROID_DATA := /sdcard/Android/data/io.github.xesf.sanitarium/files
+ANDROID_DATA ?= /sdcard/Android/data/io.github.xesf.sanitarium/files
 
 .PHONY: android android-install android-data
 android:
