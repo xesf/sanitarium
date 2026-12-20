@@ -187,7 +187,7 @@ present's every 100 frames), at 16:10 in the fit view:
 
 | | Time a frame |
 |---|---|
-| decoding a 1280 x 640 JPEG, MOV003 (107 KB a frame) | 3.0 ms, at most 4.5 |
+| decoding a 1280 x 640 JPEG, MOV003 (107 KB a frame then; 78 KB since the cleaning, docs/hd.md) | 3.0 ms, at most 4.5 |
 | decoding, MOV000 (67 KB) | 1.5 ms, at most 3.8 |
 | the composition with the picture | 2.0 ms |
 | the whole present (composition and CoreGraphics) | 2.9 ms |
@@ -302,7 +302,7 @@ without `--hd` is byte for byte the same as before.
 
 ## Left to do
 
-- HD movies exist for the first test set only (hd.md, "Movies").
+- In the HD movies, dither of high contrast stays as a fine texture (hd.md, "What is left").
 - The inventory ring was not caught in a shot (it draws through the
   same `screen_draw` as the other sprites).
 - The camera moves by whole 8 bit pixels: the HD frame scrolls by 2.

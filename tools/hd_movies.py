@@ -55,10 +55,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# The movies of the first test: the logo and the opening (a new game,
-# Game_playIntro), scene 5's (chapter 1) and scene 6's (chapter 2), by
-# the scripts' opcode 0x2D. MOV011 does not exist.
-FIRST_MOVIES = [0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 10, 12]
+# Every movie the game plays: the logo (viewer.c), the scenes' scripts
+# (opcode 0x2D) and the conversations (the encounters' opcode 23); see
+# docs/hd.md. The other numbers up to 48 have no file.
+ALL_MOVIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 17, 19, 20, 21, 22, 23, 25, 26,
+              27, 28, 29, 33, 34, 35, 36, 37, 39, 41, 42, 43, 44, 45, 46, 47, 48]
 
 MAGIC = b"SANM"
 VERSION = 1
@@ -323,7 +324,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     cache = os.path.join(ROOT, "backup", "hd-movies")
     out = os.path.join(ROOT, "data", "HDMovies")
-    movies = ",".join(str(n) for n in FIRST_MOVIES)
+    movies = ",".join(str(n) for n in ALL_MOVIES)
     p = sub.add_parser("run")
     p.add_argument("--models", default=os.path.join(ROOT, "backup", "models"))
     p.add_argument("--cache", default=cache)

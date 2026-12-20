@@ -409,7 +409,7 @@ $PY tools/hd_movies.py build        # writes data/HDMovies/MOVnnn.hdm
 $PY tools/hd_movies.py check        # parses them, decodes a few frames
 ```
 
-`--movies 0,1,3` picks the movies; the default is the first test set
+`--movies 0,1,3` picks the movies; the default is all of them
 below. `run` exports each movie's frames with the engine
 (`sanitarium --movie-frames=<n>:<folder>`, the indices and the palette
 each frame is shown with), then makes each frame:
@@ -446,12 +446,17 @@ is not made at all: it takes the earlier frame's JPEG (`same.txt`).
 The fades in the movies are palette changes in the SMK, so each frame
 is made with its own palette and the fades are in the JPEGs.
 
-### The first test set
+### The movies
 
-The movies of a new game, and of chapters 1 and 2: the logo and the
-opening (`Game_playIntro`, `viewer.c`), and the movies the scripts of
-scenes 5 and 6 play (opcode 0x2D, found by reading every script of
-SCN.005 and SCN.006). MOV011 does not exist.
+Every movie the game plays, found by reading every script of every
+scene for opcode 0x2D, every conversation script (SNTRM.DAT's
+encounters, opcode 23) and `viewer.c` (the logo, `Game_playIntro`).
+All 40 files in Vids/ are played; the numbers missing up to 48 (11,
+14, 18, 24, 30 .. 32, 38, 40) have no file. The menu's list of movies
+plays the same files.
+
+They were made in two runs: the movies of a new game and of chapters
+1 and 2 first, then the others.
 
 | Movie | Played by | Frames | Repeats | Size |
 |---|---|---|---|---|
@@ -467,18 +472,48 @@ SCN.005 and SCN.006). MOV011 does not exist.
 | MOV009 | scene 6, scripts 23 .. 198 | 254 | 2 | 20.7 MB |
 | MOV010 | scene 6, scripts 108, 109 | 126 | 0 | 12.0 MB |
 | MOV012 | scene 6, script 149: the end of chapter 2 | 191 | 37 | 6.7 MB |
-| | | 4,448 | 431 | 312 MB |
+| MOV013 | encounter 36 (a talk) | 274 | 47 | 26.1 MB |
+| MOV015 | scene 7 | 127 | 4 | 9.5 MB |
+| MOV016 | scene 7 | 1507 | 18 | 97.2 MB |
+| MOV017 | scene 8 | 126 | 0 | 7.5 MB |
+| MOV019 | encounter 48 (a talk) | 149 | 0 | 9.5 MB |
+| MOV020 | scene 8 | 316 | 10 | 32.4 MB |
+| MOV021 | scene 8 | 225 | 47 | 15.8 MB |
+| MOV022 | scene 8 | 548 | 8 | 35.6 MB |
+| MOV023 | scene 8 | 372 | 12 | 19.3 MB |
+| MOV025 | scene 14 | 494 | 0 | 39.4 MB |
+| MOV026 | scene 9 | 945 | 16 | 77.1 MB |
+| MOV027 | scene 9 | 600 | 45 | 41.8 MB |
+| MOV028 | scene 9 | 1293 | 23 | 68.7 MB |
+| MOV029 | scene 10 | 1612 | 3 | 141.3 MB |
+| MOV033 | scene 10 | 518 | 23 | 29.8 MB |
+| MOV034 | scene 10 | 817 | 66 | 55.0 MB |
+| MOV035 | scene 10 | 779 | 15 | 47.2 MB |
+| MOV036 | encounter 67 (a talk) | 155 | 8 | 7.5 MB |
+| MOV037 | encounter 67 (a talk) | 257 | 13 | 15.8 MB |
+| MOV039 | scene 11 | 1515 | 0 | 111.1 MB |
+| MOV041 | scene 12 | 507 | 34 | 26.8 MB |
+| MOV042 | scene 12 | 386 | 15 | 27.1 MB |
+| MOV043 | scene 12 | 2023 | 8 | 121.2 MB |
+| MOV044 | scene 16 | 2673 | 64 | 163.3 MB |
+| MOV045 | scene 13 | 1012 | 0 | 63.8 MB |
+| MOV046 | scene 17: the ending | 1148 | 39 | 76.8 MB |
+| MOV047 | scene 12 | 267 | 11 | 20.1 MB |
+| MOV048 | scene 10 | 239 | 21 | 15.7 MB |
+| | | 25,332 | 981 | 1.71 GB |
 
-Scene 6 also plays MOV001 again (script 120). Movies that a talk plays
-(the encounters' opcode 23) were not looked for.
+Scene 6 also plays MOV001 again (script 120), scene 12 MOV003, and
+scenes 12 and 16 MOV007 .. 009.
 
-On an Apple M5 Pro with the GPU free, `run` took 54 minutes for the
-4,017 distinct frames, 0.65 to 0.8 s a frame (1.6 to 2.4 s with
-another job on the GPU). The JPEGs are 44 to 107 KB a frame, 70 KB on
-average with the repeats; 312 MB in all, against 130 MB of SMK. The
-cleaned frames compress better: without the cleaning they were 418 MB.
-The cache (`backup/hd-movies/`, the exported frames and the JPEGs of
-each version) is about 1.5 GB.
+On an Apple M5 Pro, `run` took 54 minutes for the first 4,017
+distinct frames with the GPU free (0.65 to 0.8 s a frame), and 221
+minutes for the other 20,334 with another job on the GPU part of the
+time (0.65 s a frame alone). The JPEGs are 44 to 115 KB a frame, about
+70 KB on average with the repeats: 1.71 GB in all (1.6 GiB on disk)
+for the 746 MB of SMK. The cleaned frames compress better: the first
+set was 418 MB without the cleaning, 312 MB with it. The cache
+(`backup/hd-movies/`, the exported frames and the JPEGs of each
+version) is 4.9 GB; only `data/HDMovies/` is needed to play.
 
 ### The format
 
@@ -505,10 +540,14 @@ baseline (SOF0), YCbCr 4:2:0, no restart markers (the engine's decoder
 reads them anyway). The engine needs the same frame count as the SMK;
 the timing stays the SMK's.
 
-### The rest of the movies
+### What is left
 
-The other 28 movies have 20,884 frames (25,332 in all 40). At 0.7 s
-a frame with the GPU free that is about 4 hours (about 11 hours with
-the GPU shared), less the repeats. At 70 KB a frame they make
-about 1.5 GB, 1.8 GB for all the movies. Then `run --movies` with their
-numbers and `build`: the tool and the engine need nothing more.
+Seen on comparison sheets of 3 frames of each movie (the 8 bit frame
+at 2x beside the HD one): no stripes, no halos, colours and placement
+as the 8 bit frame. Two things come from the source and stay:
+
+- Thin red fringes on the edges of dark figures (MOV029, MOV033,
+  MOV034): the SMK has them.
+- Where the dither has more contrast than the de-dither's gate (28
+  levels), it stays as a fine texture, for example round the eyes in
+  MOV019.
