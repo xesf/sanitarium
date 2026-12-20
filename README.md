@@ -81,7 +81,7 @@ Controls (the whole list is in `docs/controls.md`):
 | Next / previous hotspot | R / Q, Tab | | R1 / L1 |
 | Inventory | I | left click on Max | Y |
 | Put away, back | Backspace, Escape | right click | B |
-| Wide / 4:3 with bars | F2 | | Select |
+| View: 4:3, wide, wide in HD | F2 | | Select |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
 | Debug menu (with `--debug`) | F1 | | Select + Start |

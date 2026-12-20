@@ -72,7 +72,7 @@ he can act on.
 | Max says a random line (as in the original) | R3 (press the right stick) | T |
 | Menu | Start | Escape |
 | Quick save / quick load (slot 25) | | F5 / F9 |
-| Wide / 4:3 with bars | Select (when let go) | F2 |
+| View: 4:3, wide, wide in HD (HD only with the HD pack) | Select (when let go) | F2 |
 | Full screen | | F11, Alt+Return |
 | Debug menu (only with `--debug`) | Select held, then Start | F1 |
 | Walkthrough checklist | Select held, then Y | F3 |

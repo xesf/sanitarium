@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "actor.h"
+#include "config.h"
 #include "cursor.h"
 #include "debug.h"
 #include "encounter.h"
@@ -30,6 +31,7 @@
 #include "savegame.h"
 #include "focus.h"
 #include "game.h"
+#include "hd.h"
 #include "input.h"
 #include "menu.h"
 #include "movie.h"
@@ -535,6 +537,26 @@ static void viewer_remark(void)
     }
 }
 
+/* Not in the original. The view toggle goes round the 4:3 view, the wide
+ * view, and the wide view in HD (only with an HD pack); from any other
+ * state it starts at the 4:3 view. The menu's HD Art setting follows. */
+static void viewer_cycle_view(void)
+{
+    int wide = g_screen.aspect != SCREEN_ASPECT_4_3;
+
+    if (!wide) {
+        hd_set_enabled(0);
+        screen_toggle_aspect();
+    } else if (!hd_enabled() && hd_pack_count() > 0) {
+        hd_set_enabled(1);
+        hd_reset();
+    } else {
+        hd_set_enabled(0);
+        screen_toggle_aspect();
+    }
+    g_config.hd = hd_enabled();
+}
+
 static void viewer_update(struct viewer *v)
 {
     int menu = debug_update(), blocked = menu, gated = 0;
@@ -589,10 +611,10 @@ static void viewer_update(struct viewer *v)
         /* Keep the centre of the view where it was. */
         float cx = v->camera_x + g_screen.width / 2.0f;
 
-        screen_toggle_aspect();
+        viewer_cycle_view();
         v->camera_x = cx - g_screen.width / 2.0f;
-        printf("view %s (%d x %d)\n", screen_aspect_name(g_screen.aspect), g_screen.width,
-               g_screen.height);
+        printf("view %s%s (%d x %d)\n", screen_aspect_name(g_screen.aspect), hd_enabled() ? " HD" : "",
+               g_screen.width, g_screen.height);
     }
     if (input_pressed(INPUT_TOGGLE_FULLSCREEN)) {
         platform_video_toggle_fullscreen();
