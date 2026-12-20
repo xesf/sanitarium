@@ -454,15 +454,15 @@ def cmd_inventory(args):
     os.makedirs(args.cache, exist_ok=True)
     json.dump({"graphics": inv, "stats": stats, "skipped": skipped, "notes": notes},
               open(os.path.join(args.cache, "inventory.json"), "w"), indent=1)
-    kept_frames = sum(e["frames"] for e in inv)
-    kept_px = sum(sum(w * h for w, h in (frame_header(resource(e["id"]), k)[3:5]
-                                         for k in range(e["frames"]))) for e in inv)
+    kept_frames = sum(e["frames"] * len(palettes_of(e)) for e in inv)
+    kept_px = sum(len(palettes_of(e)) * sum(w * h for w, h in (frame_header(resource(e["id"]), k)[3:5]
+                                                              for k in range(e["frames"]))) for e in inv)
     print("All RES files: %d graphics, %d frames, %.1f Mpx" % (
         stats["graphics"], stats["frames"], stats["pixels"] / 1e6))
     for r, (gc, fc, px) in sorted(skipped.items()):
         print("  skipped, %-10s %4d graphics, %6d frames, %.1f Mpx" % (r, gc, fc, px / 1e6))
-    print("To upscale: %d graphics, %d frames, %.1f Mpx (%d opaque graphics)" % (
-        len(inv), kept_frames, kept_px / 1e6, sum(e["opaque"] for e in inv)))
+    print("To upscale: %d graphics, %d frames, %.1f Mpx (%d opaque graphics; %d under several palettes)" % (
+        len(inv), kept_frames, kept_px / 1e6, sum(e["opaque"] for e in inv), sum("extra" in e for e in inv)))
     hows = {}
     for e in inv:
         k = e["how"].split(";")[0].split(" (")[0]
@@ -479,21 +479,38 @@ def seen_palettes(inv, notes, path):
     `usage` from the walkthroughs. A scene's script (scene 12's cave,
     0x800C018F, and its village, 0x800C0014) or its chapter's code (scene
     13's three players, 0x800D019D .. 9F, over the scene's 0x800D0014,
-    which is never shown) changes the palette, and areas fade to theirs."""
+    which is never shown) changes the palette, and areas fade to theirs.
+
+    A line may name several palettes: the graphic is shown under each,
+    and they are no effect of one another (scene 13's players), so the
+    pack has an image under each ("extra"), the first being the main
+    one. "found" keeps the palette found above, for `usage`."""
     if not path or not os.path.exists(path):
         return
     table = {}
     for line in open(path):
         line = line.split("#")[0].split()
         if len(line) >= 2:
-            table[int(line[0], 16)] = int(line[1], 16)
-    n = 0
+            table[int(line[0], 16)] = [int(x, 16) for x in line[1:]]
+    n = extra = 0
     for e in inv:
+        e["found"] = e["palette"]
         p = table.get(e["id"])
-        if p is not None and p != e["palette"]:
-            e["palette"], e["how"] = p, "seen under it (%s)" % os.path.basename(path)
+        if p is None:
+            continue
+        if p[0] != e["palette"]:
+            e["palette"], e["how"] = p[0], "seen under it (%s)" % os.path.basename(path)
             n += 1
-    notes.append("%d graphics take the palette they are seen under (%s)" % (n, path))
+        if len(p) > 1:
+            e["extra"] = p[1:]
+            extra += 1
+    notes.append("%d graphics take the palette they are seen under, %d also others (%s)" % (n, extra, path))
+
+
+def palettes_of(e):
+    """The palettes the pack has images of graphic e under: the main one
+    first."""
+    return [e["palette"]] + e.get("extra", [])
 
 
 # The engine's limit (src/hd.c FIT_REJECT): an image is drawn when the
@@ -521,12 +538,25 @@ def palette_fit(a, b):
     return _fits[(a, b)]
 
 
+# A palette a graphic is drawn under that its main one cannot be mapped
+# onto gets an image of its own past this share of the graphic's pixels.
+EXTRA_SHARE = 0.01
+# Palettes the game swaps between in one place, any of which may show
+# what one of them shows: scene 13's three players (chapter9.c palette(),
+# WS_RESOURCES 0..2). A graphic taken under two takes all.
+SWAPPED_PALETTES = [(0x800D019D, 0x800D019E, 0x800D019F)]
+
+
 def cmd_usage(args):
-    """PALETTES_FILE from usage logs: lines "id palette pixels" (hex, hex,
-    decimal), the pixels of each graphic drawn while each palette was
-    the last loaded or faded to, over a run. Each graphic takes the
-    palette under which the engine can draw it for the most pixels; only
-    the ones that change are written."""
+    """PALETTES_FILE from usage logs (SANITARIUM_HD_USAGE, src/hd.c): lines
+    "id palette pixels" (hex, hex, decimal), the pixels of each graphic
+    drawn while each palette was the last loaded or faded to, over a
+    run. Each graphic takes the palette under which the engine can draw
+    it for the most pixels. Then, while the palettes it is drawn under
+    that none taken maps onto (fit past FIT_REJECT) hold more than
+    EXTRA_SHARE of its pixels, the one that covers most of them is taken
+    too: the pack has an image under each. Only the graphics whose
+    palettes are not the one inventory finds are written."""
     inv = {e["id"]: e for e in json.load(open(os.path.join(args.cache, "inventory.json")))["graphics"]}
     seen = {}
     for path in args.logs:
@@ -551,18 +581,34 @@ def cmd_usage(args):
         total = sum(counts.values())
         if not total:
             continue
-        cands = set(counts) | {e["palette"]}
-        cover = {c: sum(n for p, n in counts.items() if palette_fit(c, p) <= FIT_REJECT) for c in cands}
-        best = max(cands, key=lambda c: (cover[c], c == e["palette"]))
-        if best != e["palette"] and cover[best] > cover[e["palette"]]:
+        found = e.get("found", e["palette"])
+        cands = set(counts) | {found}
+
+        def cover(c, among):
+            return sum(n for p, n in among.items() if palette_fit(c, p) <= FIT_REJECT)
+        best = max(cands, key=lambda c: (cover(c, counts), c == found))
+        if cover(best, counts) <= cover(found, counts):
+            best = found
+        taken = [best]
+        while True:
+            left = {p: n for p, n in counts.items() if all(palette_fit(c, p) > FIT_REJECT for c in taken)}
+            if sum(left.values()) <= EXTRA_SHARE * total:
+                break
+            taken.append(max(left, key=lambda c: (cover(c, left), -c)))
+        for group in SWAPPED_PALETTES:
+            if len(set(taken) & set(group)) >= 2:
+                taken += [p for p in group if p not in taken]
+        if taken != [found]:
             seen_as = ", ".join("%08X %.0f%%" % (p, 100.0 * n / total)
-                                for p, n in sorted(counts.items(), key=lambda kv: -kv[1])[:3])
-            out.append("%08X %08X  # was %08X; drawn under %s" % (rid, best, e["palette"], seen_as))
+                                for p, n in sorted(counts.items(), key=lambda kv: -kv[1])[:4])
+            out.append("%s  # was %08X; drawn under %s" % (
+                " ".join("%08X" % x for x in [rid] + taken), found, seen_as))
     with open(args.palettes, "w") as f:
         f.write("# The palette each graphic is seen under, where it is not the one\n"
                 "# tools/hd_pack.py inventory finds (tools/hd_pack.py usage, docs/hd.md).\n")
         f.write("\n".join(out) + "\n")
-    print("%s: %d graphics" % (args.palettes, len(out)))
+    print("%s: %d graphics, %d with images under several palettes" % (
+        args.palettes, len(out), sum(1 for x in out if len(x.split("#")[0].split()) > 2)))
 
 
 # The scenes of each chapter of the walkthroughs (docs/walkthrough.md).
@@ -820,24 +866,25 @@ def cmd_run(args):
     todo = []
     for e in inv:
         g = resource(e["id"])
-        for k in range(e["frames"]):
-            w, h = frame_header(g, k)[3:5]
-            if w and h:
-                todo.append((e, k, w * h))
-    total_px = sum(t[2] for t in todo)
+        for pal in palettes_of(e):
+            for k in range(e["frames"]):
+                w, h = frame_header(g, k)[3:5]
+                if w and h:
+                    todo.append((e, k, pal, w * h))
+    total_px = sum(t[3] for t in todo)
     m = load_model(args.models)
     log = open(os.path.join(args.cache, "run.log"), "a")
     done_px = new_px = 0
     seen = {}               # identical frames are done once
     t0 = time.time()
     last = 0
-    for n, (e, k, npx) in enumerate(todo):
-        path = cache_path(args.cache, e["id"], k, e["palette"])
+    for n, (e, k, pal_id, npx) in enumerate(todo):
+        path = cache_path(args.cache, e["id"], k, pal_id)
         done_px += npx
         if os.path.exists(path):
             continue
         _, _, px = frame(e["id"], k)
-        pal = palette(e["palette"])
+        pal = palette(pal_id)
         key = hashlib.sha1(px.tobytes() + bytes(px.shape[0].to_bytes(2, "little")) + pal.tobytes()
                            + bytes([e["opaque"]])).hexdigest()
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -993,7 +1040,8 @@ def qoi_decode(data):
 # The pack.
 
 MAGIC = b"SANH"
-VERSION = 1
+VERSION = 2                 # several entries a frame, one per palette
+VERSION_ONE = 1             # one entry a frame, still read
 HEADER = struct.Struct("<4sIII")
 ENTRY = struct.Struct("<IIHHIIII")
 FLAG_ALPHA = 1
@@ -1006,16 +1054,17 @@ def cmd_build(args):
     missing = 0
     for e in inv:
         g = resource(e["id"])
-        for k in range(e["frames"]):
-            w, h = frame_header(g, k)[3:5]
-            if not (w and h):
-                continue
-            path = cache_path(args.cache, e["id"], k, e["palette"])
-            if not os.path.exists(path):
-                missing += 1
-                continue
-            entries.append((e["id"], k, w, h, e["palette"], path))
-    entries.sort()
+        for pal in palettes_of(e):
+            for k in range(e["frames"]):
+                w, h = frame_header(g, k)[3:5]
+                if not (w and h):
+                    continue
+                path = cache_path(args.cache, e["id"], k, pal)
+                if not os.path.exists(path):
+                    missing += 1
+                    continue
+                entries.append((e["id"], k, pal, w, h, path))
+    entries.sort()          # by id, frame, palette
     tmp = args.out + ".tmp"
     t0 = time.time()
     with open(tmp, "wb") as f:
@@ -1023,7 +1072,7 @@ def cmd_build(args):
         table = HEADER.size
         f.write(b"\0" * (ENTRY.size * len(entries)))
         rows = []
-        for n, (rid, k, w, h, pal, path) in enumerate(entries):
+        for n, (rid, k, pal, w, h, path) in enumerate(entries):
             img = np.array(Image.open(path))
             assert img.shape[:2] == (SCALE * h, SCALE * w), path
             alpha = img.shape[2] == 4
@@ -1046,16 +1095,16 @@ def read_index(path):
     data = open(path, "rb").read()
     magic, version, count, scale = HEADER.unpack_from(data, 0)
     assert magic == MAGIC, "not an HD pack"
-    assert version == VERSION, "version %d" % version
+    assert version in (VERSION, VERSION_ONE), "version %d" % version
     rows = [ENTRY.unpack_from(data, HEADER.size + i * ENTRY.size) for i in range(count)]
-    return data, scale, rows
+    return data, version, scale, rows
 
 
 def cmd_check(args):
     from PIL import Image
-    data, scale, rows = read_index(args.out)
+    data, version, scale, rows = read_index(args.out)
     problems = 0
-    keys = [(r[0], r[1]) for r in rows]
+    keys = [(r[0], r[1]) + ((r[4],) if version != VERSION_ONE else ()) for r in rows]
     if keys != sorted(keys) or len(set(keys)) != len(keys):
         print("entries not sorted or repeated")
         problems += 1
@@ -1096,9 +1145,10 @@ def cmd_check(args):
             print("%08X %d: decodes wrong" % (rid, k))
             problems += 1
     alpha = sum(1 for r in rows if r[5] & FLAG_ALPHA)
-    print("%s: version %d, scale %d, %d images (%d with alpha), %d graphics, %.1f MB, "
+    frames = len({(r[0], r[1]) for r in rows})
+    print("%s: version %d, scale %d, %d images (%d with alpha) of %d frames, %d graphics, %.1f MB, "
           "%.0f Mpx; %d decoded back%s; %d problems" % (
-              args.out, VERSION, scale, len(rows), alpha, len({r[0] for r in rows}),
+              args.out, version, scale, len(rows), alpha, frames, len({r[0] for r in rows}),
               len(data) / 1e6, sum(r[2] * r[3] for r in rows) / 1e6, len(sample),
               " (also by Pillow)" if pillow_qoi else "", problems))
     return 1 if problems else 0
@@ -1115,15 +1165,15 @@ def cmd_sheets(args):
     ids = [int(x, 16) for x in args.ids.split(",")] if args.ids else []
     ids += rng.sample(sorted(inv), args.random)
     bg = (args.bg, args.bg, args.bg)
-    for rid in ids:
+    for rid, pal_id in [(r, p) for r in ids for p in palettes_of(inv[r])]:
         e = inv[rid]
-        pal = palette(e["palette"])
+        pal = palette(pal_id)
         frames = list(range(e["frames"]))
         if len(frames) > args.max_frames:
             frames = frames[::(len(frames) + args.max_frames - 1) // args.max_frames]
         tiles = []
         for k in frames:
-            path = cache_path(args.cache, rid, k, e["palette"])
+            path = cache_path(args.cache, rid, k, pal_id)
             if not os.path.exists(path):
                 continue
             _, _, px = frame(rid, k)
@@ -1157,11 +1207,12 @@ def cmd_sheets(args):
                 x += t.width + 8
             y += max(t.height for t in r) + 8
         ImageDraw.Draw(sheet).text((6, 8), "%08X, palette %08X (%s), frames %s; left original 2x nearest, "
-                                   "right HD, 1:1" % (rid, e["palette"], e["how"], frames if len(frames) < 12
+                                   "right HD, 1:1" % (rid, pal_id, e["how"], frames if len(frames) < 12
                                                       else "%d of %d" % (len(frames), e["frames"])),
                                    fill=(240, 240, 240))
-        sheet.save(os.path.join(args.out_dir, "%08X.png" % rid))
-        print("%08X.png" % rid)
+        name = "%08X.png" % rid if pal_id == e["palette"] else "%08X_%08X.png" % (rid, pal_id)
+        sheet.save(os.path.join(args.out_dir, name))
+        print(name)
 
 
 def main():

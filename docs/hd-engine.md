@@ -107,6 +107,16 @@ noise (tried, also averaged over the 3 x 3 neighbours: the hues still
 shift), so the image is left out and the frame filtered. A soft edge
 past the frame (no index) takes the whole affine map.
 
+A frame may have several entries, one per palette (pack version 2):
+where the game shows a graphic under palettes that are no effect of one
+another (scene 13's three players, 14 to 18 apart; scene 12's cave and
+village, 27.8), the pack has an image under each. For a draw, `pick`
+(`hd.c`) takes the entry whose palette fits the palette shown with the
+least RMS, within 12; with none, the frame is filtered. The fits are
+the ones above, kept per palette, and the choice is kept per entry
+until the palette shown changes, so a frame costs a lookup per draw.
+`hd_pack_find` gives a frame's first entry, `hd_pack_next` the others.
+
 No palette cycling was found: every palette change goes through
 `screen_set_palette` from the effects above, the movies (their own
 palettes, filtered) and the puzzles.
@@ -207,6 +217,8 @@ On a MacBook (Apple silicon), scene 5 at 16:10, 50 compositions
 |---|---|
 | real pack, scene 5 (also gamma 8, a talk, 16:9) | 3.3 .. 3.4 ms |
 | real pack, scene 12 (all filtered) | 5.0 ms |
+| pack version 2, scene 5 | 3.3 .. 3.4 ms, as version 1 |
+| pack version 2, scene 13, third player (`--time=6000`) | 3.3 ms (6.4 ms with version 1, filtered) |
 | test pack, palette as made | 3.7 ms |
 | test pack, 16:9 | 3.9 ms |
 | test pack, in a conversation (translucent box) | 4.1 ms |
@@ -229,14 +241,19 @@ needs it.
 - `SANITARIUM_HD_TINT=1`: filtered pixels show red, blocks green: what
   the pack covers in a frame.
 - `SANITARIUM_HD_LOG=<file>` (with `--hd`): each graphic frame drawn,
-  once, with its size and the palette loaded last.
+  once, with its size and the palette loaded or faded to last.
+- `SANITARIUM_HD_USAGE=<file>` (with `--hd`): the pixels drawn of each
+  graphic under each palette loaded or faded to last, summed over the
+  run and written at exit (`id palette pixels`). `tools/hd_pack.py
+  usage` makes the pack's palettes from them (hd.md).
 - `SANITARIUM_HD_BENCH=<n>`: the times above.
 - `SAN_DEBUG=1`: the palette fits, and each frame drawn that the pack
   lacks.
 
 ## With the real pack
 
-`data/HD.pak` of `tools/hd_pack.py` (38,403 images), at 16:10, against
+`data/HD.pak` of `tools/hd_pack.py` (38,403 images, 39,671 since
+version 2), at 16:10, against
 the 8 bit shot boxed down (the means include Real-ESRGAN's own
 detail):
 
@@ -251,14 +268,15 @@ detail):
 What still falls back to the filter (`SANITARIUM_HD_TINT=1` on scenes
 5 to 17 and talks):
 
-- **Scenes 12 and 13, all of them.** The pack makes their graphics under
-  the scene's palette (WorldStats +0x60: 0x800C0014, 0x800D0014), but
-  the game shows the player's area palette (`world_scene_palette`):
-  0x800C018F in scene 12 (RMS 27.8 from 0x800C0014), another in scene
-  13 (19.5). The portraits of scene 12 are 0x800C0014 in the pack too.
-  The pack needs the palette that is shown.
-- Scene 7's 0x80070163 graphics (an icon of the talks) are not shown
-  under it either.
+- Scenes 12 and 13 were filtered whole at first: their graphics were
+  made under the scene's palette (WorldStats +0x60), not the ones shown
+  (scene 12's cave 0x800C018F, scene 13's players 0x800D019D .. 9F).
+  With the palettes seen (hd.md, "Palettes") and pack version 2, none
+  of their pixels are filtered in the shots: scene 13 with each player
+  (`--time=0`, `2000`, `6000`), mean 11.1, 10.5 and 10.8 (it was 8.6 %,
+  92 % and 96 % filtered), scene 12 7.5. Left: scene 12's statue
+  0x800C0139 under the cave's palette, only with
+  `--scene=12 --script=26` (0.7 %).
 - By design: the fonts (blocks), the extension strips, the focus icons,
   the movies.
 

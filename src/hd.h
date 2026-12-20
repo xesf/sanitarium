@@ -50,8 +50,13 @@ int hd_pack_load(void);
 void hd_pack_free(void);
 int hd_pack_count(void);
 
-/* The entry of frame `frame` of graphic `id`, or -1. */
+/* The first entry of frame `frame` of graphic `id`, or -1. A frame may
+ * have several, one per palette (hd.c draws the one that fits the
+ * palette shown): hd_pack_next gives the next one of the same frame, or
+ * -1. They are sorted by palette. */
 int hd_pack_find(resource_id id, int frame);
+int hd_pack_next(int entry);
+resource_id hd_pack_palette(int entry);
 void hd_pack_size(int entry, int *width, int *height);
 
 /* The decoded image of `entry`, decoding it now if needed. Returns 0
@@ -125,13 +130,15 @@ int hd_op_alpha(u16 op);
  * the view (for the soft edges past the frame's colour key). */
 int hd_op_covers(u16 op, int x, int y);
 
-/* The last palette loaded, noted for SANITARIUM_HD_LOG. */
+/* The last palette loaded or faded to, noted for SANITARIUM_HD_LOG and
+ * SANITARIUM_HD_USAGE. */
 void hd_note_palette(resource_id id);
 
 /* A frame drawn that the pack lacks (logged with SAN_DEBUG). */
 void hd_note_missing(resource_id id, int frame);
 
-/* Notes a frame drawn, for SANITARIUM_HD_LOG (see hd.c). */
+/* Notes a frame drawn, for SANITARIUM_HD_LOG and SANITARIUM_HD_USAGE
+ * (see hd.c). */
 void hd_log_draw(resource_id id, int frame, int width, int height);
 
 /* A true colour picture (`width` x `height`, 0x00RRGGBB) shown over the

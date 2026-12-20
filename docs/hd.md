@@ -82,11 +82,14 @@ Header, 16 bytes:
 | Offset | Type | |
 |---|---|---|
 | 0x00 | char[4] | `SANH` |
-| 0x04 | u32 | version, 1 |
+| 0x04 | u32 | version, 2 (the engine also reads 1) |
 | 0x08 | u32 | entry count |
 | 0x0C | u32 | scale, 2 |
 
-Then the entries, 28 bytes each, sorted by resource id, then frame:
+Then the entries, 28 bytes each, sorted by resource id, then frame,
+then palette. In version 2 a frame may have several entries, one per
+palette it is shown under (see "Palettes" below); in version 1 it has
+one:
 
 | Offset | Type | |
 |---|---|---|
@@ -110,7 +113,9 @@ entry, of the entry's width and height, with 3 channels (RGB), or 4
   `graphic_palette` sets it (6 bit values times 4, black at 0, white at
   255). When the game shows the graphic with another palette (a fade, a
   flash, an area's lighter or darker palette), the engine maps the
-  colours from the entry's palette to the one in use.
+  colours from the entry's palette to the one in use. Of a frame's
+  entries, it draws the one whose palette maps onto the palette shown
+  with the least error.
 - **Transparency.** An image has alpha when its frame has transparent
   pixels (index 0, the colour key). Transparent pixels have alpha 0 and
   RGB 0; sprite outlines have a soft edge of about 1 pixel. Opaque
@@ -131,7 +136,7 @@ pixels in all. The pack has:
 
 | | Graphics | Frames | Mpx at 1x |
 |---|---|---|---|
-| in the pack | 3,330 | 38,403 | 356.9 |
+| in the pack | 3,330 | 38,403 (39,671 images) | 356.9 |
 | skipped: fonts | 56 | 13,579 | 1.4 |
 | skipped: cursors | 358 | 1,755 | 1.8 |
 | skipped: palettes (no frames) | 69 | 0 | 0 |
@@ -144,7 +149,10 @@ sharp itself. Cursors (flag 0x1000, the scenes' cursor slots +0x20, the
 item cursors, chapter 2's creature cursors 20..30, and pack 18's
 0x8012000E..10) are optional and left out.
 
-The pack is 1.82 GB: 38,403 QOI images (34,207 with alpha), 1,428 Mpx at 2x, about 1.3 bytes a pixel. The cache of PNG frames it is built from is 2.4 GB.
+The pack is 1.93 GB: 39,671 QOI images (35,470 with alpha) of 38,403
+frames, 1,507 Mpx at 2x, about 1.3 bytes a pixel. 98 graphics (1,268
+frames) have images under two or three palettes (see "Palettes"). The
+cache of PNG frames it is built from is 2.8 GB on disk.
 
 ### Palettes
 
@@ -205,19 +213,23 @@ This finds every puzzle's palette as the puzzle's code loads it
 | 0x800E0121 | 6 | the clock | 0x800E011B .. 20 |
 
 4. **Seen under**, 244 graphics: the palette the game really shows
-   them under, from `tools/hd_palettes.txt` (made by `usage`, below).
+   them under, from `tools/hd_palettes.txt` (made by `usage`, below);
+   98 of them, and 7 others, also have images under other palettes.
    Some scenes show another palette than their WorldStats +0x60:
    - scene 12: its entry script (script 1, opcode 0x57) loads
      0x800C018F (the scene's graphic 18) for the oracle's cave, and
      scripts 15, 26 and 125 switch between it and 0x800C0014 for the
      village. 36 graphics shown only in the cave take 0x800C018F: its
      objects, Max's cave animations, and the portraits 0x800C0181 and
-     0x800C01AF. The background stays 0x800C0014, shown 95 % of the
-     time;
+     0x800C01AF. The background (0x800C0000) and 6 actors drawn in both
+     (0x800C00A0, 0x800C0133 .. 35, 0x800C0137, 0x800C013A) keep
+     0x800C0014 and have images under 0x800C018F too;
    - scene 13: chapter 9's code (`chapter9.c`, `palette`) puts the
      player's palette, 0x800D019D .. 9F (the scene's graphics 0 .. 2),
      in place of 0x800D0014, which is never shown. 199 graphics take the
-     player's palette they are drawn under most;
+     player's palette they are drawn under most; 91 of them, the
+     background and the graphics shared by the players, have images
+     under the other players' palettes too;
    - 9 others: the VCR's 0x800500B8 and the wheel's 0x800900C4 .. CB,
      shown only in their puzzles.
 
@@ -227,45 +239,60 @@ This finds every puzzle's palette as the puzzle's code loads it
    areas behind the closet door (0x800E001F, 12.6), where the engine
    filters. Scenes 12 and 13 have none.
 
-The pack has one image a frame, so one palette a frame. Where a scene
-shows a frame under palettes that no affine map joins (RMS above 12),
-the engine filters it under the others. This is left in scene 13: its
-three players' palettes are 14 to 18 apart, and the background and the
-shared graphics are drawn under any of them (the background: 40 %
-0x800D019D, 35 % 0x800D019F, 25 % 0x800D019E). Of the pixels drawn in
-the walkthrough, the pack covers 42 % in scene 13, 95 % in scene 12
-(the background while in the cave) and 100 % in every other scene.
-Covering scene 13 needs an image per player palette for its shared
-graphics: several entries for one frame, which version 1 does not have.
+5. **Several palettes.** Where a scene shows a frame under palettes
+   that no affine map joins (RMS above 12, the engine's limit), one
+   image cannot serve them all: the engine would filter the frame under
+   the others. Scene 13's three players' palettes are 14 to 18 apart,
+   and the background and the shared graphics are drawn under any of
+   them (the background: 40 % 0x800D019D, 35 % 0x800D019F, 25 %
+   0x800D019E); scene 12's cave and village palettes are 27.8 apart.
+   Such a graphic has an image under each (the extra palettes of its
+   line in `tools/hd_palettes.txt`), and the engine draws the one that
+   fits the palette shown best. With them, the pack covers all the
+   pixels the walkthroughs draw in every scene (before: 42 % in scene
+   13, 95 % in scene 12).
 
 ### Which palette is seen: `usage`
 
 `usage` reads logs of what the engine drew under which palette and
-writes `tools/hd_palettes.txt`, the graphics whose palette changes.
+writes `tools/hd_palettes.txt`: the graphics whose palettes are not the
+one `inventory` finds, a line each, `id palette [palette ...]`, the
+main palette first.
 Each line of a log is `id palette pixels` (hex, hex, decimal): the
 pixels of graphic `id` drawn while `palette` was the last palette loaded
 (`screen_load_palette`) or faded to (`screen_fade_to_palette`), over a
 run. A graphic takes the palette that lets the engine draw it for the
 most pixels: the candidate whose affine fit to the palette shown is
-within 12 for the most drawn pixels.
+within 12 for the most drawn pixels. Then, while the palettes it is
+drawn under that none taken fits hold more than 1 % of its pixels, it
+also takes the one that covers most of them. Scene 13's player palettes
+go together: a graphic that takes two takes the third, as any player
+may see what another sees.
 
 The logs come from the walkthroughs (`--walkthrough=1` .. `9`, each
 `c<N>.log`; only the chapter's own scenes count, not the next scene it
-waits in at the end), run with a counting build of the engine. That
-build is not in the engine: it changes `hd_log_draw` (`src/hd.c`) to add
-`width * height` to a count per (id, palette last noted) and write the
-counts at exit, and makes `screen_fade_to_palette` call
-`hd_note_palette` as `screen_load_palette` does. Then:
+waits in at the end), with the engine's debug export
+`SANITARIUM_HD_USAGE=<file>` (`src/hd.c`): with HD on, it counts the
+pixels of each frame drawn per (graphic, palette last loaded or faded
+to) and writes the counts at exit. `inventory` keeps the palette it
+found before the table (`found` in `inventory.json`), so `usage` needs
+no run without the table. Then (3 minutes for the walkthroughs, run side
+by side):
 
 ```sh
+mkdir -p backup/hd-cache/usage
 for c in 1 2 3 4 5 6 7 8 9; do
-  SANITARIUM_HD_LOG=usage/c$c.log ./sanitarium --hd --debug --walkthrough=$c --shot=/tmp/w.ppm --mute
-done
-$PY tools/hd_pack.py inventory --palettes none   # without the table
-$PY tools/hd_pack.py usage usage/c*.log
-$PY tools/hd_pack.py inventory                   # with it
+  SANITARIUM_HD_USAGE=backup/hd-cache/usage/c$c.log \
+    ./sanitarium --hd --debug --walkthrough=$c --shot=/tmp/w$c.ppm --mute &
+done; wait
+$PY tools/hd_pack.py inventory
+$PY tools/hd_pack.py usage backup/hd-cache/usage/c*.log
+$PY tools/hd_pack.py inventory                   # with the new table
 $PY tools/hd_pack.py run && $PY tools/hd_pack.py build
 ```
+
+`run` makes only the images not in the cache: the 1,268 frames of the
+extra palettes took 3.6 minutes.
 
 The walkthroughs play the shortest way through; a player who looks
 around draws other proportions, but the cave, the village and the
@@ -280,6 +307,9 @@ Left as they are, and worth a look:
 - No graphic is shown by two scenes with different palettes.
 - Chapter 5 flashes to 0x8001003B, and the writings' wall dims to
   0x800B011B: the engine maps or filters these moments.
+- Scene 12's statue 0x800C0139 is drawn only under the village palette
+  in the walkthrough; run with `--scene=12 --script=26` it shows under
+  the cave's and is filtered (0.7 % of the frame).
 
 `inventory` prints every decision that was not named by the data, with
 the scores, and writes them to `backup/hd-cache/inventory.json`.

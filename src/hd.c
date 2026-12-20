@@ -256,6 +256,70 @@ void hd_note_palette(resource_id id)
     s_log_palette = id;
 }
 
+/* SANITARIUM_HD_USAGE=<file>, a debug aid: the pixels of each graphic
+ * drawn under each palette (the one loaded or faded to last), summed
+ * over the run and written at its end, one line each: id palette pixels
+ * (in hex but the pixels). tools/hd_pack.py usage makes from them the
+ * palettes the pack's images are made under (docs/hd.md). */
+#define USAGE_SLOTS 65536
+
+static struct usage {
+    resource_id id, palette;
+    u64 pixels;
+} *s_usage;
+static const char *s_usage_path;
+
+static void usage_write(void)
+{
+    FILE *f = fopen(s_usage_path, "w");
+    int i;
+
+    if (f == NULL) {
+        fprintf(stderr, "%s: cannot be written\n", s_usage_path);
+        return;
+    }
+    for (i = 0; i < USAGE_SLOTS; i++) {
+        const struct usage *u = &s_usage[i];
+
+        if (u->pixels != 0) {
+            fprintf(f, "%08X %08X %llu\n", (unsigned)u->id, (unsigned)u->palette,
+                    (unsigned long long)u->pixels);
+        }
+    }
+    fclose(f);
+}
+
+static void usage_count(resource_id id, int pixels)
+{
+    static int opened;
+    u32 h = (id * 0x9E3779B1u) ^ (s_log_palette * 0x85EBCA77u);
+    int tries;
+
+    if (!opened) {
+        opened = 1;
+        s_usage_path = getenv("SANITARIUM_HD_USAGE");
+        if (s_usage_path != NULL && *s_usage_path != 0
+            && (s_usage = calloc(USAGE_SLOTS, sizeof(*s_usage))) != NULL) {
+            atexit(usage_write);
+        }
+    }
+    if (s_usage == NULL || pixels <= 0) {
+        return;
+    }
+    for (tries = 0; tries < USAGE_SLOTS; tries++, h++) {
+        struct usage *u = &s_usage[h % USAGE_SLOTS];
+
+        if (u->pixels == 0) {
+            u->id = id;
+            u->palette = s_log_palette;
+        } else if (u->id != id || u->palette != s_log_palette) {
+            continue;
+        }
+        u->pixels += (u64)pixels;
+        return;
+    }
+}
+
 /* SANITARIUM_HD_LOG: each graphic frame drawn, once, with its size and
  * the palette loaded last: the list an HD pack for what was played
  * needs (one line each: id frame width height palette, in hex but the
@@ -269,6 +333,7 @@ void hd_log_draw(resource_id id, int frame, int width, int height)
     u32 h = (id * 0x9E3779B1u) ^ ((u32)frame * 0x85EBCA77u);
     int tries;
 
+    usage_count(id, width * height);
     if (!opened) {
         const char *path = getenv("SANITARIUM_HD_LOG");
 
@@ -341,11 +406,13 @@ u16 hd_op(enum hd_kind kind, int entry, int ox, int oy, int fw, int mirror, int 
     return (u16)s_op_count;
 }
 
+static int pick(int entry);
+
 int hd_op_alpha(u16 op)
 {
     struct hd_image img;
 
-    return s_ops[op].kind == HD_IMAGE && hd_pack_image(s_ops[op].entry, &img)
+    return s_ops[op].kind == HD_IMAGE && hd_pack_image(pick(s_ops[op].entry), &img)
            && (img.alpha || s_ops[op].mask != 0);
 }
 
@@ -355,7 +422,7 @@ int hd_op_covers(u16 op, int x, int y)
     struct hd_image img;
     int ix, iy, i, j;
 
-    if (o->kind != HD_IMAGE || !hd_pack_image(o->entry, &img)) {
+    if (o->kind != HD_IMAGE || !hd_pack_image(pick(o->entry), &img)) {
         return 0;
     }
     ix = HD_SCALE * (x - o->ox);
@@ -417,6 +484,7 @@ struct xform {
     s32 m[3][3];        /* XFORM_MATRIX: 16.16 */
     s16 offset[3];      /* the map's offset, for pixels without an index */
     s16 target[256][3]; /* shown[c] - M base[c] */
+    double rms;         /* of the affine fit, of 255 */
 };
 
 #define XFORM_SLOTS 16
@@ -491,6 +559,7 @@ static void fit_xform(resource_id palette, struct xform *x)
     int n = 0, fitted = 1;
 
     x->kind = XFORM_IDENTITY;
+    x->rms = FIT_REJECT;        /* unknown: any palette that fits goes first */
     if (palette == 0 || graphic_palette_data(palette, &count, &first) == NULL) {
         return;
     }
@@ -507,6 +576,7 @@ static void fit_xform(resource_id palette, struct xform *x)
         }
     }
     if (same) {
+        x->rms = 0;
         return;
     }
     memset(ata, 0, sizeof(ata));
@@ -561,6 +631,7 @@ static void fit_xform(resource_id palette, struct xform *x)
             }
         }
     }
+    x->rms = fitted && n > 0 ? sqrt(err / (3.0 * n)) : FIT_REJECT;
     if (fitted && n > 0 && err / (3.0 * n) > FIT_REJECT * FIT_REJECT) {
         /* Another palette than the image's (a scene's area palette over
          * its main one): the pixels' colours change unrelatedly, and the
@@ -628,6 +699,47 @@ static const struct xform *xform_of(resource_id palette)
     s_xforms[i].generation = s_generation;
     fit_xform(palette, &s_xforms[i].x);
     return &s_xforms[i].x;
+}
+
+/* Of a frame's entries (hd_pack_find), the one made under the palette
+ * that fits the palette shown best: the least RMS, within FIT_REJECT. A
+ * graphic shown under palettes that are no effect of one another (scene
+ * 13's three players, scene 12's cave and village) has an entry for
+ * each. The choice is kept until the palette shown changes. */
+#define PICK_SLOTS 256
+
+static int pick(int entry)
+{
+    static struct {
+        int entry, chosen;
+        u32 generation;
+    } picks[PICK_SLOTS];
+    int slot, e, best;
+    double best_rms = 0;
+
+    if (entry < 0 || hd_pack_next(entry) < 0) {
+        return entry;
+    }
+    slot = (int)(((u32)entry * 0x9E3779B1u) >> 24) % PICK_SLOTS;
+    if (picks[slot].entry == entry + 1 && picks[slot].generation == s_generation) {
+        return picks[slot].chosen;
+    }
+    best = -1;
+    for (e = entry; e >= 0; e = hd_pack_next(e)) {
+        const struct xform *x = xform_of(hd_pack_palette(e));
+
+        if (x->kind != XFORM_NONE && (best < 0 || x->rms < best_rms)) {
+            best = e;
+            best_rms = x->rms;
+        }
+    }
+    if (best < 0) {
+        best = entry;   /* none fits: filtered (ready_op) */
+    }
+    picks[slot].entry = entry + 1;
+    picks[slot].generation = s_generation;
+    picks[slot].chosen = best;
+    return best;
 }
 
 /* HD pixel `c` (0xAARRGGBB) where the frame has index `index`, -1 for
@@ -1004,7 +1116,7 @@ static void ready_op(struct ready *r, u16 op)
     if (o->kind == HD_IMAGE) {
         int mw;
 
-        if (!hd_pack_image(o->entry, &r->img)) {
+        if (!hd_pack_image(pick(o->entry), &r->img)) {
             return;
         }
         if (o->mask != 0 && ((r->mask = mask_of(o->mask, &mw)) == NULL || mw != r->img.width)) {

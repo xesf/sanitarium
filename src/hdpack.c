@@ -5,10 +5,13 @@
  * HD.pak, little endian (docs/hd.md):
  *
  *   0x00  "SANH"
- *   0x04  u32 version (1)
+ *   0x04  u32 version (2; 1 is read too)
  *   0x08  u32 entry count
  *   0x0C  u32 scale (2)
- *   0x10  entries, 28 bytes each, sorted by resource id, then frame:
+ *   0x10  entries, 28 bytes each, sorted by resource id, then frame,
+ *         then palette. Version 2 may have several entries for a frame,
+ *         one per palette it is shown under (hd.c picks one); version 1
+ *         has one:
  *         0x00 u32 resource id
  *         0x04 u32 frame
  *         0x08 u16 width, 0x0A u16 height: the frame's size times the scale
@@ -33,7 +36,8 @@
 
 #define PACK_NAME "HD.pak"
 #define PACK_MAGIC "SANH"
-#define PACK_VERSION 1
+#define PACK_VERSION 2
+#define PACK_VERSION_ONE 1  /* one entry a frame */
 #define PACK_SCALE 2
 #define HEADER_SIZE 16
 #define ENTRY_SIZE 28
@@ -96,7 +100,7 @@ int hd_pack_load(void)
     u8 header[HEADER_SIZE];
     u8 *table;
     long file_size;
-    u32 n, i;
+    u32 n, i, version = 0;
 
     hd_pack_free();
     if (path == NULL || *path == '\0') {
@@ -109,10 +113,11 @@ int hd_pack_load(void)
     }
     if (fseek(s_file, 0, SEEK_END) != 0 || (file_size = ftell(s_file)) < HEADER_SIZE
         || fseek(s_file, 0, SEEK_SET) != 0 || fread(header, HEADER_SIZE, 1, s_file) != 1
-        || memcmp(header, PACK_MAGIC, 4) != 0 || rd_u32(header + 4) != PACK_VERSION
+        || memcmp(header, PACK_MAGIC, 4) != 0
+        || ((version = rd_u32(header + 4)) != PACK_VERSION && version != PACK_VERSION_ONE)
         || rd_u32(header + 12) != PACK_SCALE) {
-        fprintf(stderr, "%s: not an HD pack (version %d, scale %d), left out\n", path, PACK_VERSION,
-                PACK_SCALE);
+        fprintf(stderr, "%s: not an HD pack (version %d or %d, scale %d), left out\n", path,
+                PACK_VERSION_ONE, PACK_VERSION, PACK_SCALE);
         hd_pack_free();
         return 0;
     }
@@ -144,7 +149,9 @@ int hd_pack_load(void)
             || d->width == 0 || d->height == 0) {
             d->bad = 1;
         }
-        if (i > 0 && (d->id < d[-1].id || (d->id == d[-1].id && d->frame <= d[-1].frame))) {
+        if (i > 0 && (d->id < d[-1].id || (d->id == d[-1].id && d->frame < d[-1].frame)
+                      || (d->id == d[-1].id && d->frame == d[-1].frame
+                          && (version == PACK_VERSION_ONE || d->palette <= d[-1].palette)))) {
             fprintf(stderr, "%s: entries not sorted, left out\n", path);
             free(table);
             hd_pack_free();
@@ -162,24 +169,57 @@ int hd_pack_count(void)
     return s_count;
 }
 
-int hd_pack_find(resource_id id, int frame)
+static int same_frame(const struct entry *a, const struct entry *b)
 {
-    int lo = 0, hi = s_count - 1;
+    return a->id == b->id && a->frame == b->frame;
+}
 
-    while (lo <= hi) {
-        int mid = (lo + hi) / 2;
-        const struct entry *e = &s_entries[mid];
+/* The first entry at or after `index` of its frame that can be read, or
+ * -1. */
+static int readable_from(int index)
+{
+    int i;
 
-        if (e->id == id && e->frame == (u32)frame) {
-            return e->bad ? -1 : mid;
-        }
-        if (e->id < id || (e->id == id && e->frame < (u32)frame)) {
-            lo = mid + 1;
-        } else {
-            hi = mid - 1;
+    for (i = index; i < s_count && same_frame(&s_entries[i], &s_entries[index]); i++) {
+        if (!s_entries[i].bad) {
+            return i;
         }
     }
     return -1;
+}
+
+int hd_pack_find(resource_id id, int frame)
+{
+    int lo = 0, hi = s_count;
+
+    /* The first entry of the frame: the lowest at or past (id, frame). */
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        const struct entry *e = &s_entries[mid];
+
+        if (e->id < id || (e->id == id && e->frame < (u32)frame)) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo >= s_count || s_entries[lo].id != id || s_entries[lo].frame != (u32)frame) {
+        return -1;
+    }
+    return readable_from(lo);
+}
+
+int hd_pack_next(int entry)
+{
+    if (entry < 0 || entry + 1 >= s_count || !same_frame(&s_entries[entry + 1], &s_entries[entry])) {
+        return -1;
+    }
+    return readable_from(entry + 1);
+}
+
+resource_id hd_pack_palette(int entry)
+{
+    return s_entries[entry].palette;
 }
 
 /* ------------------------------------------------------------------ */

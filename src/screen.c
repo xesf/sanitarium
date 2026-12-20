@@ -1201,6 +1201,7 @@ void screen_fade_to_palette(resource_id id, int steps, int ms)
     }
     memcpy(s_fade.from, g_screen.palette, sizeof(s_fade.from));
     memcpy(s_fade.to, to, sizeof(s_fade.to));
+    hd_note_palette(id);
     s_fade.step = 1;
     s_fade.steps = steps;
     s_fade.ms = ms;
