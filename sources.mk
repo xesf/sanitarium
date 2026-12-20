@@ -11,6 +11,8 @@ ENGINE_SRC := \
 	src/extension_shots.c \
 	src/hd.c \
 	src/hdpack.c \
+	src/hdmovie.c \
+	src/jpeg.c \
 	src/game.c \
 	src/scene.c \
 	src/polygon.c \

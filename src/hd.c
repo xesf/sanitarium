@@ -854,6 +854,132 @@ static void filter(int bx, int by, u32 *o0, u32 *o1)
 }
 
 /* ------------------------------------------------------------------ */
+/* The movie's picture                                                 */
+
+/* A true colour picture over a rectangle of the view (hd_set_picture):
+ * the pixels there that no draw holds take it, scaled bilinearly to
+ * twice the rectangle. */
+#define PICTURE_MAX (2 * 2048)  /* twice the widest or tallest rectangle */
+
+static struct {
+    const u32 *pixels;
+    int width, height;
+    int x, y, w, h;             /* in the view */
+    int lines;                  /* odd rows of the rectangle black */
+    int dim_x, dim_y, dim_w, dim_h, dim;    /* a darker box, dim in percent */
+    s32 col[PICTURE_MAX], row[PICTURE_MAX]; /* source in 1/256, per HD pixel */
+} s_pic;
+
+/* The source position of HD pixel `i` of `n`, of a picture `size` wide:
+ * pixel centres matched, in 1/256. */
+static s32 picture_map(int i, int n, int size)
+{
+    s32 v = ((s32)((u64)(2 * i + 1) * (u64)size * 256u / (u64)n) - 256) / 2;
+
+    return SAN_CLAMP(v, 0, (s32)(size - 1) * 256);
+}
+
+void hd_set_picture(const u32 *pixels, int width, int height, int x, int y, int w, int h, int lines)
+{
+    int i;
+
+    if (pixels == NULL || w <= 0 || h <= 0 || 2 * w > PICTURE_MAX || 2 * h > PICTURE_MAX) {
+        s_pic.pixels = NULL;
+        return;
+    }
+    if (s_pic.width != width || s_pic.height != height || s_pic.w != w || s_pic.h != h) {
+        for (i = 0; i < 2 * w; i++) {
+            s_pic.col[i] = picture_map(i, 2 * w, width);
+        }
+        for (i = 0; i < 2 * h; i++) {
+            s_pic.row[i] = picture_map(i, 2 * h, height);
+        }
+    }
+    s_pic.pixels = pixels;
+    s_pic.width = width;
+    s_pic.height = height;
+    s_pic.x = x;
+    s_pic.y = y;
+    s_pic.w = w;
+    s_pic.h = h;
+    s_pic.lines = lines;
+}
+
+void hd_dim_picture(int x, int y, int w, int h, int percent)
+{
+    s_pic.dim_x = x;
+    s_pic.dim_y = y;
+    s_pic.dim_w = w;
+    s_pic.dim_h = h;
+    s_pic.dim = percent;
+}
+
+void hd_forget(int x, int y, int w, int h)
+{
+    int j;
+
+    if (g_hd_layers.top == NULL) {
+        return;
+    }
+    x = SAN_MAX(x, 0);
+    w = SAN_MIN(x + w, g_screen.width) - x;
+    for (j = SAN_MAX(y, 0); j < SAN_MIN(y + h, g_screen.height) && w > 0; j++) {
+        size_t at = (size_t)j * (size_t)g_screen.pitch + (size_t)(g_screen.view_x + x);
+
+        memset(g_hd_layers.top + at, 0, (size_t)w * sizeof(u16));
+        memset(g_hd_layers.under + at, 0, (size_t)w * sizeof(u16));
+    }
+}
+
+/* a to b by f of 256, per channel. */
+static u32 lerp(u32 a, u32 b, u32 f)
+{
+    u32 rb = (((a & 0xFF00FFu) * (256 - f) + (b & 0xFF00FFu) * f) >> 8) & 0xFF00FFu;
+    u32 g = (((a & 0x00FF00u) * (256 - f) + (b & 0x00FF00u) * f) >> 8) & 0x00FF00u;
+
+    return rb | g;
+}
+
+/* The picture's 2 x 2 for view pixel (x, y); 0 outside it. */
+static int picture(int x, int y, u32 *o0, u32 *o1)
+{
+    int lx = x - s_pic.x, ly = y - s_pic.y, i, j, dim;
+
+    if (lx < 0 || ly < 0 || lx >= s_pic.w || ly >= s_pic.h) {
+        return 0;
+    }
+    if (s_pic.lines && (ly & 1)) {
+        o0[0] = o0[1] = o1[0] = o1[1] = 0;
+        return 1;
+    }
+    dim = s_pic.dim > 0 && x >= s_pic.dim_x && x < s_pic.dim_x + s_pic.dim_w && y >= s_pic.dim_y
+          && y < s_pic.dim_y + s_pic.dim_h;
+    for (j = 0; j < 2; j++) {
+        s32 sy = s_pic.row[2 * ly + j];
+        const u32 *r0 = s_pic.pixels + (size_t)(sy >> 8) * (size_t)s_pic.width;
+        const u32 *r1 = (sy >> 8) + 1 < s_pic.height ? r0 + s_pic.width : r0;
+        u32 *o = j ? o1 : o0;
+
+        for (i = 0; i < 2; i++) {
+            s32 sx = s_pic.col[2 * lx + i];
+            int x0 = sx >> 8, x1 = x0 + 1 < s_pic.width ? x0 + 1 : x0;
+            u32 fx = (u32)sx & 0xFF, fy = (u32)sy & 0xFF, c;
+
+            if (fx == 0 && fy == 0) {
+                c = r0[x0];
+            } else {
+                c = lerp(lerp(r0[x0], r0[x1], fx), lerp(r1[x0], r1[x1], fx), fy);
+            }
+            if (dim) {
+                c = lerp(0, c, (u32)(s_pic.dim * 256 / 100));
+            }
+            o[i] = c;
+        }
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
 /* Composition                                                         */
 
 /* A draw's image ready for the pixels: looked up once per run of pixels
@@ -981,6 +1107,9 @@ void hd_compose(void)
             int x = bx - view_x, j;
 
             if (t == 0 || l->shadow[at] != c) {
+                if (s_pic.pixels != NULL && picture(x, by, o0, o1)) {
+                    continue;
+                }
                 filter(bx, by, o0, o1);
                 if (tinted) {
                     tint(o0, o1, 0x800000u);

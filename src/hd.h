@@ -62,6 +62,20 @@ int hd_pack_image(int entry, struct hd_image *out);
 void hd_pack_tick(void);
 size_t hd_pack_cached_bytes(void);
 
+/* ---- the HD movies (hdmovie.c) ----------------------------------------- */
+
+struct hd_movie;
+
+/* data/HDMovies/MOV<number>.hdm, or NULL when there is none. */
+struct hd_movie *hd_movie_open(int number);
+void hd_movie_close(struct hd_movie *m);
+int hd_movie_frame_count(const struct hd_movie *m);
+
+/* Frame `frame` decoded: 0x00RRGGBB, *width x *height, valid until the
+ * next call. A frame that repeats the one decoded last is not decoded
+ * again. NULL when there is no such frame or it cannot be read. */
+const u32 *hd_movie_frame(struct hd_movie *m, int frame, int *width, int *height);
+
 /* ---- the HD frame (hd.c) ---------------------------------------------- */
 
 /* What a layer record says drew a pixel. */
@@ -119,6 +133,22 @@ void hd_note_missing(resource_id id, int frame);
 
 /* Notes a frame drawn, for SANITARIUM_HD_LOG (see hd.c). */
 void hd_log_draw(resource_id id, int frame, int width, int height);
+
+/* A true colour picture (`width` x `height`, 0x00RRGGBB) shown over the
+ * rectangle (x, y, w, h) of the view, scaled to twice its size: every
+ * pixel there that no draw holds (see hd_forget) takes the picture
+ * instead of the filter. With `lines`, the rectangle's odd rows stay
+ * black. NULL pixels: none. The pixels must stay until the frame is
+ * shown. For the HD movies. */
+void hd_set_picture(const u32 *pixels, int width, int height, int x, int y, int w, int h, int lines);
+
+/* A box of the view where the picture shows at `percent` of its
+ * brightness (the movies' caption box); 0 percent: none. */
+void hd_dim_picture(int x, int y, int w, int h, int percent);
+
+/* The records of a rectangle of the view dropped: what is drawn there
+ * next holds it, the rest is the picture or the filter. */
+void hd_forget(int x, int y, int w, int h);
 
 /* Builds the HD frame from the 8 bit one and the records. */
 void hd_compose(void);

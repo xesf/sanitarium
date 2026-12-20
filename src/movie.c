@@ -18,8 +18,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "cursor.h"
+#include "hd.h"
 #include "input.h"
 #include "platform.h"
 #include "resource.h"
@@ -50,6 +52,9 @@ enum { CAPTIONS_MAX = 64 };
 #define CAPTION_LINE 20     /* a caption line's height */
 #define CAPTION_PAD 6       /* the dimmed box round a caption over the picture */
 #define CAPTION_DIM 50      /* its brightness, in percent */
+
+/* The HD movie's picture is shown (docs/hd-engine.md, "Movies"). */
+static int s_hd_shown;
 
 /* Each colour's nearest colour at CAPTION_DIM %, for the palette now. */
 static u8 s_dim[256];
@@ -90,6 +95,9 @@ static void dim_rect(int x, int y, int w, int h)
     y = SAN_MAX(y, 0);
     w = SAN_MIN(w, g_screen.width - x);
     h = SAN_MIN(h, g_screen.height - y);
+    if (s_hd_shown) {
+        hd_dim_picture(x, y, w, h, CAPTION_DIM);
+    }
     for (j = 0; j < h; j++) {
         u8 *row = g_screen.pixels + (size_t)(y + j) * (size_t)g_screen.pitch + x;
 
@@ -185,6 +193,9 @@ struct player {
     int redraw;                 /* g_subtitle_counter */
     int over;                   /* the caption is over the picture */
     resource_id font;
+    struct hd_movie *hd;        /* the HD movie, NULL for none */
+    const u32 *hd_pixels;       /* its frame now, NULL for none */
+    int hd_width, hd_height;
 };
 
 static int open_player(struct player *pl, int number)
@@ -204,6 +215,59 @@ static int open_player(struct player *pl, int number)
     pl->shown = -1;
     pl->end = -1;
     return 1;
+}
+
+/* Not in the original: the HD movie of the same number, when the HD mode
+ * is on and there is one. */
+static void open_hd(struct player *pl)
+{
+    if (hd_enabled()) {
+        pl->hd = hd_movie_open(pl->number);
+        if (pl->hd != NULL && hd_movie_frame_count(pl->hd) != smk_frame_count(pl->smk)) {
+            san_log("HD movie %d: %d frames, the SMK %d\n", pl->number,
+                    hd_movie_frame_count(pl->hd), smk_frame_count(pl->smk));
+        }
+    }
+}
+
+/* SANITARIUM_HD_BENCH: the HD frames' decoding time, and the frames
+ * that were not ready when due, printed at the movie's end. */
+static struct {
+    int on, frames, late;
+    double decode_ms, worst_ms;
+} s_bench;
+
+/* The HD frame of the frame decoded last. */
+static void decode_hd(struct player *pl)
+{
+    clock_t t0;
+    double ms;
+
+    if (pl->hd == NULL) {
+        return;
+    }
+    t0 = clock();
+    pl->hd_pixels = hd_movie_frame(pl->hd, smk_frame(pl->smk), &pl->hd_width, &pl->hd_height);
+    ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
+    s_bench.frames++;
+    s_bench.decode_ms += ms;
+    s_bench.worst_ms = SAN_MAX(s_bench.worst_ms, ms);
+}
+
+static void close_hd(struct player *pl)
+{
+    if (s_bench.on && s_bench.frames > 0) {
+        printf("HD movie %d: %d frames, decoding %.2f ms a frame (at most %.2f), %d late\n",
+               pl->number, s_bench.frames, s_bench.decode_ms / s_bench.frames, s_bench.worst_ms,
+               s_bench.late);
+    }
+    memset(&s_bench, 0, sizeof(s_bench));
+    if (pl->hd != NULL) {
+        hd_set_picture(NULL, 0, 0, 0, 0, 0, 0, 0);
+        hd_movie_close(pl->hd);
+        pl->hd = NULL;
+    }
+    s_hd_shown = 0;
 }
 
 /* Where the picture goes on the view, as g_movie_view asks: centred,
@@ -386,6 +450,29 @@ static void draw_caption(struct player *pl)
     }
 }
 
+/* A frame: the picture and its caption. With an HD movie, the HD frame
+ * is shown over the 8 bit picture's rectangle: its records are dropped
+ * before the caption is drawn, so the caption's text keeps its own. */
+static void draw_frame(struct player *pl)
+{
+    int x, y, w, h;
+
+    draw_picture(pl->smk);
+    picture_rect(pl->smk, &x, &y, &w, &h);
+    s_hd_shown = pl->hd != NULL && pl->hd_pixels != NULL;
+    if (s_hd_shown) {
+        hd_forget(x, y, w, h);
+        hd_dim_picture(0, 0, 0, 0, 0);
+    }
+    draw_caption(pl);
+    if (s_hd_shown) {
+        hd_set_picture(pl->hd_pixels, pl->hd_width, pl->hd_height, x, y, w, h,
+                       g_movie_view == MOVIE_VIEW_ORIGINAL && smk_interlaced(pl->smk));
+    } else if (pl->hd != NULL) {
+        hd_set_picture(NULL, 0, 0, 0, 0, 0, 0, 0);
+    }
+}
+
 /* sntrm.exe 0x432E20 Movie_playMovie, 0x432E10 Movie_stop (a key or a
  * click) */
 int movie_play(int number)
@@ -410,6 +497,8 @@ int movie_play(int number)
     /* Utils_convertVolume (0x431B50): Smacker's linear volume. */
     sound_stream_open(rate, channels,
                       (float)(SAN_MIN(SAN_MAX(g_movie_volume, -10000), 0) + 10000) / 10000.0f);
+    open_hd(&pl);
+    s_bench.on = getenv("SANITARIUM_HD_BENCH") != NULL;
     frame_us = smk_frame_us(pl.smk);
     start = platform_ticks();
     while (smk_next(pl.smk)) {
@@ -420,11 +509,14 @@ int movie_play(int number)
         if (n > 0) {
             sound_stream_push(samples, n);
         }
+        decode_hd(&pl);
+        if ((s32)(platform_ticks() - due) > 0 && smk_frame(pl.smk) > 0) {
+            s_bench.late++;     /* not ready when due */
+        }
         while ((s32)(platform_ticks() - due) < 0) {
             platform_delay(1);
         }
-        draw_picture(pl.smk);
-        draw_caption(&pl);
+        draw_frame(&pl);
         screen_present();
         input_update();
         if (input_down(INPUT_QUIT)) {
@@ -437,6 +529,7 @@ int movie_play(int number)
         }
     }
     sound_stream_close();
+    close_hd(&pl);
     smk_close(pl.smk);
     /* WM_ASYLUM_DEINIT */
     screen_clear(0);
@@ -444,6 +537,9 @@ int movie_play(int number)
     cursor_show();
     return !quit;
 }
+
+/* The HD movie of the last shot. */
+static struct player s_shot;
 
 int movie_shot(int number, int ms)
 {
@@ -458,8 +554,17 @@ int movie_shot(int number, int ms)
     screen_clear(0);
     last = (int)((u64)(u32)ms * 1000u / smk_frame_us(pl.smk));
     while (smk_frame(pl.smk) < last && smk_next(pl.smk)) {
-        draw_picture(pl.smk);
-        draw_caption(&pl);
+        draw_frame(&pl);
+    }
+    /* Only the frame shot is decoded in HD, and drawn again with it. The
+     * HD movie stays open until the next shot: the shot is written after
+     * this returns. */
+    close_hd(&s_shot);
+    open_hd(&pl);
+    if (pl.hd != NULL) {
+        decode_hd(&pl);
+        draw_frame(&pl);
+        s_shot.hd = pl.hd;
     }
     smk_close(pl.smk);
     text_load_font(font);
