@@ -908,7 +908,7 @@ static void read_modes(struct vp8 *d, struct mb_info *mb, int mx, int my)
 
 /* A block's tokens, dequantized into `out` (natural order). Returns 0
  * when it has none, else the position after the last one (16 at most). */
-static int read_block(struct bd *b, const u8 (*probs)[COEFF_CONTEXTS][TOKEN_PROBS], int i, int ctx,
+static int read_block(struct bd *b, u8 (*probs)[COEFF_CONTEXTS][TOKEN_PROBS], int i, int ctx,
                       const s16 *dq, s16 *out)
 {
     const u8 *p = probs[s_bands[i]][ctx];
