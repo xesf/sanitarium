@@ -1,7 +1,8 @@
 /*
  * movie.h - Movie_: the movies, with their captions. Smacker (CD, GOG)
- * plays; the re-releases' Ogg Theora and WebM movies are skipped until
- * their decoders exist (movie_open in movie.c).
+ * and the Enhanced release's WebM (VP8, silent) play; Legacy's Ogg
+ * Theora movies are skipped until their decoder exists (movie_open in
+ * movie.c).
  */
 
 #ifndef SAN_MOVIE_H
@@ -22,7 +23,8 @@ extern int g_movie_subtitles;
  *                        768 x 384 in 16:10, 800 x 400 in 16:9
  *   MOVIE_VIEW_FILL      the full height (960 x 480), the sides cropped;
  *                        the captions over the picture
- * Pixels are repeated (8 bit colour), never blended. */
+ * Pixels are repeated (8 bit colour), never blended. WebM's picture is
+ * 640 x 320 itself: shown whole in every view, without black lines. */
 enum movie_view {
     MOVIE_VIEW_ORIGINAL,
     MOVIE_VIEW_LINES,
@@ -47,7 +49,7 @@ int movie_view_from_name(const char *name);
 /* "Cinematic Volume" (cfgMovieVolume), -500 by default. */
 extern int g_movie_volume;
 
-/* sntrm.exe 0x410990 Movie_play: plays Vids/MOV<number>.SMK to its end,
+/* sntrm.exe 0x410990 Movie_play: plays movie <number> to its end,
  * or until the player skips it. A movie that is not there, or of a
  * format without a decoder yet, is skipped. Returns 0 when the window
  * was closed. */
@@ -60,7 +62,8 @@ int movie_shot(int number, int ms);
 /* Not in the original: every frame of the movie, for tools: its pixels
  * (<frame>.pgm, palette indices, as in the file: 640 x 160 for the
  * game's interlaced movies) and its palette (<frame>.pal, 768 bytes RGB),
- * with frames.txt, into the folder (it must exist). Returns 0 when there
+ * or for a true colour movie (WebM) <frame>.ppm, with frames.txt, into
+ * the folder (it must exist). Returns 0 when there
  * is no such movie or nothing was written. */
 int movie_export_frames(int number, const char *folder);
 

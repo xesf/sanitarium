@@ -498,6 +498,25 @@ placed by the machine code (queue at 0x543428):
   pixels a side. Pixels are repeated, not blended (8 bit colour).
 - Volume: Utils_convertVolume makes "Cinematic Volume" (-500) linear,
   32768 at 0.
+- Enhanced's movies (not in the original; `webm.c`, `vp8.c`):
+  `StreamingAssets/vids/movNNN.webm`, the same 40 numbers. Each is
+  DocType "webm" by Lavf: EBML header, one Segment of known size with
+  SeekHead, Void, Info (TimecodeScale 1 ms), Tracks, Tags, 15 to 100
+  Clusters of known size and Cues. One track: V_VP8, 640 x 320,
+  DefaultDuration 66 666 666 ns; no sound track. Every frame is a
+  SimpleBlock without lacing (no BlockGroup); all are shown (no altref
+  frame left hidden). Times are whole ms (0, 67, 133, ...), so
+  round(time / DefaultDuration) gives the SMK's frame number exactly.
+  The picture is not line doubled: it is a 640 x 320 picture of its own.
+  Frame counts match the SMKs' except MOV000 (the ASC logo): 477 frames
+  (31.8 s) against 582. Checked by walking the elements of every file
+  (a script) and by decoding all 25 227 frames, the same as ffmpeg's.
+- Enhanced's caption texts: its res.000 (en, de, fr) holds two entries
+  more from 0x4B5 (a caption of MOV029 cut in three) and one more from
+  0x4D2 (an empty one that MOV039's captions skip); its vids.cap counts
+  them. So MOV033 .. MOV044 start 2 or 3 entries later than in GOG
+  (`s_caption_texts_enhanced`, every movie's first caption matched to
+  GOG's text). The menu texts from 0x525 move too (not yet handled).
 
 ## Menu and the game's start (checked)
 
