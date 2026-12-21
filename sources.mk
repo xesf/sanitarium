@@ -58,6 +58,7 @@ ENGINE_SRC := \
 	src/puzzles/writings.c \
 	src/smacker.c \
 	src/webm.c \
+	src/vp8.c \
 	src/movie.c \
 	src/text.c \
 	src/cursor.c \
