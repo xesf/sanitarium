@@ -138,7 +138,11 @@ void san_fatal(const char *format, ...)
     vsnprintf(message, sizeof(message), format, args);
     va_end(args);
     fprintf(stderr, "sanitarium: %s\n", message);
-    platform_error_box("Sanitarium", message);
+    if (!g_config_off) {
+        /* Not for --shot and the other runs without a player: a box
+         * would wait for a click nobody gives. */
+        platform_error_box("Sanitarium", message);
+    }
     exit(1);
 }
 

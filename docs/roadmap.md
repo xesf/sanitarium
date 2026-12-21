@@ -236,9 +236,9 @@ Legacy (Ogg) and Enhanced (WebM). They differ mostly in the movies and
 in the file layout. One detection layer finds the files and records what
 differs; engine modules never assume one release's layout.
 
-- [ ] Detect the release from the data folder (file names, sizes, the
+- [x] Detect the release from the data folder (file names, sizes, the
       executable when present), and read each layout.
-- [ ] GOG: the CD's files in its own folders (Smacker movies).
+- [x] GOG: the CD's files in its own folders (Smacker movies).
 - [ ] Legacy: its layout, and its Ogg audio (Vorbis decoder, our own).
 - [ ] Enhanced: its layout, and its WebM movies (Matroska demuxer and a
       VP8/VP9 decoder, our own, no libraries), with the captions as for
