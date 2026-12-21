@@ -74,7 +74,7 @@ SANITARIUM_DATA_DIR="$HOME/Games/Sanitarium GOG" ./sanitarium   # finds Data/
 |---|---|---|
 | CD, GOG | `Data/` | Smacker: play |
 | Legacy | `Data/EN/` | Ogg Theora: skipped for now |
-| Enhanced | `Sanitarium_Data/StreamingAssets/data/en/` | WebM: skipped for now |
+| Enhanced | `Sanitarium_Data/StreamingAssets/data/en/` | WebM (VP8): play, silent (the files have no sound) |
 
 For Enhanced in German or French, set `Language=de` (or `fr`) under
 `[Port]` in `config.ini`, or give `--language=de`. The HD pack, the

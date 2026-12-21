@@ -136,12 +136,66 @@ files, so they stay with it. `SANITARIUM_HD` and
 | Speech | yes | | no: `res.004` is 117 KB and there is no `RES.104` |
 | Sound effects | yes | | many missing: "not a sound" for entries of `res.003`, `res.005`, `res.006` (they moved out of the packs) |
 | Music | yes | | no: no `Music/` |
-| Movies | yes | skipped (no Theora decoder yet) | skipped (no WebM decoder yet) |
+| Movies | yes | skipped (no Theora decoder yet) | yes, silent (see "Enhanced's movies") |
 | Walkthrough 1 | passes (install folder) | | passes |
 
-A movie whose format has no decoder is skipped in `movie_open`
-(`movie.c`): one message for each format, then no picture, no sound and
-no captions. The game goes on as if the player had skipped the movie.
+A movie whose format has no decoder (Legacy's Ogg Theora) is skipped in
+`movie_open` (`movie.c`): one message for each format, then no picture,
+no sound and no captions. The game goes on as if the player had skipped
+the movie.
+
+## Enhanced's movies
+
+`StreamingAssets/vids/movNNN.webm`: the same 40 movies as GOG's SMKs,
+640 x 320 at 15 frames a second, VP8 in WebM (by Lavf), with no sound
+track. They play through the same movie layer as the SMKs.
+
+- **Reading.** `webm.c` reads the Matroska file (EBML header, Info,
+  Tracks, then the Clusters one element at a time; laced blocks,
+  BlockGroups, and Clusters of unknown size are read too, though these
+  files have none). `vp8.c` is a VP8 decoder written from RFC 6386. Both
+  are our own: no library.
+- **Accuracy.** VP8 decoding is exact. All 25 227 frames of the 40 files
+  were decoded and compared with ffmpeg's decoding (YUV 4:2:0, an MD5
+  per frame): every frame is the same, the largest difference is 0.
+- **Timing and captions.** A frame's time (whole ms in the file) is
+  turned into the original's frame number, round(time / 66.67 ms), which
+  is what vids.cap counts. The frame counts are the SMKs', except
+  MOV000 (the ASC logo, no captions): 477 frames (31.8 s) against 582
+  (38.8 s).
+- **Caption texts.** Enhanced's `res.000` numbers the captions
+  differently: from 0x4B5 it holds two entries more (a caption of MOV029
+  cut in three) and from 0x4D2 one more (an empty one, which MOV039's
+  captions skip). Its own `vids.cap` counts them. `movie.c` has a table
+  of each movie's first caption for Enhanced (`de` and `fr` number them
+  the same). The menu's texts, from 0x525, move as well; the menus do not
+  follow that yet.
+- **The picture.** The decoder gives YUV, turned into true colour with
+  BT.601 at video levels. The views (fit, original, lines, fill), the
+  in-game bars and the captions are the same as for the SMKs. The
+  picture is a whole 640 x 320 one (not line doubled), so the original
+  view shows it without black lines.
+  - With the HD mode, `hd_set_picture` shows it, as for the HD movies.
+  - Without it, the screen is 8 bit. Each frame gets a palette of its
+    own: the 20 static colours that every SMK palette keeps (0 .. 9 and
+    246 .. 255, which the captions' font draws with), and 236 colours
+    for the picture, by median cut. This was chosen over drawing a 32
+    bit picture on the 8 bit screen because it leaves the 8 bit path
+    (the views, the captions, the see-through caption box, the shots)
+    as it is, like a Smacker movie with a new palette each frame; `make
+    shots` stays byte-identical.
+- **Sound.** The files have none. GOG's SMK of the same movie has it,
+  but releases are not mixed, so Enhanced's movies play silent, said
+  once on stderr. Enhanced's sound is somewhere in its Unity assets, not
+  yet read.
+- **HD movies** (`HDMovies/`) were made from the SMKs. They stay a GOG
+  feature and are not used with WebM.
+- **Speed**, on an Apple M5 Pro (one core, `-O2`): decoding 1.55 ms a
+  frame on average, 4.2 ms at most (a key frame); with the colour
+  conversion, the 8 bit palette and the drawing, 2.4 ms a frame (the
+  SMK takes 0.8 ms). The budget at 15 frames a second is 66.7 ms. The
+  Steam Deck's Zen 2 core is about 2.5 to 3 times slower: about 4 to 5
+  ms to decode, 12 ms at most, and 6 to 8 ms a frame in all.
 
 ### Our Legacy copy is damaged
 
@@ -163,13 +217,10 @@ scripts.
   sound; movie 0 played as its three parts in order. The captions'
   frames are Smacker frames. They need the Theora frame rate, or a
   timing in ms, to stay in step.
-- **Enhanced (WebM):** a Matroska (EBML) demuxer; a VP8 or VP9 decoder
-  (to be checked on the files); Vorbis or Opus for the sound. The same
-  question about caption timing applies.
-- Both give true-colour frames. The movie layer must take a 32 bit
-  picture beside Smacker's 8 bit one: `hd_set_picture` already shows
-  one, so the views (fit, fill) and the in-game bars can follow.
-  `struct player` must hold a decoder rather than `struct smk *`. Today
-  it calls `smk_*` directly.
+- **Enhanced (WebM):** done (see "Enhanced's movies"). Its movies'
+  sound is not in the files; it would come from the Unity assets.
+- Theora gives true-colour frames, as VP8 does: it plugs into
+  `movie_open` (`movie.c`) as a third decoder behind the same calls,
+  and takes the 8 bit palette and HD paths the WebM movies use.
 - Enhanced's sound effects, speech and music are not in its packs.
   Find where they went (Unity assets) before writing a reader.
