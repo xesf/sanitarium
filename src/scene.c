@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "platform.h"
+#include "release.h"
 #include "scene.h"
 #include "script.h"
 
@@ -54,7 +55,7 @@ int scene_file_load(int number, struct scene_file *out)
 
     memset(out, 0, sizeof(*out));
     snprintf(name, sizeof(name), "SCN.%03d", number);
-    if (!platform_find_data_file(name, path, sizeof(path))) {
+    if (!release_find(RELEASE_FILES_SCN, name, path, sizeof(path))) {
         return 0;
     }
     f = fopen(path, "rb");

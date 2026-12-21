@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "platform.h"
+#include "release.h"
 #include "resource.h"
 
 struct pack {
@@ -93,21 +94,22 @@ void resource_set_music(int file)
 }
 
 /* sntrm.exe 0x4309C0 Resource_OpenFile: "RES.%01d%02d" with the current
- * CD, then with CD 0. */
+ * CD, then with CD 0, where the release keeps them (release.h). An
+ * empty file is not there: our Legacy copy has an empty RES.304. */
 static int pack_find(int pack, char *path, size_t path_size)
 {
     char name[16];
 
     if (pack == 2) {
-        snprintf(name, sizeof(name), "Music/MUS.%03d", s_music);
-        return s_music > 0 && platform_find_data_file(name, path, path_size);
+        snprintf(name, sizeof(name), "MUS.%03d", s_music);
+        return s_music > 0 && release_find(RELEASE_FILES_MUSIC, name, path, path_size);
     }
     snprintf(name, sizeof(name), "RES.%01d%02d", s_cd, pack);
-    if (platform_find_data_file(name, path, path_size)) {
+    if (release_find(RELEASE_FILES_RES, name, path, path_size)) {
         return 1;
     }
     snprintf(name, sizeof(name), "RES.%01d%02d", 0, pack);
-    return platform_find_data_file(name, path, path_size);
+    return release_find(RELEASE_FILES_RES, name, path, path_size);
 }
 
 static struct pack *pack_open(int pack)

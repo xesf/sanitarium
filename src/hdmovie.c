@@ -27,6 +27,7 @@
 #include "hd.h"
 #include "jpeg.h"
 #include "platform.h"
+#include "release.h"
 
 #define HDM_HEADER 0x20
 #define HDM_VERSION 1
@@ -58,7 +59,7 @@ struct hd_movie *hd_movie_open(int number)
     int i;
 
     snprintf(name, sizeof(name), "HDMovies/MOV%03d.hdm", number);
-    if (!platform_find_data_file(name, path, sizeof(path))) {
+    if (!release_find_addon(name, path, sizeof(path))) {
         return NULL;
     }
     m = calloc(1, sizeof(*m));

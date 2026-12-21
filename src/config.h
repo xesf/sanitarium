@@ -36,6 +36,8 @@ struct config {
     int letterbox;              /* start in the 4:3 view */
     int hd;                     /* the HD mode (hd.h): 1, 0, or -1 for on
                                  * when there is an HD pack */
+    char language[8];           /* the text's folder (release.h): "" for
+                                 * English, "de", "fr" (Enhanced) */
 };
 
 extern struct config g_config;

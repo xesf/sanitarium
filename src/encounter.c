@@ -20,6 +20,7 @@
 #include "hd.h"
 #include "input.h"
 #include "platform.h"
+#include "release.h"
 #include "resource.h"
 #include "scene.h"
 #include "screen.h"
@@ -171,7 +172,7 @@ int encounter_load(void)
     free(s.items);
     s.vars = NULL;
     s.items = NULL;
-    if (!platform_find_data_file("SNTRM.DAT", path, sizeof(path)) || (f = fopen(path, "rb")) == NULL) {
+    if (!release_find(RELEASE_FILES_ENCOUNTERS, "SNTRM.DAT", path, sizeof(path)) || (f = fopen(path, "rb")) == NULL) {
         return 0;
     }
     fseek(f, 0, SEEK_END);

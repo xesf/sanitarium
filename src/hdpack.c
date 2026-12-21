@@ -33,6 +33,7 @@
 
 #include "hd.h"
 #include "platform.h"
+#include "release.h"
 
 #define PACK_NAME "HD.pak"
 #define PACK_MAGIC "SANH"
@@ -104,7 +105,10 @@ int hd_pack_load(void)
 
     hd_pack_free();
     if (path == NULL || *path == '\0') {
-        snprintf(buf, sizeof(buf), "%s/%s", platform_data_dir(), PACK_NAME);
+        /* In the root given or found, else next to the game's files. */
+        if (!release_find_addon(PACK_NAME, buf, sizeof(buf))) {
+            return 0;
+        }
         path = buf;
     }
     s_file = fopen(path, "rb");

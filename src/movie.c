@@ -1,5 +1,5 @@
 /*
- * movie.c - Movie_: the Smacker movies in Vids/ (movie.h).
+ * movie.c - Movie_: the movies, Smacker in Vids/ (movie.h).
  *
  * sntrm.exe plays a movie in a loop of its own, Movie_playMovie
  * (0x432E20): the picture centred on the 640 x 480 screen (the movies are
@@ -24,6 +24,7 @@
 #include "hd.h"
 #include "input.h"
 #include "platform.h"
+#include "release.h"
 #include "resource.h"
 #include "screen.h"
 #include "smacker.h"
@@ -131,7 +132,7 @@ static int read_captions(int number, struct caption *out)
     int in_section = 0, n = 0;
     FILE *f;
 
-    if (!platform_find_data_file("vids.cap", path, sizeof(path)) || (f = fopen(path, "r")) == NULL) {
+    if (!release_find(RELEASE_FILES_CAPTIONS, "vids.cap", path, sizeof(path)) || (f = fopen(path, "r")) == NULL) {
         return 0;
     }
     snprintf(section, sizeof(section), "[mov%03d]", number);
@@ -198,14 +199,41 @@ struct player {
     int hd_width, hd_height;
 };
 
+/* Not in the original: the movie's decoder, by the release's format
+ * (release.h); the one place a decoder plugs in. Smacker only, so far:
+ * a movie of another format is not played, as if it were skipped (no
+ * picture, no sound, no captions), told once a format. Returns 0 when
+ * there is nothing to play. */
+static int movie_open(struct player *pl, int number)
+{
+    static int told[RELEASE_MOVIES_COUNT];
+    const struct release *r = release_get();
+    char path[RELEASE_PATH];
+
+    if (!release_movie(number, path, sizeof(path))) {
+        san_log("movie %d: not in the %s release's files\n", number, r->name);
+        return 0;
+    }
+    switch (r->movies) {
+    case RELEASE_MOVIES_SMACKER:
+        pl->smk = smk_open(path);
+        return pl->smk != NULL;
+    case RELEASE_MOVIES_THEORA:
+    case RELEASE_MOVIES_WEBM:
+    default:
+        if (!told[r->movies]) {
+            told[r->movies] = 1;
+            fprintf(stderr, "movies: the %s release's %s movies are not played yet; they are"
+                            " skipped (%s)\n", r->name, release_movies_name(r->movies), path);
+        }
+        return 0;
+    }
+}
+
 static int open_player(struct player *pl, int number)
 {
-    char name[32], path[1024];
-
     memset(pl, 0, sizeof(*pl));
-    snprintf(name, sizeof(name), "Vids/MOV%03d.SMK", number);
-    if (!platform_find_data_file(name, path, sizeof(path)) || (pl->smk = smk_open(path)) == NULL) {
-        san_log("movie %d: no %s\n", number, name);
+    if (!movie_open(pl, number)) {
         return 0;
     }
     pl->number = number;

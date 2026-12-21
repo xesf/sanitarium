@@ -8,7 +8,10 @@
  * straight there, for development (viewer.c).
  *
  * Options:
- *   --data=<folder>      the game data (also SANITARIUM_DATA_DIR)
+ *   --data=<folder>      the game data (also SANITARIUM_DATA_DIR): a copy
+ *                        of the files, or a release's install folder
+ *   --language=<xx>      the text's folder: en, de, fr (Enhanced); also
+ *                        [Port] Language= in config.ini
  *   --scene=<5..17>      the first scene shown
  *   --aspect=<16:10|16:9>  the output's shape (default 16:10)
  *   --letterbox          start with the original 4:3 view, with bars
@@ -100,6 +103,7 @@
 #include "menu.h"
 #include "movie.h"
 #include "platform.h"
+#include "release.h"
 #include "resource.h"
 #include "screen.h"
 #include "viewer.h"
@@ -216,6 +220,8 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if ((value = option(argv[i], "--data")) != NULL) {
             setenv("SANITARIUM_DATA_DIR", value, 1);
+        } else if ((value = option(argv[i], "--language")) != NULL) {
+            snprintf(g_config.language, sizeof(g_config.language), "%s", value);
         } else if ((value = option(argv[i], "--scene")) != NULL) {
             opt.scene = atoi(value);
             straight = 1;
@@ -382,7 +388,7 @@ int main(int argc, char **argv)
         } else if (strncmp(argv[i], "-psn_", 5) == 0) {
             /* Finder's process serial number on old macOS: ignore. */
         } else {
-            fprintf(stderr, "usage: %s [--data=dir] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
+            fprintf(stderr, "usage: %s [--data=dir] [--language=xx] [--scene=5..17] [--aspect=16:10|16:9] [--letterbox]"
                             " [--shot=file.ppm] [--camera=x,y] [--cursor=x,y] [--label] [--time=ms] [--walk=x,y] [--steer=dir] [--place=x,y] [--click=x,y,ms] [--hits] [--camera-check] [--palette=file] [--extension-shots=folder] [--extension-sprites=folder] [--flags=n,...] [--items=n,...] [--mute] [--movie=n] [--movie-frames=n:folder] [--encounter=n,o1,o2,actor@ms] [--direct] [--press=action@ms] [--debug] [--debug-menu] [--walkthrough-panel] [--overlay=list] [--free-camera] [--movie-view=original|lines|fit|fill] [--hd] [--no-hd] [--gamma=0..8] [--script=n,v[:line][@ms]] [--script-again=ms] [--load=slot] [--save=slot@ms] [--menu=screen] [--flow] [--title] [--walkthrough=n@ms] [--walkthrough-log=file]\n", argv[0]);
             return 2;
         }
@@ -409,14 +415,12 @@ int main(int argc, char **argv)
         letterbox = 0;
         fit_4_3 = 0;
     }
+    release_set_language(g_config.language);
     resource_init();
     screen_init(opt.aspect, opt.aspect);
     g_screen.fit_4_3 = fit_4_3;
     screen_set_aspect(letterbox ? SCREEN_ASPECT_4_3 : opt.aspect);
-    if (!resource_pack_exists(1)) {
-        san_fatal("The game data was not found in \"%s\". Copy the game's files there, or "
-                  "point SANITARIUM_DATA_DIR at them.", platform_data_dir());
-    }
+    release_require();
 
     if (movie_frames != NULL) {
         const char *colon = strchr(movie_frames, ':');

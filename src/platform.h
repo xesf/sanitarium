@@ -202,16 +202,19 @@ void platform_delay(u32 ms);
 
 /* ---- files ------------------------------------------------------------ */
 
-/* The folder that holds the game data (RES.xxx, SCN.xxx, Vids, Music):
- * SANITARIUM_DATA_DIR if set, else data/ next to the program or in the
- * current folder, else the app bundle's resources. No trailing separator. */
-const char *platform_data_dir(void);
+/* Folders that may hold the game, in order: the backend's (the program's
+ * folder, the app bundle's resources, an SD card), then data/ and the
+ * current folder. Writes up to `max` paths; returns how many. The
+ * release layer (release.h) looks inside each for the game's layouts
+ * and handles SANITARIUM_DATA_DIR. */
+int platform_data_dir_candidates(char paths[][1024], int max);
 
-/* `name`, matched without regard to case, inside the data folder (it may
- * contain one '/'), written as a full path to `out`. Returns 1 when found.
- * The original asked Windows, which ignores case; the GOG release mixes
- * "Mov001.smk" and "mov000.smk". Replaces Utils_filepathSub (0x430520). */
-int platform_find_data_file(const char *name, char *out, size_t out_size);
+/* `name` inside `dir`, matched without regard to case, written as a full
+ * path to `out` (the name's case as on disk). `name` may hold folders
+ * ("Vids/MOV001.SMK", ".." too). Returns 1 when found. The original
+ * asked Windows, which ignores case; the GOG release mixes "Mov001.smk"
+ * and "mov000.smk", Enhanced has "res.001" and "SCN.005". */
+int platform_find_file(const char *dir, const char *name, char *out, size_t out_size);
 
 /* The folder for saves and settings, created if needed:
  * SANITARIUM_SAVE_DIR if set, else "Sanitarium" in the folder the

@@ -48,6 +48,7 @@
 
 #include "extension.h"
 #include "platform.h"
+#include "release.h"
 #include "sanitarium.h"
 #include "screen.h"
 
@@ -123,7 +124,10 @@ int extension_load(void)
 
     extension_free();
     if (path == NULL || *path == '\0') {
-        snprintf(buf, sizeof(buf), "%s/%s", platform_data_dir(), PACK_NAME);
+        /* In the root given or found, else next to the game's files. */
+        if (!release_find_addon(PACK_NAME, buf, sizeof(buf))) {
+            return 0;
+        }
         path = buf;
     }
     s_data = read_file(path, &s_size);

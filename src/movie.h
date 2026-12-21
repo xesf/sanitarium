@@ -1,5 +1,7 @@
 /*
- * movie.h - Movie_: the Smacker movies in Vids/, with their captions.
+ * movie.h - Movie_: the movies, with their captions. Smacker (CD, GOG)
+ * plays; the re-releases' Ogg Theora and WebM movies are skipped until
+ * their decoders exist (movie_open in movie.c).
  */
 
 #ifndef SAN_MOVIE_H
@@ -46,7 +48,9 @@ int movie_view_from_name(const char *name);
 extern int g_movie_volume;
 
 /* sntrm.exe 0x410990 Movie_play: plays Vids/MOV<number>.SMK to its end,
- * or until the player skips it. Returns 0 when the window was closed. */
+ * or until the player skips it. A movie that is not there, or of a
+ * format without a decoder yet, is skipped. Returns 0 when the window
+ * was closed. */
 int movie_play(int number);
 
 /* A frame of the movie at `ms` into it, drawn on the screen with its

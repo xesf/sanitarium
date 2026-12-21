@@ -4,6 +4,7 @@
 
 ENGINE_SRC := \
 	src/main.c \
+	src/release.c \
 	src/resource.c \
 	src/graphic.c \
 	src/screen.c \
