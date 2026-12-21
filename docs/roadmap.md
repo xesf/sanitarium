@@ -82,8 +82,12 @@ which come with the rest of the game.
       focus).
 - [x] Menus with the d-pad (with `Menu_`): the directions move between
       the lines, Confirm chooses, Cancel goes back.
-- [ ] A pad layout for each puzzle (the VCR: done; the directions move
-      between its parts, the best lined up first).
+- [x] A pad layout for each puzzle: the directions move between its
+      parts, the best lined up first; a check at each puzzle's start
+      logs any part a pad cannot reach.
+- [x] Tap or click to walk there by a route, double to run; stairs
+      found from the scenes' scripts (`route.c`).
+- [x] The hotspot used stays in focus after its action.
 - [x] A debug menu (`--debug` or SAN_DEBUG; F1, or Select held with
       Start), each line also a flag: camera follow or free (WASD, right
       stick, edges on or off), the action areas, actors and hotspots
@@ -167,19 +171,13 @@ See `controls.md`.
       only a playthrough settles: chapter 11's flag 990, chapter 13's
       switches firing again, the timings of chapter 5's lightning and
       chapter 8's lights.
-- [ ] The walkthrough's steps for each chapter (docs/walkthrough.md), so
-      `--walkthrough=N` plays it through the real game and the checklist
-      shows it. Chapters as the walkthroughs number them:
-  - [x] 1, the tower cells (scene 5): every step, with bug checks for
-        ScummVM tickets #13089 and #13173. `--walkthrough=1` passes.
-  - [ ] 2, the town (scene 6).
-  - [ ] 3, the courtyard and chapel (scene 7).
-  - [ ] 4, the circus (scene 8).
-  - [ ] 5, the laboratory (scene 9).
-  - [ ] 6, the hive (scene 10).
-  - [ ] 7, the morgue and cemetery (scene 11).
-  - [ ] 8, the village and the maze (scene 12).
-  - [ ] 9, the gauntlet to the end (scenes 13 to 17).
+- [x] The walkthrough's steps for each chapter (docs/walkthrough.md):
+      `--walkthrough=N` (debug only) plays chapters 1 to 9 through the
+      real game to the end credits, with a log, and they all pass.
+- [ ] Open bugs (docs/bugs.md): ScummVM tickets 13130 (a crash on a
+      direction in the town) and 13185 (a movie between chapters 2 and
+      3); the cinematics list, checked only in the code; scene 14's
+      `--encounter=0` hangs.
 
 ## 7. Widescreen
 
@@ -190,7 +188,14 @@ See `controls.md`.
 - [x] Fixed screens drawn centred, with extension art when a pack has
       it.
 - [x] The extension art pack format, its loading, and
-      `tools/extension_pack.py` (`widescreen.md`). No art is made yet.
+      `tools/extension_pack.py` (`widescreen.md`).
+- [x] Extension art for every fixed screen (menus, titles, puzzles, the
+      end credits' insets), outpainted by local models
+      (`tools/outpaint.py`), and sprite strips for sprites cut at the
+      4:3 view's edge. Made by the owner from their own data, never
+      shipped.
+- [x] The view toggle goes round 4:3, wide, and wide in HD, in the game,
+      the menu, the movies and the scene titles.
 - [ ] Extension art for the narrow rooms' sides (parts of a larger
       background, not images of their own).
 - [ ] Smoother turns: generated in-between frames for the player's
@@ -198,10 +203,16 @@ See `controls.md`.
       optional extension art in its own pack; off by default, the
       original frames untouched, the engine picking the in-betweens only
       when the pack is there.
-- [ ] Upscaled art: backgrounds, sprites, animations, portraits and
-      fonts upscaled by a model (2x or 3x), as an optional pack built by
-      the owner from their own data (a tool, nothing shipped), off by
-      default. What it needs from the engine:
+- [x] Upscaled art (HD, `hd.md`, `hd-engine.md`): every graphic upscaled
+      2x by Real-ESRGAN into `HD.pak` (version 2: an image per palette
+      shown), drawn in a 2x true colour frame with the palette effects
+      mapped per pixel; the 8 bit path stays the reference for `make
+      shots`. Left: the cave's statue in chapter 8 (filtered), fonts
+      drawn as blocks.
+- [x] HD movies: all 40, de-dithered and upscaled (`tools/hd_movies.py`),
+      as baseline JPEG frames read by our own decoder. Not measured yet
+      on the Steam Deck or Android.
+- The design the HD work followed:
   - a true colour path: the frame is drawn at the higher size in RGB,
     with the 8 bit path kept as the reference for `make shots`;
   - the palette effects redone in RGB: fades, the grey matte, gamma,
@@ -242,8 +253,16 @@ differs; engine modules never assume one release's layout.
 
 ## 8. Other platforms
 
-Linux, Windows, iOS, Android and the web, in that order. See
-`platforms.md`.
+See `platforms.md`.
+
+- [x] macOS.
+- [x] Linux (the Steam Deck): X11 with XShm, ALSA, evdev; built in
+      Docker; `make deck-install`.
+- [x] Android: NativeActivity, AAudio, the pad and touch; the data on an
+      SD card (`push_card.sh`).
+- [ ] Windows.
+- [ ] iOS and iPadOS.
+- [ ] The web.
 
 ## Original bugs
 
