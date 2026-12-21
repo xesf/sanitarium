@@ -61,6 +61,27 @@ data/Vids/*.smk
 The engine finds file names in upper or lower case. To use another
 folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
 
+You can also point it at the folder where a release is installed, with
+no copy. The engine finds the files inside it and tells the release
+from them:
+
+```sh
+SANITARIUM_DATA_DIR="$HOME/Games/Sanitarium GOG" ./sanitarium   # finds Data/
+./sanitarium --data="/path/to/Sanitarium Enhanced"              # finds Sanitarium_Data/StreamingAssets/data/en/
+```
+
+| Release | Its files | Movies |
+|---|---|---|
+| CD, GOG | `Data/` | Smacker: play |
+| Legacy | `Data/EN/` | Ogg Theora: skipped for now |
+| Enhanced | `Sanitarium_Data/StreamingAssets/data/en/` | WebM: skipped for now |
+
+For Enhanced in German or French, set `Language=de` (or `fr`) under
+`[Port]` in `config.ini`, or give `--language=de`. The HD pack, the
+extension pack and `HDMovies/` go in the folder you point at, or next
+to the game's files. `SAN_DEBUG=1` prints the release that was found.
+See [docs/releases.md](docs/releases.md).
+
 ## Run
 
 ```sh

@@ -108,7 +108,7 @@
 00418190 Utils_getCurrentCdNumber: no disc changes; every movie can be played from the menu
 00430600 Utils_isCdDriveCharSet: no disc changes; every scene's data is in the one folder
 0041B420 Utils_manageCd: no disc changes; every scene's data is in the one folder
-00430630 Utils_manageCdFilename: no disc changes; the data folder is platform_data_dir
+00430630 Utils_manageCdFilename: no disc changes; the data folder is the release's (release.c)
 00430610 Utils_resetCdDriveChar: no disc changes; every scene's data is in the one folder
 00419FF0 Menu_key_keyboardconfig: changing keys; the engine sees only actions (input.h), whose bindings are input.c's
 0041A7E0 Game_preloadGraphics: resources are read on first use and kept (resource.c)
@@ -148,7 +148,7 @@
 00437260 Utils_ParseCommandLine: the Win32 command line split; main.c's argv
 0040F220 Utils_parseCommandLine: the original's command line options; main.c's own
 00437A30 Utils_parseCommandLineSub01: as Utils_parseCommandLine; main.c
-00436550 Utils_SetDirectory: the working folder from the exe's path; platform_data_dir
+00436550 Utils_SetDirectory: the working folder from the exe's path; release_get finds the data
 00411CD0 Utils_writeSntrmK: a developer's dump of the encounter keywords to c:\sntrm_k.txt; never called in play
 00410120 Scene_event_debug: the developers' typed debug commands; our debug menu (debug.c) does this with actions
 

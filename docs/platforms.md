@@ -74,7 +74,8 @@ linked against the system's glibc, libX11, libXext and libasound.
   16 bit stereo at the mixer's rate, written from a thread in buffers of
   1024 frames. Without a device the game runs silent.
 - Files: the game data in `data/` next to the program (or the folder in
-  `SANITARIUM_DATA_DIR`, or `--data=`); saves and settings in
+  `SANITARIUM_DATA_DIR`, or `--data=`: a copy of the files or a
+  release's install folder, see `releases.md`); saves and settings in
   `$XDG_DATA_HOME/Sanitarium`, else `~/.local/share/Sanitarium`.
 
 ### Building
