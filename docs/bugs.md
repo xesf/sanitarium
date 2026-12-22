@@ -173,3 +173,15 @@ the globe (object 1261, `Spec_` of chapter 7) when flag 1009's line
 ends, about 70 frames later; in SCN.015 Sarah's stagger (status 15, set
 by flag 561). `--walkthrough=7` and `--walkthrough=4` check both. No
 data fix needed.
+
+### A talk left in the wrong frame locks the game (fixed)
+
+A talk's script can play an animation or a movie (its commands 17 and
+23), which hides the cursor until it ends. Leaving the talk is refused
+while it plays, but only from the next update on: in the one frame
+between, a right click or Escape ended the talk, nothing showed the
+cursor again, and the game was locked. Found with the Enhanced release
+without its sounds: Inferno's animation in chapter 4 (encounter 48,
+"Fuel") starts as soon as her line ends. `idle` (`encounter.c`) now
+refuses it from the command on. Checked with `--walkthrough=4` on that
+copy, which stopped there and now passes.

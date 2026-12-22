@@ -1511,9 +1511,13 @@ static void choose(int k)
     run_script();
 }
 
+/* Not in the original: not either in the one frame between a script's
+ * command for an animation or a movie, which hides the cursor, and the
+ * update that sees it. Left just then, the talk never showed the cursor
+ * again, and the game was locked. */
 static int idle(void)
 {
-    return s.ready && s.line_other == NULL && s.line_player == NULL;
+    return s.ready && s.line_other == NULL && s.line_player == NULL && s.object3 == 0 && !s.matte_wait;
 }
 
 /* sntrm.exe 0x414270 / 0x414200 Encounter_updateDrawingStatus1 and 2:
