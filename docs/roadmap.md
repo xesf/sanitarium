@@ -264,7 +264,9 @@ See `platforms.md`.
       Docker; `make deck-install`.
 - [x] Android: NativeActivity, AAudio, the pad and touch; the data on an
       SD card (`push_card.sh`).
-- [ ] Windows.
+- [x] Windows 7 and later: Win32 and GDI, WASAPI or waveOut, XInput;
+      built with mingw-w64 (`make windows`). Checked under Wine only,
+      not yet on Windows.
 - [ ] iOS and iPadOS.
 - [ ] The web.
 

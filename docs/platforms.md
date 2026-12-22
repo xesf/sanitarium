@@ -26,7 +26,7 @@ a backend does not have to decode anything.
 |---|---|---|---|
 | macOS | `macos.m` | AppKit, CoreGraphics, GameController, AudioToolbox | runs the game |
 | Linux, Steam Deck | `linux.c`, `linux_pads.c` | X11 with XShm, ALSA, evdev for pads | runs the game (see below) |
-| Windows 7 and later | `windows.c` | Win32, GDI, XInput, WASAPI or waveOut | planned |
+| Windows 7 and later | `windows.c`, `windows_sound.c`, `windows_files.c` | Win32, GDI, XInput, WASAPI or waveOut | runs the game under Wine; not yet tried on Windows (see below) |
 | iOS, iPadOS | `ios.m` | UIKit, CoreGraphics, GameController, CoreAudio | planned |
 | Android | `android.c` | NativeActivity, AInput, ANativeWindow, AAudio | runs the game (see below) |
 | Web | `web.c` | Emscripten with the browser's Canvas, Gamepad and Web Audio | planned |
@@ -37,9 +37,11 @@ The order follows [aitd](../../aitd), which has the same structure.
 
 1. Write `src/platforms/<name>.c` (or `.m`). Start from `macos.m` and keep
    its sections: state, keys, view, events, gamepads, time, files.
-2. POSIX systems can use `posix.c` for the files and folders. They then
-   only provide `backend_data_dir_candidates` and
-   `backend_user_data_dir` (`src/platforms/backend.h`).
+2. `files.c` holds what every host shares: the data folders, paths
+   without regard to case, the save folder. POSIX systems add `posix.c`
+   and then only provide `backend_data_dir_candidates` and
+   `backend_user_data_dir` (`src/platforms/backend.h`). A system that
+   does not scale the frame itself can use `scale.c`.
 3. Add a target to the `Makefile`. It builds `$(ENGINE_SRC)` from
    `sources.mk` together with the backend.
 4. Check the frame against `--shot` output from macOS: the same scene,
@@ -53,8 +55,9 @@ Dockerfile, `build.sh`, the launcher `sanitarium.sh`). An x86_64 program
 linked against the system's glibc, libX11, libXext and libasound.
 
 - Video: an X11 window. The 8 bit frame goes through the palette into an
-  image the window's size, scaled keeping its shape (nearest pixel) with
-  black bars, in shared memory (XShm) when the X server allows it, else
+  image the window's size, scaled by area (`scale.c`: each window pixel
+  is the average of what it covers) keeping its shape, with black bars,
+  in shared memory (XShm) when the X server allows it, else
   with XPutImage. `platform_display_size` is the X screen's size, so the
   Deck's 1280 x 800 gives the 16:10 view; F2 (or Select) still switches
   to the 4:3 view with bars.
@@ -127,6 +130,89 @@ The launcher starts the game from its folder and writes its output to
 `~/Games/sanitarium/sanitarium.log`. The game starts in the 16:10 view,
 full screen. In Desktop Mode it can also run from Konsole or the file
 manager.
+
+## Windows
+
+`src/platforms/windows.c` (the window, input, the program's `main`),
+`windows_sound.c`, `windows_files.c` and `windows_compat.h`, with
+`platforms/windows/` (the resources: icon, manifest, version). For
+Windows 7 and later.
+
+- Video: the frame is scaled by area (`scale.c`, as on Linux) into a
+  32 bit DIB the window's size, with black bars, and copied with BitBlt.
+  The manifest asks for per-monitor DPI awareness, so the system does not
+  stretch the window; it starts at twice the game's size, more on a dense
+  screen, when that fits.
+- Full screen: a borderless window over the monitor that the window is
+  on. F11 and Alt+Return switch; `--fullscreen` starts so and `--window`
+  does not.
+- Input: keys by the keyboard's layout, typed text for the saves' names,
+  the mouse and wheel, and touch (`WM_POINTER`, Windows 8 and later; on
+  Windows 7 the system turns a tap into a click).
+- Gamepads: up to four, through XInput, loaded when the program runs
+  (`xinput1_4.dll`, else `1_3`, else `9_1_0`); without it the game runs
+  without gamepads. They count only while the window has the focus.
+  PlayStation, Switch and other pads that do not speak XInput need Steam
+  Input: add the game to Steam as a non-Steam game and choose the
+  *Gamepad* layout.
+- Sound: WASAPI in shared mode, else waveOut (`SANITARIUM_AUDIO=waveout`
+  asks for it, `none` for no sound). The sound follows the system's
+  default device. Without a device, or with one that stops, the game
+  goes on in silence by the clock and tries again every 3 s.
+- Files: paths are UTF-8 inside the engine. `windows_compat.h`, which the
+  Makefile includes before every file of this build, sends `fopen`,
+  `getenv`, `mkdir`, `remove` and `setenv` to `windows_files.c`, which
+  calls the system's wide versions; the engine's code has no sign of it.
+  A path may have up to 260 characters, the system's limit.
+- The game's data is looked for in the program's folder, `data\` in it,
+  the GOG release's folder (`path` under
+  `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1207658811`),
+  `C:\GOG Games\Sanitarium`, and `GOG.com\Sanitarium` and
+  `GOG Galaxy\Games\Sanitarium` in Program Files (x86); then in `data\`
+  and the current folder. `--data=` and `SANITARIUM_DATA_DIR` come before
+  all of them.
+- Saves and settings are in `%APPDATA%\Sanitarium`, or in
+  `SANITARIUM_SAVE_DIR`.
+- The program opens no console. Started from one, it writes its messages
+  there; the prompt does not wait for it (`start /wait sanitarium.exe
+  ...` does). Output sent to a file or a pipe works as usual.
+
+### Building for Windows
+
+```sh
+brew install mingw-w64      # macOS; Debian: apt install gcc-mingw-w64
+make windows                # build/windows/sanitarium.exe, x86_64
+make windows32              # build/windows/sanitarium-x86.exe, i686
+```
+
+Each is one file that uses only DLLs that Windows 7 has. The C library is
+`msvcrt.dll`: some builds of mingw-w64 use the newer UCRT by default,
+which Windows 7 lacks, and the Makefile asks for the older one.
+
+The icon is ours (`platforms/windows/sanitarium.ico`, drawn by
+`python3 tools/windows_icon.py default`). When `data/` holds the game, it
+is cut from the game's art instead, into `build/` only: a program to give
+to others is built with `WINDOWS_ICON=default`.
+
+### Checked
+
+There was no Windows machine: all of this ran under Wine 11 (macOS) and
+Wine 8 (Debian, in a virtual X screen).
+
+- The 78 frames of `make shots`, 64 and 32 bit, are the same bytes as on
+  macOS; so are five frames with `--hd`, frames of Enhanced, the 883
+  frames of its first movie, and an HD pack padded past 2 GB. The nine
+  walkthroughs pass.
+- In a window: keys, a click, a walk, typing and saving a name with an
+  accent, full screen both ways, resizing, closing, the error box, a
+  movie. Gamepads with a stand-in `xinput1_4.dll`, and with no XInput.
+- Sound: both ways out, a new default device, and a sound server that
+  stops and comes back.
+- A present of 1536 x 960 into 1920 x 1080: 7.6 ms (64 bit) and 11.2 ms
+  (32 bit) on an Apple M5 Pro, which translates the x86 code. The world's
+  frame is 55 ms.
+- Not checked: Windows itself, real gamepads and sound cards, touch,
+  monitors of different densities, several monitors.
 
 ## Android
 

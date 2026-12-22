@@ -204,8 +204,8 @@ core is about 2.5 to 3 times slower: about 8 to 9 ms to decode and
 `platform_video_present_rgb` shows a 0x00RRGGBB frame of any size with
 the shape of the size last set; the events stay in the 8 bit frame's
 coordinates. macOS draws it through CoreGraphics with smooth scaling;
-Linux (X11) and Android scale it to the nearest pixel into the window,
-as they do the 8 bit frame. With the mode off, the 8 bit path is
+Linux (X11) and Windows scale it by area (`scale.c`) and Android to the
+nearest pixel, as they do the 8 bit frame. With the mode off, the 8 bit path is
 unchanged.
 
 ## Measures

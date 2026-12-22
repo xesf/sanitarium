@@ -46,6 +46,21 @@ make
 
 The build writes the `sanitarium` executable to the repository root.
 
+## Build for Windows
+
+You need mingw-w64, on any system (on macOS, `brew install mingw-w64`).
+
+```sh
+make windows      # build/windows/sanitarium.exe (64 bit)
+make windows32    # build/windows/sanitarium-x86.exe
+```
+
+The program is one file and needs Windows 7 or later. It finds the GOG
+release where its installer put it. You can also put the program in the
+game's folder, or next to a `data` folder. See
+[docs/platforms.md](docs/platforms.md) for Windows, Linux (the Steam
+Deck) and Android.
+
 ## Add the game data
 
 Copy the game's files into `data/`:
@@ -117,7 +132,7 @@ Page Down for the previous and next scene.
 ### Saves and settings
 
 Saves and settings live in the save folder: `~/Library/Application
-Support/Sanitarium` on macOS, or `SANITARIUM_SAVE_DIR` when it is set. Saves
+Support/Sanitarium` on macOS, `%APPDATA%\Sanitarium` on Windows, or `SANITARIUM_SAVE_DIR` when it is set. Saves
 are `SAVES/SAVE00.SAV` .. `SAVE25.SAV`, in the original game's format
 (slot 25 is the quick save). Settings are in `config.ini`, which the
 command line overrides.
