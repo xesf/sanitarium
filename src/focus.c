@@ -620,7 +620,7 @@ static void draw_marker(const struct world_hotspot *h, int lit)
         if (lit) {
             text_load_font(PROMPT_FONT);
             text_set_position(x + r + 6, y - 6);
-            text_draw(g_input.last_device == INPUT_DEVICE_PAD ? "A" : "E");
+            text_draw(g_input.last_device == INPUT_DEVICE_PAD ? g_platform_confirm_name : "E");
         }
         return;
     }
@@ -640,7 +640,7 @@ static void draw_marker(const struct world_hotspot *h, int lit)
         if (lit) {
             text_load_font(PROMPT_FONT);
             text_set_position(right, y - 6);
-            text_draw(g_input.last_device == INPUT_DEVICE_PAD ? "A" : "E");
+            text_draw(g_input.last_device == INPUT_DEVICE_PAD ? g_platform_confirm_name : "E");
         }
     }
 }

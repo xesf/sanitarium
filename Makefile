@@ -15,6 +15,9 @@
 #   make windows    the Windows x86_64 build, with mingw-w64
 #   make windows32  the same for 32 bit Windows
 #
+#   make vita       PlayStation Vita: build/vita/sanitarium.vpk, with VitaSDK
+#   make vita-test
+#
 # Other platforms (iOS, web, ...) get their own
 # targets as their backends are written; see docs/platforms.md.
 
@@ -172,6 +175,25 @@ android-install: android
 android-data:
 	$(ADB) shell mkdir -p $(ANDROID_DATA)
 	$(ADB) push data/. $(ANDROID_DATA)/
+
+# PlayStation Vita and PS TV: build/vita/sanitarium.vpk, with VitaSDK
+# (platforms/vita/CMakeLists.txt). vita-test checks the backend's own code
+# (the scaler, the sound's rate, the buttons, ...) on this computer.
+VITASDK ?= $(HOME)/vitasdk
+
+.PHONY: vita vita-test
+vita:
+	VITASDK=$(VITASDK) PATH="$(VITASDK)/bin:$$PATH" cmake -S platforms/vita -B $(BUILD)/vita \
+	    -DCMAKE_BUILD_TYPE=Release -DSAN_VERSION="$(VERSION)"
+	VITASDK=$(VITASDK) PATH="$(VITASDK)/bin:$$PATH" cmake --build $(BUILD)/vita --parallel
+
+vita-test:
+	@mkdir -p $(BUILD)/vita-test
+	for d in "" -DVITA_PLAIN_C; do \
+	    $(CC) $$d $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc platforms/vita/test_core.c \
+	        src/platforms/vita_core.c src/platforms/scale.c -lm -o $(BUILD)/vita-test/test_core \
+	    && $(BUILD)/vita-test/test_core || exit 1; \
+	done
 
 # Linux x86_64 (the Steam Deck), built from any host with Docker in a
 # Debian 12 container: build/linux/sanitarium. deck-install copies it

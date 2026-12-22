@@ -236,6 +236,8 @@ int input_key_from_name(const char *name)
     return KEY_NONE;
 }
 
+const char *g_platform_confirm_name = "A";
+
 static const u32 s_pad_bindings[PAD_BUTTON_COUNT] = {
     [PAD_A] = BIT(INPUT_CONFIRM) | BIT(INPUT_SKIP),
     [PAD_B] = BIT(INPUT_CANCEL) | BIT(INPUT_SKIP),

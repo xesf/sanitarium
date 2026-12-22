@@ -142,6 +142,10 @@ int platform_pad_state(int index, struct pad_state *out);
  * it ignore the call. */
 void platform_pad_rumble(int index, float low, float high, int ms);
 
+/* What is written on the pad's PAD_A, for the prompt at the hotspot in
+ * focus: "A" (input.c) unless a backend sets it (the Vita's "X"). */
+extern const char *g_platform_confirm_name;
+
 /* ---- video ------------------------------------------------------------ */
 
 /* Opens the window. `width` x `height` is the frame size; the window keeps
