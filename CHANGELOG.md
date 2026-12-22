@@ -11,6 +11,8 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 - iPhone and iPad, iOS 15 and later: an `.ipa` to install with AltStore
   or Sideloadly. It ran in Apple's simulator only, not yet on a device.
 - An on-screen keyboard for the names of saves on touch screens.
+- A package for the PlayStation Vita and PS TV (homebrew needed). It plays
+  in an emulator, but nobody has tried it on a real Vita yet.
 
 ### Changed
 - The view that you choose (4:3, wide, HD) is saved at once, and not only
@@ -18,6 +20,8 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 - The Android packages are signed with one permanent key, so later
   releases install over this one and keep the saves. Version 0.1.0 had
   another key: remove it before you install this version.
+- The speech and sounds already heard are freed at each change of scene,
+  so a long session no longer uses more and more memory.
 
 ## [0.1.0] - 2026-12-22
 

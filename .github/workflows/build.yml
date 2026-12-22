@@ -75,9 +75,22 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: android, path: dist/*, if-no-files-found: error }
 
+  # vita-test checks the backend's own code (the scaler, the buttons, ...)
+  # on the runner.
+  vita:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - run: apk add --no-cache make cmake git || (apt-get update && apt-get install -y make cmake git)
+      - uses: actions/checkout@v7
+      - run: VITASDK="${VITASDK:-/usr/local/vitasdk}" sh platforms/dist.sh vita
+      - run: make vita-test
+      - uses: actions/upload-artifact@v7
+        with: { name: vita, path: dist/*, if-no-files-found: error }
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, linux, windows, android]
+    needs: [macos, linux, windows, android, vita]
     runs-on: ubuntu-latest
     permissions:
       contents: write

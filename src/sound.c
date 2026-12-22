@@ -23,6 +23,10 @@ enum {
     CHANNELS = 64       /* the original has 511; never near that */
 };
 
+/* The packs that hold only sounds: the common ones, and the speech (300
+ * MB in all, a line at a time). */
+enum { PACK_SOUNDS = 3, PACK_SPEECH = 4 };
+
 int g_sound_music_volume = -1500;
 int g_sound_ambient_volume = -2000;
 int g_sound_sfx_volume = -1000;
@@ -456,6 +460,27 @@ void sound_forget_pack(int pack)
     if (s_music.id != 0 && (int)RESOURCE_PACK(s_music.id) == pack) {
         s_music.id = 0;
     }
+    unlock();
+}
+
+/* Whether a channel plays the entry (ids without RESOURCE_HIGH_BIT). */
+static int in_use(resource_id id)
+{
+    int i;
+
+    for (i = 0; i < CHANNELS; i++) {
+        if ((s_channels[i].id & ~RESOURCE_HIGH_BIT) == id && s_channels[i].id != 0) {
+            return 1;
+        }
+    }
+    return (s_music.id & ~RESOURCE_HIGH_BIT) == id && s_music.id != 0;
+}
+
+void sound_release_unused(void)
+{
+    lock();
+    resource_release_unused(PACK_SOUNDS, in_use);
+    resource_release_unused(PACK_SPEECH, in_use);
     unlock();
 }
 

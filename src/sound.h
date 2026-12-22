@@ -70,6 +70,11 @@ int sound_set_pan(resource_id id, int pan);
 /* Stops what plays from a pack before it is released. */
 void sound_forget_pack(int pack);
 
+/* Frees the loaded sounds and speech that do not play now; they are read
+ * again when they are next played. The original maps its packs, and the
+ * system drops what is not used. */
+void sound_release_unused(void);
+
 /* sntrm.exe 0x431BF0 Sound_playMusic: loops the WAVE resource; id 0
  * stops the music. A volume above 0 keeps the one set. */
 int sound_play_music(resource_id id, int volume);

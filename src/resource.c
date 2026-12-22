@@ -15,6 +15,7 @@
 #include "platform.h"
 #include "release.h"
 #include "resource.h"
+#include "sound.h"
 
 struct pack {
     int tried;      /* an open was attempted */
@@ -269,6 +270,10 @@ const u8 *resource_try_get(resource_id id, u32 *size)
         u8 *buffer = malloc((size_t)length + 1), *sound;
 
         if (buffer == NULL) {
+            sound_release_unused();     /* make room, and try once more */
+            buffer = malloc((size_t)length + 1);
+        }
+        if (buffer == NULL) {
             san_fatal("Out of memory loading resource %08X", (unsigned)id);
         }
         if (fseek(p->file, (long)p->offsets[index], SEEK_SET) != 0
@@ -306,5 +311,22 @@ void resource_release_pack(int pack)
 {
     if (pack >= 0 && pack < RESOURCE_PACK_COUNT) {
         pack_free_data(&s_packs[pack]);
+    }
+}
+
+void resource_release_unused(int pack, int (*in_use)(resource_id id))
+{
+    struct pack *p;
+    u32 i;
+
+    if (pack < 0 || pack >= RESOURCE_PACK_COUNT) {
+        return;
+    }
+    p = &s_packs[pack];
+    for (i = 0; p->data != NULL && i < p->count; i++) {
+        if (p->data[i] != NULL && !in_use(RESOURCE_ID(pack, i))) {
+            clip_wave_close(p->data[i]);
+            p->data[i] = NULL;
+        }
     }
 }

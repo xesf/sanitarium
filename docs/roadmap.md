@@ -270,6 +270,9 @@ See `platforms.md`.
 - [x] iOS and iPadOS 15 and later: UIKit, Metal, touch with a Menu
       button; an unsigned .ipa (`make ios`). Checked in the simulator
       only, not yet on a device.
+- [x] PlayStation Vita and PS TV: NEON scaling, SceAudio, the pad and
+      touch (`make vita`). Checked in the Vita3K emulator only, not yet on
+      a real Vita.
 - [ ] The web.
 
 ## Original bugs

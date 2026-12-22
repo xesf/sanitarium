@@ -58,6 +58,8 @@ void world_leave(void)
         sound_forget_pack((int)RESOURCE_PACK(rd_u32(g_world.file.world + WS_BACKGROUND)));
         resource_release_pack((int)RESOURCE_PACK(rd_u32(g_world.file.world + WS_BACKGROUND)));
         scene_file_free(&g_world.file);
+        /* The speech heard so far: a whole game would keep over 130 MB. */
+        sound_release_unused();
     }
     memset(&g_world, 0, sizeof(g_world));
 }

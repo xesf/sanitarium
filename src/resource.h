@@ -68,4 +68,8 @@ const u8 *resource_try_get(resource_id id, u32 *size);
  * for that pack are no longer valid. */
 void resource_release_pack(int pack);
 
+/* Frees a pack's loaded entries that `in_use` does not claim (it gets
+ * RESOURCE_ID(pack, index)). */
+void resource_release_unused(int pack, int (*in_use)(resource_id id));
+
 #endif /* SAN_RESOURCE_H */

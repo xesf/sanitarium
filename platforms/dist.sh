@@ -5,10 +5,12 @@
 #   sanitarium-linux-<version>.zip      the program and its launcher (Docker)
 #   sanitarium-windows-<version>.zip    64 and 32 bit (mingw-w64)
 #   sanitarium-android-<version>.apk    (Android SDK and NDK)
-#   sanitarium-ios-<version>.ipa        not signed (on a Mac with Xcode), and
-#   sanitarium-ios-<version>-README.txt
+#   sanitarium-ios-<version>.ipa        not signed (on a Mac with Xcode)
+#   sanitarium-vita-<version>.vpk       (VitaSDK)
 #
-#   sh platforms/dist.sh [platform...]     (default: all)
+# The last two come with a -README.txt that says how to install them.
+#
+#   sh platforms/dist.sh [platform...]     (default: all but the Vita)
 #
 # The packages always carry our own icon: a build next to the game's data
 # would cut its icon from the game's art, which is never given out. It
@@ -57,6 +59,10 @@ for p in ${*:-macos linux windows android ios}; do
         make ios
         cp build/ios/sanitarium.ipa "dist/sanitarium-ios-$VERSION.ipa"
         cp platforms/ios/README.txt "dist/sanitarium-ios-$VERSION-README.txt" ;;
+    vita)
+        make vita
+        cp build/vita/sanitarium.vpk "dist/sanitarium-vita-$VERSION.vpk"
+        sed "s/VERSION/$VERSION/" platforms/vita/README.txt > "dist/sanitarium-vita-$VERSION-README.txt" ;;
     *)
         echo "unknown platform $p" >&2
         exit 2 ;;
