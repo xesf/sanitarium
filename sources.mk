@@ -23,6 +23,7 @@ ENGINE_SRC := \
 	src/route.c \
 	src/script.c \
 	src/sound.c \
+	src/vorbis.c \
 	src/speech.c \
 	src/encounter.c \
 	src/savegame.c \
