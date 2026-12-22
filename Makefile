@@ -11,7 +11,10 @@
 #   make linux      the Linux x86_64 (Steam Deck) build, in Docker
 #   make deck-install DECK=<host> [DATA=1]
 #
-# Other platforms (Windows, iOS, web, ...) get their own
+#   make windows    the Windows x86_64 build, with mingw-w64
+#   make windows32  the same for 32 bit Windows
+#
+# Other platforms (iOS, web, ...) get their own
 # targets as their backends are written; see docs/platforms.md.
 
 include sources.mk
@@ -50,14 +53,57 @@ CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -Wno-format-truncation -D_POSIX_
 HOST_SRC  := src/platforms/linux.c src/platforms/linux_pads.c src/platforms/scale.c $(POSIX_SRC)
 LDFLAGS   := -pthread -lXext -lX11 -lasound -lm
 $(BUILD)/main.o: CFLAGS += -Dmain=san_main
+else ifeq ($(PLATFORM),windows)
+# Win32, GDI, WASAPI and waveOut, XInput loaded at run time; windows.c has
+# main() and calls main.c's. windows_compat.h, before every file, gives
+# the C library's calls UTF-8 paths. The C library is msvcrt.dll, which
+# every Windows has: Windows 7 does not come with the newer UCRT, the
+# default of some builds of mingw-w64.
+WIN_ARCH  ?= x86_64
+WIN_CROSS ?= $(WIN_ARCH)-w64-mingw32-
+CC        := $(WIN_CROSS)gcc
+WINDRES   := $(WIN_CROSS)windres
+WIN_CRT   := $(shell $(CC) -mcrtdll=msvcrt-os -E -x c /dev/null > /dev/null 2>&1 && echo -mcrtdll=msvcrt-os)
+# 32 bit: SSE2, for the same floats as elsewhere, and the stack aligned
+# for it in what the system calls back.
+WIN_FLAGS := $(WIN_CRT) $(if $(filter i686,$(WIN_ARCH)),-msse2 -mfpmath=sse -mstackrealign)
+CFLAGS    := $(DEFS) $(WIN_FLAGS) -std=c99 -pedantic $(WARN) -Wno-format-truncation -g -O2 -Isrc \
+             -D_WIN32_WINNT=0x0601 -DUNICODE -D__USE_MINGW_ANSI_STDIO=1 -include platforms/windows_compat.h
+HOST_SRC  := src/platforms/windows.c src/platforms/windows_files.c src/platforms/windows_sound.c \
+             src/platforms/scale.c src/platforms/files.c
+LDFLAGS   := $(WIN_FLAGS) -static -mwindows -s -lgdi32 -lole32 -lwinmm -lshell32 -ladvapi32
+HOST_OBJ  := $(BUILD)/sanitarium.res.o
+$(BUILD)/main.o: CFLAGS += -Dmain=san_main
+
+# The icon: ours (platforms/windows/, drawn by tools/windows_icon.py), or
+# cut from the owner's game data when it is there, into build/ only.
+# WINDOWS_ICON=default keeps the drawn one.
+WINDOWS_ICON_DATA ?= data
+WINDOWS_ICON ?= $(if $(wildcard $(WINDOWS_ICON_DATA)/RES.001 $(WINDOWS_ICON_DATA)/res.001),data,default)
+ifeq ($(WINDOWS_ICON),data)
+ICON_FILE := $(BUILD)/sanitarium.ico
+$(ICON_FILE): tools/windows_icon.py tools/android_icon.py
+	@mkdir -p $(dir $@)
+	python3 -B tools/windows_icon.py data --data $(WINDOWS_ICON_DATA) --out $@
+else
+ICON_FILE := platforms/windows/sanitarium.ico
+endif
+
+$(HOST_OBJ): platforms/windows/sanitarium.rc platforms/windows/sanitarium.manifest $(ICON_FILE) VERSION
+	@mkdir -p $(dir $@)
+	@printf '#define SAN_RC_VERSION %s\n#define SAN_RC_VERSION_STRING "%s"\n#define SAN_RC_ICON "%s"\n' \
+	    "$$(echo $(VERSION) | sed 's/^v//; s/[^0-9.].*//' | awk -F. '{ printf "%d,%d,%d,0", $$1, $$2, $$3 }')" \
+	    "$(VERSION)" "$(ICON_FILE)" > $(dir $@)version.h
+	$(WINDRES) -I$(dir $@) -Iplatforms/windows $< $@
 else
 $(error No backend for $(HOST) yet. See docs/platforms.md)
 endif
 
-OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC)))
+OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(patsubst src/%.m,$(BUILD)/%.o,$(ENGINE_SRC) $(HOST_SRC))) $(HOST_OBJ)
 HEADERS := $(wildcard src/*.h src/chapters/*.h src/puzzles/*.h src/platforms/*.h)
 
 .PHONY: all clean run shots
+.DEFAULT_GOAL := all
 
 all: $(TARGET)
 
@@ -139,6 +185,19 @@ deck-install: linux
 	ssh $(DECK) mkdir -p $(DECK_DIR)
 	rsync -av --progress $(BUILD)/linux/sanitarium platforms/linux/sanitarium.sh $(DECK):$(DECK_DIR)/
 	$(if $(filter 1,$(DATA)),rsync -av --progress data/ $(DECK):$(DECK_DIR)/data/)
+
+# Windows 7 and later, from any host with mingw-w64 (macOS: brew install
+# mingw-w64; Debian: gcc-mingw-w64): one program with no DLLs beyond the
+# system's. windows32 is the same for 32 bit systems. See
+# docs/platforms.md.
+.PHONY: windows windows32
+windows:
+	@$(MAKE) PLATFORM=windows WIN_ARCH=x86_64 VERSION="$(VERSION)" BUILD=$(BUILD)/windows/x86_64 \
+	    TARGET=$(BUILD)/windows/sanitarium.exe all
+
+windows32:
+	@$(MAKE) PLATFORM=windows WIN_ARCH=i686 VERSION="$(VERSION)" BUILD=$(BUILD)/windows/i686 \
+	    TARGET=$(BUILD)/windows/sanitarium-x86.exe all
 
 clean:
 	rm -rf $(BUILD) $(TARGET)
