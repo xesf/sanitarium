@@ -61,6 +61,11 @@ After a change to the processing, delete `backup/hd-cache/frames/`.
 sheets of the original (2x, nearest) beside the HD frames, to check by
 eye.
 
+`run` picks the hardware: an NVIDIA GPU (CUDA, not tested), an Apple GPU
+(MPS), else the processor; `--device cuda|mps|cpu` chooses. The processor
+gives the same images to within 1 level, at about 180 s per input Mpx on
+the computer below (a sample of 15 frames), against 8.
+
 Timings on an Apple M5 Pro (MPS):
 
 | Step | Time |

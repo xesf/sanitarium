@@ -25,8 +25,8 @@ upscaled on the owner's computer from the owner's data. See docs/hd.md.
         HD frame) to check by eye.
 
 Pack format (little endian):
-    header, 16 bytes: "SANH", u32 version (1), u32 entry count, u32 scale (2)
-    entries, 28 bytes each, sorted by (resource id, frame):
+    header, 16 bytes: "SANH", u32 version (2), u32 entry count, u32 scale (2)
+    entries, 28 bytes each, sorted by (resource id, frame, palette):
         u32 resource id, u32 frame, u16 width, u16 height (the original
         frame's size times the scale), u32 palette resource id, u32 flags
         (bit 0: has alpha), u32 offset (from the start of the file),
@@ -671,18 +671,42 @@ SHADOW_HOLES = 3            # transparent neighbours of a checker pixel
 _model = None
 
 
-def load_model(models):
+def pick_device(name="auto"):
+    """The torch device: an NVIDIA GPU (cuda), an Apple one (mps), else
+    the processor."""
+    import torch
+    if name != "auto":
+        return name
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def load_model(models, device="auto"):
     global _model
     if _model is None:
         import spandrel
         import torch
         m = spandrel.ModelLoader().load_from_file(os.path.join(models, MODEL_FILE))
-        m.to(torch.device("mps")).eval()
+        device = pick_device(device)
+        m.to(torch.device(device)).eval()
         # Half precision: 1.6 times faster on MPS; it changes the 4x
-        # output by 0.06 levels on average (tower background).
-        m.model.half()
+        # output by 0.06 levels on average (tower background). A
+        # processor is slower with it.
+        if device != "cpu":
+            m.model.half()
+        print("upscaling on %s" % device, flush=True)
         _model = m
     return _model
+
+
+def model_4x(m, x):
+    """The model on a 1 x 3 x h x w float tensor in 0..1, on its device
+    and in its precision; h x w x 3 floats back, at 4x."""
+    import torch
+    p = next(m.model.parameters())
+    with torch.no_grad():
+        return m.model(x.to(p.device, p.dtype)).float().clamp(0, 1).cpu()[0].permute(1, 2, 0).numpy()
 
 
 def run_model(m, rgb):
@@ -691,11 +715,10 @@ def run_model(m, rgb):
     import torch
     h, w, _ = rgb.shape
     s = m.scale
-    x = torch.from_numpy(rgb.astype(np.float32) / 255).permute(2, 0, 1)[None].half()
+    x = torch.from_numpy(rgb.astype(np.float32) / 255).permute(2, 0, 1)[None]
 
     def model(t):
-        with torch.no_grad():
-            return m.model(t.to("mps")).float().clamp(0, 1).cpu()[0].permute(1, 2, 0).numpy()
+        return model_4x(m, t)
     if h <= TILE and w <= TILE:
         return model(x)
     out = np.zeros((h * s, w * s, 3), np.float32)
@@ -872,7 +895,7 @@ def cmd_run(args):
                 if w and h:
                     todo.append((e, k, pal, w * h))
     total_px = sum(t[3] for t in todo)
-    m = load_model(args.models)
+    m = load_model(args.models, args.device)
     log = open(os.path.join(args.cache, "run.log"), "a")
     done_px = new_px = 0
     seen = {}               # identical frames are done once
@@ -908,7 +931,8 @@ def cmd_run(args):
             print(msg, flush=True)
             log.write(msg + "\n")
             log.flush()
-            torch.mps.empty_cache()
+            if torch.backends.mps.is_available():
+                torch.mps.empty_cache()
     msg = "done: %d frames, %.1f Mpx in %.1f min" % (len(todo), total_px / 1e6, (time.time() - t0) / 60)
     print(msg)
     log.write(msg + "\n")
@@ -1227,6 +1251,7 @@ def main():
     p.add_argument("--cache", default="backup/hd-cache")
     p.add_argument("--models", default="backup/models")
     p.add_argument("--out", default="data/HD.pak")
+    p.add_argument("--device", default="auto", help="run: auto, cuda, mps or cpu")
     p.add_argument("--only", help="resource ids in hex, comma separated")
     p.add_argument("--sample", type=int, default=40)
     p.add_argument("--seed", type=int, default=1)

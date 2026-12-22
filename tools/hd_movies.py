@@ -180,9 +180,8 @@ def upscale_frame(m, rgb, plain):
     import hd_pack
     rgb = clean(rgb, plain)
     h, w, _ = rgb.shape
-    x = torch.from_numpy(rgb / 255).permute(2, 0, 1)[None].half()
-    with torch.no_grad():
-        y = m.model(x.to("mps")).float().clamp(0, 1).cpu()[0].permute(1, 2, 0).numpy()
+    x = torch.from_numpy(rgb / 255).permute(2, 0, 1)[None].float()
+    y = hd_pack.model_4x(m, x)
     up = cv2.resize(y, (2 * w, 2 * h), interpolation=cv2.INTER_AREA) * 255
     up = hd_pack.tone_restore(up, rgb)
     return np.clip(up + 0.5, 0, 255).astype(np.uint8)
@@ -213,7 +212,13 @@ def jpeg_path(cache, n, frame):
 def cmd_run(args):
     sys.path.insert(0, HERE)
     import hd_pack
-    binary = os.path.join(ROOT, "sanitarium")
+    binary = next((b for b in (os.path.join(ROOT, "sanitarium"),
+                               os.path.join(ROOT, "sanitarium.exe"),
+                               os.path.join(ROOT, "build", "windows", "sanitarium.exe"),
+                               os.path.join(ROOT, "build", "linux", "sanitarium"))
+                   if os.path.isfile(b) and (os.name == "nt") == b.endswith(".exe")), None)
+    if binary is None:
+        sys.exit("build the game first: this exports the movies' frames with it")
     os.makedirs(args.cache, exist_ok=True)
     logf = open(os.path.join(args.cache, "run.log"), "a")
     movies = [int(x) for x in args.movies.split(",")]
@@ -232,7 +237,7 @@ def cmd_run(args):
             % (n, len(frames), kind, us, len(same), len(left)), logf)
         todo.append((n, src, kind, left))
     total = sum(len(t[3]) for t in todo)
-    m = hd_pack.load_model(args.models)
+    m = hd_pack.load_model(args.models, args.device)
     done, start = 0, time.time()
     for n, src, kind, left in todo:
         for fr in left:
@@ -329,6 +334,7 @@ def main():
     p.add_argument("--models", default=os.path.join(ROOT, "backup", "models"))
     p.add_argument("--cache", default=cache)
     p.add_argument("--movies", default=movies)
+    p.add_argument("--device", default="auto", help="auto, cuda, mps or cpu")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("build")
     p.add_argument("--cache", default=cache)
