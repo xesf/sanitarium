@@ -15,8 +15,11 @@
 #   make windows    the Windows x86_64 build, with mingw-w64
 #   make windows32  the same for 32 bit Windows
 #
-# Other platforms (iOS, web, ...) get their own
-# targets as their backends are written; see docs/platforms.md.
+#   make ios        iPhone and iPad: build/ios/sanitarium.ipa, not signed
+#   make ios-sim    the same app for the simulator
+#
+# Other platforms (web, ...) get their own targets as their backends are
+# written; see docs/platforms.md.
 
 include sources.mk
 
@@ -98,6 +101,24 @@ $(HOST_OBJ): platforms/windows/sanitarium.rc platforms/windows/sanitarium.manife
 	    "$$(echo $(VERSION) | sed 's/^v//; s/[^0-9.].*//' | awk -F. '{ printf "%d,%d,%d,0", $$1, $$2, $$3 }')" \
 	    "$(VERSION)" "$(ICON_FILE)" > $(dir $@)version.h
 	$(WINDRES) -I$(dir $@) -Iplatforms/windows $< $@
+else ifeq ($(PLATFORM),ios)
+# UIKit, Metal, GameController, AudioToolbox; ios.m has main() and calls
+# main.c's. The iOS SDK comes only with Xcode: when the command line tools
+# are the ones selected (xcode-select), Xcode.app is used all the same.
+IOS_SDK   ?= iphoneos
+IOS_ARCH  ?= arm64
+IOS_MIN   := 15.0
+ifeq ($(shell xcrun --sdk $(IOS_SDK) --show-sdk-path 2> /dev/null),)
+export DEVELOPER_DIR := /Applications/Xcode.app/Contents/Developer
+endif
+IOS_FLAGS := -target $(IOS_ARCH)-apple-ios$(IOS_MIN)$(if $(filter iphonesimulator,$(IOS_SDK)),-simulator) \
+             -isysroot $(shell DEVELOPER_DIR=$(DEVELOPER_DIR) xcrun --sdk $(IOS_SDK) --show-sdk-path)
+CC        := xcrun --sdk $(IOS_SDK) clang
+CFLAGS    := $(DEFS) $(IOS_FLAGS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc
+OBJCFLAGS := $(DEFS) $(IOS_FLAGS) -fobjc-arc $(WARN) -g -O2 -Isrc
+HOST_SRC  := src/platforms/ios.m src/platforms/apple.m src/platforms/scale.c $(POSIX_SRC)
+LDFLAGS   := $(IOS_FLAGS) $(foreach f,UIKit Foundation CoreGraphics QuartzCore Metal GameController AVFoundation AudioToolbox,-framework $(f))
+$(BUILD)/main.o: CFLAGS += -Dmain=san_main
 else
 $(error No backend for $(HOST) yet. See docs/platforms.md)
 endif
@@ -215,6 +236,30 @@ windows:
 windows32:
 	@$(MAKE) PLATFORM=windows WIN_ARCH=i686 VERSION="$(VERSION)" BUILD=$(BUILD)/windows/i686 \
 	    TARGET=$(BUILD)/windows/sanitarium-x86.exe all
+
+# iPhone and iPad, on a Mac with Xcode: an app bundle with no Xcode
+# project, in an .ipa that is not signed (the program that installs it
+# signs it), or for the simulator. See docs/platforms.md.
+define ios_app
+	@$(MAKE) PLATFORM=ios IOS_SDK=$(2) IOS_ARCH=$(3) VERSION="$(VERSION)" BUILD=$(BUILD)/$(1)/obj \
+	    TARGET=$(BUILD)/$(1)/sanitarium all
+	rm -rf $(BUILD)/$(1)/Payload
+	mkdir -p $(BUILD)/$(1)/Payload/Sanitarium.app
+	sed 's/>VERSION</>$(VERSION)</; s/>PLATFORM</>$(4)</' platforms/ios/Info.plist \
+	    > $(BUILD)/$(1)/Payload/Sanitarium.app/Info.plist
+	cp platforms/ios/*.png $(BUILD)/$(1)/Payload/Sanitarium.app/
+	strip -S -x -o $(BUILD)/$(1)/Payload/Sanitarium.app/sanitarium $(BUILD)/$(1)/sanitarium
+endef
+
+.PHONY: ios ios-sim
+ios:
+	$(call ios_app,ios,iphoneos,arm64,iPhoneOS)
+	rm -f $(BUILD)/ios/sanitarium.ipa
+	cd $(BUILD)/ios && zip -qryX sanitarium.ipa Payload
+
+ios-sim:
+	$(call ios_app,ios-sim,iphonesimulator,$(shell uname -m),iPhoneSimulator)
+	codesign --force --sign - $(BUILD)/ios-sim/Payload/Sanitarium.app
 
 clean:
 	rm -rf $(BUILD) $(TARGET)
