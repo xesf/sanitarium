@@ -47,6 +47,24 @@ projects (see [Credits](#credits)).
 
 ![A talk](docs/screenshots/talk.jpg)
 
+### Puzzles in the wide view
+
+The puzzles were drawn for a 640 x 480 screen, so the wide view has
+nothing to show at their sides. An optional art pack,
+`data/Extension.pak`, fills them:
+
+| Without the art pack | With it |
+|---|---|
+| ![The lock, with black sides](docs/screenshots/puzzle-lock-original.jpg) | ![The lock, extended](docs/screenshots/puzzle-lock.jpg) |
+
+| The VCR | The clock | The wheel |
+|---|---|---|
+| ![The VCR](docs/screenshots/puzzle-vcr.jpg) | ![The clock](docs/screenshots/puzzle-clock.jpg) | ![The wheel](docs/screenshots/puzzle-wheel.jpg) |
+
+An image model draws the new sides, on your own computer, and the
+original picture in the middle stays as it is. The pack is not included.
+To make one, see [docs/widescreen.md](docs/widescreen.md).
+
 ## Build
 
 **macOS.** You need the Xcode command line tools. `make` writes the
