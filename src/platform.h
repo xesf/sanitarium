@@ -18,6 +18,8 @@
 #ifndef SAN_PLATFORM_H
 #define SAN_PLATFORM_H
 
+#include <stdio.h>
+
 #include "sanitarium.h"
 
 /* ---- keys ------------------------------------------------------------- */
@@ -215,6 +217,13 @@ int platform_data_dir_candidates(char paths[][1024], int max);
  * asked Windows, which ignores case; the GOG release mixes "Mov001.smk"
  * and "mov000.smk", Enhanced has "res.001" and "SCN.005". */
 int platform_find_file(const char *dir, const char *name, char *out, size_t out_size);
+
+/* The size of an open file (0 when it cannot be told), leaving it at its
+ * start; and a move to `at` bytes from the start, 1 when done. For the
+ * files that may pass 2 GB (HD.pak, Unity's .resource files): fseek's
+ * `long` is 32 bits on Windows and on 32 bit systems. */
+u64 platform_file_size(FILE *f);
+int platform_file_seek(FILE *f, u64 at);
 
 /* The folder for saves and settings, created if needed:
  * SANITARIUM_SAVE_DIR if set, else "Sanitarium" in the folder the

@@ -3,6 +3,7 @@
  */
 
 #include "fsb.h"
+#include "platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,7 +100,7 @@ static int read_headers(struct fsb *f, u32 offset, u32 size)
     u32 headers_size, names_size;
     int ok;
 
-    if (size < FSB_HEADER_SIZE || fseek(f->file, (long)offset, SEEK_SET) != 0
+    if (size < FSB_HEADER_SIZE || !platform_file_seek(f->file, offset)
         || fread(h, sizeof(h), 1, f->file) != 1 || memcmp(h, "FSB5", 4) != 0
         || rd_u32(h + FSB_VERSION) != 1 || rd_u32(h + FSB_SOUNDS) != 1) {
         return 0;
@@ -114,7 +115,7 @@ static int read_headers(struct fsb *f, u32 offset, u32 size)
     headers = malloc((size_t)headers_size + 1);
     ok = headers != NULL && fread(headers, 1, headers_size, f->file) == headers_size
          && sound_header(&f->info, headers, headers_size)
-         && fseek(f->file, (long)(offset + FSB_HEADER_SIZE + headers_size + names_size), SEEK_SET) == 0;
+         && platform_file_seek(f->file, (u64)offset + FSB_HEADER_SIZE + headers_size + names_size);
     free(headers);
     f->left = SAN_MIN(rd_u32(h + FSB_DATA_SIZE), size - FSB_HEADER_SIZE - headers_size - names_size);
     return ok;

@@ -44,7 +44,7 @@ struct hd_movie {
     int width, height, count;
     u32 frame_us;
     u8 *index;              /* count entries of HDM_ENTRY bytes */
-    long file_size;
+    u64 file_size;
     u8 *data;               /* the JPEG read last */
     size_t data_size;
     struct jpeg_image img;
@@ -77,11 +77,10 @@ struct hd_movie *hd_movie_open(int number)
     m->height = rd_u16(head + HDM_HEIGHT);
     m->count = (int)SAN_MIN(rd_u32(head + HDM_COUNT), (u32)HDM_FRAMES_MAX);
     m->frame_us = rd_u32(head + HDM_FRAME_US);
-    fseek(m->f, 0, SEEK_END);
-    m->file_size = ftell(m->f);
+    m->file_size = platform_file_size(m->f);
     m->index = malloc((size_t)m->count * HDM_ENTRY + 1);
     if (m->width == 0 || m->height == 0 || m->count == 0 || m->index == NULL
-        || fseek(m->f, HDM_HEADER, SEEK_SET) != 0
+        || !platform_file_seek(m->f, HDM_HEADER)
         || fread(m->index, HDM_ENTRY, (size_t)m->count, m->f) != (size_t)m->count) {
         san_log("%s: damaged\n", path);
         hd_movie_close(m);
@@ -90,8 +89,8 @@ struct hd_movie *hd_movie_open(int number)
     for (i = 0; i < m->count; i++) {
         u32 off = rd_u32(m->index + HDM_ENTRY * i), size = rd_u32(m->index + HDM_ENTRY * i + 4);
 
-        if (off < HDM_HEADER || size == 0 || (long)off > m->file_size
-            || (long)size > m->file_size - (long)off) {
+        if (off < HDM_HEADER || size == 0 || off > m->file_size
+            || size > m->file_size - off) {
             san_log("%s: frame %d is outside the file\n", path, i);
             hd_movie_close(m);
             return NULL;
@@ -139,7 +138,7 @@ const u32 *hd_movie_frame(struct hd_movie *m, int frame, int *width, int *height
             }
         }
         m->decoded = 0;
-        if (fseek(m->f, (long)off, SEEK_SET) != 0 || fread(m->data, 1, size, m->f) != size
+        if (!platform_file_seek(m->f, off) || fread(m->data, 1, size, m->f) != size
             || !jpeg_decode(m->data, size, &m->img) || m->img.width != m->width
             || m->img.height != m->height) {
             return NULL;

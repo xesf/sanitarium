@@ -81,5 +81,6 @@ ENGINE_SRC := \
 	src/walkthrough/chapter9.c \
 	src/viewer.c
 
-# Shared by the POSIX hosts (macOS, Linux, iOS, Android).
-POSIX_SRC := src/platforms/posix.c
+# Files and folders: files.c for every host, posix.c for the POSIX ones
+# (macOS, Linux, iOS, Android).
+POSIX_SRC := src/platforms/files.c src/platforms/posix.c

@@ -100,7 +100,7 @@ int hd_pack_load(void)
     char buf[1024];
     u8 header[HEADER_SIZE];
     u8 *table;
-    long file_size;
+    u64 file_size;
     u32 n, i, version = 0;
 
     hd_pack_free();
@@ -115,8 +115,7 @@ int hd_pack_load(void)
     if (s_file == NULL) {
         return 0;
     }
-    if (fseek(s_file, 0, SEEK_END) != 0 || (file_size = ftell(s_file)) < HEADER_SIZE
-        || fseek(s_file, 0, SEEK_SET) != 0 || fread(header, HEADER_SIZE, 1, s_file) != 1
+    if ((file_size = platform_file_size(s_file)) < HEADER_SIZE || fread(header, HEADER_SIZE, 1, s_file) != 1
         || memcmp(header, PACK_MAGIC, 4) != 0
         || ((version = rd_u32(header + 4)) != PACK_VERSION && version != PACK_VERSION_ONE)
         || rd_u32(header + 12) != PACK_SCALE) {
@@ -126,7 +125,7 @@ int hd_pack_load(void)
         return 0;
     }
     n = rd_u32(header + 8);
-    if (n == 0 || n > (u32)((file_size - HEADER_SIZE) / ENTRY_SIZE)) {
+    if (n == 0 || n > (file_size - HEADER_SIZE) / ENTRY_SIZE) {
         hd_pack_free();
         return 0;
     }
@@ -149,7 +148,7 @@ int hd_pack_load(void)
         d->flags = rd_u32(e + ENTRY_FLAGS);
         d->offset = rd_u32(e + ENTRY_OFFSET);
         d->size = rd_u32(e + ENTRY_SIZE_FIELD);
-        if ((long)d->offset > file_size || (long)d->size > file_size - (long)d->offset
+        if (d->offset > file_size || d->size > file_size - d->offset
             || d->width == 0 || d->height == 0) {
             d->bad = 1;
         }
@@ -358,7 +357,7 @@ static int decode(struct entry *e)
     make_room(bytes);
     data = malloc(e->size);
     e->pixels = malloc(bytes);
-    if (data == NULL || e->pixels == NULL || fseek(s_file, (long)e->offset, SEEK_SET) != 0
+    if (data == NULL || e->pixels == NULL || !platform_file_seek(s_file, e->offset)
         || fread(data, 1, e->size, s_file) != e->size) {
         ok = 0;
     } else {

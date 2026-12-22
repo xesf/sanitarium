@@ -20,11 +20,12 @@ foreach(file ${files})
 endforeach()
 
 set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
-add_library(sanitarium SHARED ${ENGINE_SRC} ${ROOT}/src/platforms/posix.c
-            ${ROOT}/src/platforms/android.c ${GLUE}/android_native_app_glue.c)
+add_library(sanitarium SHARED ${ENGINE_SRC} ${ROOT}/src/platforms/files.c
+            ${ROOT}/src/platforms/posix.c ${ROOT}/src/platforms/android.c ${GLUE}/android_native_app_glue.c)
 set_property(TARGET sanitarium PROPERTY C_STANDARD 99)
 target_include_directories(sanitarium PRIVATE ${ROOT}/src ${GLUE})
-target_compile_definitions(sanitarium PRIVATE _DEFAULT_SOURCE SAN_VERSION="${SAN_VERSION_NAME}")
+target_compile_definitions(sanitarium PRIVATE _DEFAULT_SOURCE _FILE_OFFSET_BITS=64
+                           SAN_VERSION="${SAN_VERSION_NAME}")
 # android_main calls main.c's main under this name.
 set_source_files_properties(${ROOT}/src/main.c PROPERTIES COMPILE_DEFINITIONS main=san_main)
 

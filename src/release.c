@@ -74,19 +74,18 @@ static const struct {
 static const char *const s_kind_names[RELEASE_KIND_COUNT] = { "unknown", "CD / GOG", "Legacy",
                                                               "Enhanced" };
 
-/* The file's size, -1 when it cannot be opened. */
-static long file_size(const char *path)
+/* A file that opens and holds nothing (a broken copy). */
+static int file_empty(const char *path)
 {
     FILE *f = fopen(path, "rb");
-    long n = -1;
+    int empty;
 
-    if (f != NULL) {
-        if (fseek(f, 0, SEEK_END) == 0) {
-            n = ftell(f);
-        }
-        fclose(f);
+    if (f == NULL) {
+        return 0;
     }
-    return n;
+    empty = fgetc(f) == EOF && !ferror(f);
+    fclose(f);
+    return empty;
 }
 
 /* `name` in `dir`, there and not empty. */
@@ -95,7 +94,7 @@ static int find_file(const char *dir, const char *name, char *out, size_t size)
     if (dir[0] == 0 || !platform_find_file(dir, name, out, size)) {
         return 0;
     }
-    if (file_size(out) == 0) {
+    if (file_empty(out)) {
         san_log("release: %s is empty (0 bytes), left out\n", out);
         return 0;
     }
@@ -318,8 +317,8 @@ static void detect(struct release *r)
     if (!platform_find_file(r->data, SPEECH_PACK, path, sizeof(path))) {
         r->quirks |= RELEASE_QUIRK_NO_SPEECH;
     }
-    if ((platform_find_file(r->data, TEXT_PACK, path, sizeof(path)) && file_size(path) == 0)
-        || (platform_find_file(r->data, SPEECH_PACK, path, sizeof(path)) && file_size(path) == 0)) {
+    if ((platform_find_file(r->data, TEXT_PACK, path, sizeof(path)) && file_empty(path))
+        || (platform_find_file(r->data, SPEECH_PACK, path, sizeof(path)) && file_empty(path))) {
         r->quirks |= RELEASE_QUIRK_EMPTY_FILES;
     }
     find_language(r);
