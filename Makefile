@@ -47,7 +47,7 @@ else ifeq ($(PLATFORM),linux)
 CC        := gcc
 CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -Wno-format-truncation -D_POSIX_C_SOURCE=200809L \
              -g -O2 -Isrc -pthread
-HOST_SRC  := src/platforms/linux.c src/platforms/linux_pads.c $(POSIX_SRC)
+HOST_SRC  := src/platforms/linux.c src/platforms/linux_pads.c src/platforms/scale.c $(POSIX_SRC)
 LDFLAGS   := -pthread -lXext -lX11 -lasound -lm
 $(BUILD)/main.o: CFLAGS += -Dmain=san_main
 else

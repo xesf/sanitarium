@@ -4,7 +4,7 @@
  * that come with the system.
  *
  *   video   the 8 bit frame turned through the palette into an XImage the
- *           window's size, scaled keeping its shape with black bars; in
+ *           window's size, scaled keeping its shape with black bars (scale.c); in
  *           shared memory (XShm) when the X server allows it, else sent
  *           with XPutImage
  *   input   keys (XLookupKeysym), the mouse, the window's close button;
@@ -48,11 +48,14 @@
 #include "platform.h"
 #include "platforms/backend.h"
 #include "platforms/linux.h"
+#include "platforms/scale.h"
 
 int san_main(int argc, char **argv);
 
 /* The Steam Deck's screen: full screen by default there. */
 enum { DECK_WIDTH = 1280, DECK_HEIGHT = 800 };
+
+enum { WINDOW_WIDTH_MAX = 8192 };
 
 /* ---- state ------------------------------------------------------------ */
 
@@ -509,15 +512,13 @@ static void pump_events(void);
  * keeping its shape, black around. Returns 0 when nothing can be shown. */
 static int present_begin(int *win_w, int *win_h)
 {
-    int out_w, out_h;
-
     if (s_dpy == NULL || s_window == 0) {
         return 0;
     }
     pump_events();
     *win_w = s_win_w;
     *win_h = s_win_h;
-    if (*win_w <= 0 || *win_h <= 0 || *win_w > 8192 || s_width <= 0 || s_height <= 0) {
+    if (*win_w <= 0 || *win_h <= 0 || *win_w > WINDOW_WIDTH_MAX || s_width <= 0 || s_height <= 0) {
         return 0;
     }
     if (s_image == NULL || s_image->width != *win_w || s_image->height != *win_h) {
@@ -525,16 +526,7 @@ static int present_begin(int *win_w, int *win_h)
             return 0;
         }
     }
-    out_h = *win_h;
-    out_w = out_h * s_width / s_height;
-    if (out_w > *win_w) {
-        out_w = *win_w;
-        out_h = out_w * s_height / s_width;
-    }
-    s_out_x = (*win_w - out_w) / 2;
-    s_out_y = (*win_h - out_h) / 2;
-    s_out_w = SAN_MAX(out_w, 1);
-    s_out_h = SAN_MAX(out_h, 1);
+    scale_fit(*win_w, *win_h, s_width, s_height, &s_out_x, &s_out_y, &s_out_w, &s_out_h);
     return 1;
 }
 
@@ -560,96 +552,14 @@ static u32 visual_pixel(u32 c)
            | channel(c & 0xff, s_visual->blue_mask);
 }
 
-/* Not in the original. The frame is scaled into the window by area: each
- * window pixel is the average of the frame's pixels it covers. A nearest
- * scale by a factor that is not whole (768 x 480 or 1536 x 960 on the
- * Steam Deck's 1280 x 800) makes some pixels one wide and some two, and
- * the pattern moves with the camera, so the picture wobbles as it
- * scrolls. By area, pixels stay sharp (only the edges between them are
- * blended) and stay the same as they move. */
-enum { SCALE_TAPS = 8, SCALE_ONE = 1 << 12 };
-
-struct scale_taps {
-    int first, count;
-    int w[SCALE_TAPS];
-};
-
-static struct scale_taps *s_cols, *s_rows;
-static int s_cols_n, s_cols_src, s_rows_n, s_rows_src;
-static u32 *s_line;                 /* one source row, 0x00RRGGBB */
-static int *s_acc;                  /* one window row's sums, 3 a pixel */
-static int s_line_n, s_acc_n;
-
-/* The taps of `out` pixels over `src` ones: each the share of a source
- * pixel in it, in SCALE_ONE parts that add up to SCALE_ONE. */
-static int scale_taps_make(struct scale_taps **taps, int *have_n, int *have_src, int out, int src)
+/* The frame scaled into the window (scale.c), in the visual's format. */
+static void present_scaled(const struct scale_frame *frame)
 {
-    int o;
-
-    if (*taps != NULL && *have_n == out && *have_src == src) {
-        return 1;
-    }
-    free(*taps);
-    *taps = (struct scale_taps *)calloc((size_t)out, sizeof(**taps));
-    if (*taps == NULL) {
-        *have_n = 0;
-        return 0;
-    }
-    for (o = 0; o < out; o++) {
-        struct scale_taps *t = &(*taps)[o];
-        long a = (long)o * src, b = (long)(o + 1) * src;     /* in 1/out units */
-        long first = a / out, last = (b - 1) / out, k;
-        int sum = 0, big = 0;
-
-        if (last - first + 1 > SCALE_TAPS) {
-            /* Far smaller than the frame: the middle pixel only. */
-            t->first = (int)((a + b) / 2 / out);
-            t->count = 1;
-            t->w[0] = SCALE_ONE;
-            continue;
-        }
-        t->first = (int)first;
-        t->count = (int)(last - first + 1);
-        for (k = first; k <= last; k++) {
-            long lo = SAN_MAX(a, k * out), hi = SAN_MIN(b, (k + 1) * out);
-            int w = (int)((hi - lo) * SCALE_ONE / (b - a));
-
-            t->w[k - first] = w;
-            sum += w;
-            if (w > t->w[big]) {
-                big = (int)(k - first);
-            }
-        }
-        t->w[big] += SCALE_ONE - sum;
-    }
-    *have_n = out;
-    *have_src = src;
-    return 1;
-}
-
-/* The frame (8 bit through the palette, or 0x00RRGGBB) into the window. */
-static void present_scaled(const u8 *indexed, const u32 *rgb, int width, int height, int pitch)
-{
+    static u32 line[WINDOW_WIDTH_MAX];
     int win_w, win_h, x, y, bpp, direct;
 
-    if (width <= 0 || height <= 0 || !present_begin(&win_w, &win_h)) {
-        return;
-    }
-    if (!scale_taps_make(&s_cols, &s_cols_n, &s_cols_src, s_out_w, width)
-        || !scale_taps_make(&s_rows, &s_rows_n, &s_rows_src, s_out_h, height)) {
-        return;
-    }
-    if (s_line_n < width) {
-        free(s_line);
-        s_line = (u32 *)malloc(sizeof(u32) * (size_t)width);
-        s_line_n = s_line != NULL ? width : 0;
-    }
-    if (s_acc_n < s_out_w) {
-        free(s_acc);
-        s_acc = (int *)malloc(sizeof(int) * 3 * (size_t)s_out_w);
-        s_acc_n = s_acc != NULL ? s_out_w : 0;
-    }
-    if (s_line == NULL || s_acc == NULL) {
+    if (frame->width <= 0 || frame->height <= 0 || !present_begin(&win_w, &win_h)
+        || !scale_begin(frame, s_out_w, s_out_h)) {
         return;
     }
     bpp = s_image->bits_per_pixel / 8;
@@ -657,63 +567,21 @@ static void present_scaled(const u8 *indexed, const u32 *rgb, int width, int hei
              && s_visual->blue_mask == 0xFF;
     for (y = 0; y < win_h; y++) {
         char *row = s_image->data + (size_t)y * (size_t)s_image->bytes_per_line;
-        const struct scale_taps *ty;
-        int k;
 
         memset(row, 0, (size_t)win_w * (size_t)bpp);
         if (y < s_out_y || y >= s_out_y + s_out_h) {
             continue;
         }
-        ty = &s_rows[y - s_out_y];
-        memset(s_acc, 0, sizeof(int) * 3 * (size_t)s_out_w);
-        for (k = 0; k < ty->count; k++) {
-            int sy = SAN_MIN(ty->first + k, height - 1), wy = ty->w[k];
-            const u32 *src;
-
-            if (wy == 0) {
-                continue;
-            }
-            if (indexed != NULL) {
-                const u8 *in = indexed + (size_t)sy * (size_t)pitch;
-
-                for (x = 0; x < width; x++) {
-                    s_line[x] = s_palette_rgb[in[x]];
-                }
-                src = s_line;
-            } else {
-                src = rgb + (size_t)sy * (size_t)pitch;
-            }
-            for (x = 0; x < s_out_w; x++) {
-                const struct scale_taps *tx = &s_cols[x];
-                int j, r = 0, g = 0, b = 0;
-
-                for (j = 0; j < tx->count; j++) {
-                    u32 c = src[SAN_MIN(tx->first + j, width - 1)];
-                    int w = tx->w[j];
-
-                    r += (int)((c >> 16) & 0xff) * w;
-                    g += (int)((c >> 8) & 0xff) * w;
-                    b += (int)(c & 0xff) * w;
-                }
-                /* Keep 4 fraction bits between the passes. */
-                s_acc[3 * x] += (r >> 8) * wy;
-                s_acc[3 * x + 1] += (g >> 8) * wy;
-                s_acc[3 * x + 2] += (b >> 8) * wy;
-            }
+        if (direct) {
+            scale_row(y - s_out_y, (u32 *)row + s_out_x);
+            continue;
         }
+        scale_row(y - s_out_y, line);
         for (x = 0; x < s_out_w; x++) {
-            int half = 1 << 15;
-            u32 r = (u32)SAN_MIN((s_acc[3 * x] + half) >> 16, 255);
-            u32 g = (u32)SAN_MIN((s_acc[3 * x + 1] + half) >> 16, 255);
-            u32 b = (u32)SAN_MIN((s_acc[3 * x + 2] + half) >> 16, 255);
-            u32 c = r << 16 | g << 8 | b;
-
-            if (direct) {
-                ((u32 *)row)[s_out_x + x] = c;
-            } else if (bpp == 4) {
-                ((u32 *)row)[s_out_x + x] = visual_pixel(c);
+            if (bpp == 4) {
+                ((u32 *)row)[s_out_x + x] = visual_pixel(line[x]);
             } else {
-                ((u16 *)row)[s_out_x + x] = (u16)visual_pixel(c);
+                ((u16 *)row)[s_out_x + x] = (u16)visual_pixel(line[x]);
             }
         }
     }
@@ -723,13 +591,17 @@ static void present_scaled(const u8 *indexed, const u32 *rgb, int width, int hei
 /* The 8 bit frame through the palette. */
 void platform_video_present(const u8 *pixels, int pitch)
 {
-    present_scaled(pixels, NULL, s_width, s_height, pitch);
+    struct scale_frame frame = { pixels, s_palette_rgb, NULL, s_width, s_height, pitch };
+
+    present_scaled(&frame);
 }
 
 /* The HD frame. */
 void platform_video_present_rgb(const u32 *pixels, int width, int height, int pitch)
 {
-    present_scaled(NULL, pixels, width, height, pitch);
+    struct scale_frame frame = { NULL, NULL, pixels, width, height, pitch };
+
+    present_scaled(&frame);
 }
 
 void platform_video_toggle_fullscreen(void)
