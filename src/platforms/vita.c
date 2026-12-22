@@ -719,6 +719,7 @@ void platform_error_box(const char *title, const char *message)
 {
     /* release_require's advice for a computer (its last sentence). */
     const char *advice = strstr(message, " Copy the game's files there");
+    const char *missing = strstr(message, " (no ");
     char text[1024];
     SceCtrlData pad;
     unsigned held = ~0u;
@@ -728,7 +729,11 @@ void platform_error_box(const char *title, const char *message)
     if (!framebuffers()) {
         return;
     }
-    snprintf(text, sizeof(text), "%.*s", advice != NULL ? (int)(advice - message) : (int)strlen(message), message);
+    if (advice != NULL && missing != NULL && missing < advice) {
+        snprintf(text, sizeof(text), "The game's files were not found%.*s", (int)(advice - missing), missing);
+    } else {
+        snprintf(text, sizeof(text), "%s", message);
+    }
     memset(s_fb[s_back], 0, FB_BYTES);
     draw_text(60, 50, 5, COL(236, 170, 80), title, (int)strlen(title));
     y = draw_lines(120, COL(230, 220, 200), text);
