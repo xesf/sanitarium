@@ -534,6 +534,12 @@ static void handle_event(const struct platform_event *ev)
         s_touches = 0;
         s_touch_id = -1;
         break;
+    case PLATFORM_EVENT_BACK:
+        s_tapped |= key_actions(KEY_ESCAPE);
+        break;
+    case PLATFORM_EVENT_VIEW:
+        s_tapped |= BIT(INPUT_TOGGLE_ASPECT);
+        break;
     default:
         break;
     }

@@ -111,7 +111,11 @@ enum platform_event_kind {
     PLATFORM_EVENT_TOUCH_DOWN,   /* code: finger id; x, y */
     PLATFORM_EVENT_TOUCH_MOVE,
     PLATFORM_EVENT_TOUCH_UP,
-    PLATFORM_EVENT_FOCUS_LOST    /* release every key and button */
+    PLATFORM_EVENT_FOCUS_LOST,   /* release every key and button */
+    /* A touch screen's own button, drawn by the backend (iOS). Not keys:
+     * they do not end pointer mode. */
+    PLATFORM_EVENT_BACK,         /* cancel, skip, or the menu, as Escape */
+    PLATFORM_EVENT_VIEW          /* the view toggle */
 };
 
 struct platform_event {

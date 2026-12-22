@@ -91,6 +91,11 @@ void release_set_language(const char *language);
  * layouts. Without one, the root is "data" and nothing is found. */
 const struct release *release_get(void);
 
+/* Whether the game is there now, with the files release_require wants.
+ * Keeps nothing: a backend may ask again while the player copies the
+ * files (iOS). */
+int release_there(void);
+
 /* `name` of a family, written as a full path to `out`; returns 1 when
  * it is there and not empty. Files a language changes are read from its
  * folder first. Replaces Utils_filepathSub (sntrm.exe 0x430520). */

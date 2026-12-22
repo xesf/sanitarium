@@ -102,6 +102,10 @@ void screen_cycle_view(void)
         screen_toggle_aspect();
     }
     g_config.hd = hd_enabled();
+    /* Kept at once: a phone's app is closed without a word to it. */
+    g_config.aspect = g_screen.wide;
+    g_config.letterbox = g_screen.aspect == SCREEN_ASPECT_4_3;
+    config_save();
 }
 
 void screen_clear(u8 colour)
