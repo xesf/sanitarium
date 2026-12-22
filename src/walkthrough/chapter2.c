@@ -155,6 +155,7 @@ enum {
     /* The path's east bend (area 0xD2) by its east side: straight up its
      * west side a walk stops at the corner (2776, 765). */
     PATCH_BEND_X = 2784, PATCH_BEND_Y = 720,
+    PATCH_SOUTH_X = 2336, PATCH_SOUTH_Y = 216,  /* open ground, below the pumpkins */
     SCARECROW_X = 2476, SCARECROW_Y = 110,  /* area 0x488, script 153 */
     SCENE_TOWN = 6
 };
@@ -303,7 +304,9 @@ static const struct wt_step s_steps[] = {
       { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), WALK(PATCH_BEND_X, PATCH_BEND_Y), WALK(SCARECROW_X, SCARECROW_Y) } },
     /* It cannot be hurt while a pumpkin lives: Max goes for them, a
      * step each (three blows from it and he starts again by the gate,
-     * the pumpkins struck stay dead), and only strikes the crows. */
+     * the pumpkins struck stay dead), and only strikes the crows. The
+     * fourth on lie along the north side, where it waits for him at the
+     * way in: he goes south first, it comes after him, and he gets by. */
     { "Strike pumpkin 1", WT_REPEAT,
       { FLAG(FLAG_PUMPKIN_DEAD + 0) },
       { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 0) } },
@@ -315,16 +318,20 @@ static const struct wt_step s_steps[] = {
       { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 2) } },
     { "Strike pumpkin 4", WT_REPEAT,
       { FLAG(FLAG_PUMPKIN_DEAD + 3) },
-      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 3) } },
+      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), WALK(PATCH_SOUTH_X, PATCH_SOUTH_Y),
+        USE_AREA(AREA_PUMPKIN_1 + 3) } },
     { "Strike pumpkin 5", WT_REPEAT,
       { FLAG(FLAG_PUMPKIN_DEAD + 4) },
-      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 4) } },
+      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), WALK(PATCH_SOUTH_X, PATCH_SOUTH_Y),
+        USE_AREA(AREA_PUMPKIN_1 + 4) } },
     { "Strike pumpkin 6", WT_REPEAT,
       { FLAG(FLAG_PUMPKIN_DEAD + 5) },
-      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 5) } },
+      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), WALK(PATCH_SOUTH_X, PATCH_SOUTH_Y),
+        USE_AREA(AREA_PUMPKIN_1 + 5) } },
     { "Strike pumpkin 7", WT_REPEAT,
       { FLAG(FLAG_PUMPKIN_DEAD + 6) },
-      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), USE_AREA(AREA_PUMPKIN_1 + 6) } },
+      { STRIKE(ACTOR_CROW_1, ACTOR_CROW_9), WALK(PATCH_SOUTH_X, PATCH_SOUTH_Y),
+        USE_AREA(AREA_PUMPKIN_1 + 6) } },
     /* It falls twice, and the tendrils draw back (script 191). It may
      * stand where it cannot come at him: he goes to it. */
     { "Strike the scarecrow as it swings", WT_REPEAT,

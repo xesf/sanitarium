@@ -338,6 +338,7 @@ void walkthrough_panel_draw(void)
 #define CROW_NEAR 120           /* pixels: a crow this near makes him stand to strike */
 #define SCARECROW_REACH 100     /* pixels (Actor_updateStatus15_Chapter2_Player_Helper) */
 #define CH2_SCARECROW 11        /* chapter 2's fight: the big one, among the crows */
+#define CH11_FLAG_BLOW 561      /* the cave: a blow is asked for (chapter11.c) */
 #define PUZZLE_IDLE 150         /* frames before a puzzle with no presses left is left */
 #define ASK_MAX 40              /* keywords one step's talks ask at most (ASK_ALL) */
 #define PRESS_GAP 30            /* world frames after each of a PRESS's presses: the part's
@@ -354,6 +355,7 @@ static struct {
     int walking;        /* a leg under way */
     int approached;     /* near the hotspot used next */
     int blocked;        /* frames waited for a way to open */
+    int waited;         /* frames stood back for someone in the way, this step */
     int leg_x, leg_y;   /* where the leg under way started */
     int ops_done;       /* the world frame + 1 when its actions were done; 0 not yet */
     u32 release;        /* actions to let go this frame */
@@ -785,6 +787,8 @@ static void log_dump(void)
 #define LINK_DEEP 48        /* pixels: how far in its area a link's point may lie */
 #define BLOCKED_WAIT 1500   /* frames to wait when no leg goes (an actor in the way) */
 #define BLOCKED_RETRY 10    /* frames between tries then */
+#define STEP_BACK 64        /* pixels to make room by when all the legs went nowhere */
+#define STAND_STILL 250     /* and the frames to wait there, at a time */
 #define STEP_ASIDE 24       /* pixels a player steps away from someone beside him */
 
 enum { CELL_UNKNOWN, CELL_OPEN, CELL_LINK, CELL_SHUT };
@@ -1510,7 +1514,7 @@ static void next_step(void)
     s_auto.op = s_auto.phase = s_auto.tries = s_auto.since = s_auto.ops_done = 0;
     s_auto.wait = 0;
     s_auto.ask = s_auto.asked = 0;
-    s_auto.stuck = 0;
+    s_auto.stuck = s_auto.waited = 0;
     s_auto.steer_tries = 0;
     s_auto.walking = s_auto.legs = s_auto.approached = 0;  /* a walk the last step left */
     s_auto.strike_first = s_auto.strike_last = 0;
@@ -1526,7 +1530,8 @@ static const char *op_name(enum wt_op_kind kind)
     static const char *const names[] = {
         "end", "use area", "use object", "item on area", "item on object", "walk",
         "open puzzle", "part", "wait", "take stairs", "hold", "use actor", "ask all", "keyword",
-        "strike", "area wait", "leave", "choose item", "object edge", "use item"
+        "strike", "area wait", "leave", "choose item", "object edge", "use item",
+        "use if shown"
     };
 
     return (unsigned)kind < SAN_ARRAY_SIZE(names) ? names[kind] : "?";
@@ -1556,7 +1561,41 @@ static int step_aside(int px, int py)
     return 0;
 }
 
-/* Does op `o`: returns 1 when it is done (it may take a few frames). */
+/* Walks from (px, py) to the reachable point STEP_BACK away that is the
+ * farthest from the actor who stands nearest: someone who wanders (the
+ * circus's clowns) cannot go on while the player stands in his way. */
+static void step_back(int px, int py)
+{
+    int i, d, nx = px, ny = py, best_x = px, best_y = py;
+    int nearest = STEP_BACK * STEP_BACK, best = 0;
+
+    for (i = 0; i < scene_actor_count(&g_world.file); i++) {
+        const u8 *a = scene_actor(&g_world.file, i);
+        int x = rd_s32(a + ACTOR_X1) + rd_s32(a + ACTOR_X2), y = rd_s32(a + ACTOR_Y1) + rd_s32(a + ACTOR_Y2);
+        int away = (x - px) * (x - px) + (y - py) * (y - py);
+
+        if (i != g_world.player && (rd_u32(a + ACTOR_FLAGS) & ACTOR_VISIBLE) && away < nearest) {
+            nearest = away;
+            nx = x;
+            ny = y;
+        }
+    }
+    for (d = 0; d < 8; d++) {
+        int x = px + walk_delta[d][0] * STEP_BACK, y = py + walk_delta[d][1] * STEP_BACK;
+        int away = (x - nx) * (x - nx) + (y - ny) * (y - ny);
+
+        if (away > best && walk_find_path(g_world.player, x, y)) {
+            best = away;
+            best_x = x;
+            best_y = y;
+        }
+    }
+    walk_path_set(g_world.player, 0, 0);
+    if (best > 0) {
+        actor_walk_to(g_world.player, best_x, best_y, 0);
+    }
+}
+
 /* Walks towards (x, y) a leg at a time: 1 there, 0 under way, -1 no
  * way. */
 static int walk_step(int x, int y)
@@ -1593,7 +1632,19 @@ static int walk_step(int x, int y)
         return 1;
     }
     if (++s_auto.legs > ROUTE_LEGS) {
+        int px, py;
+
+        /* Someone may have stood in the way the whole time, while the
+         * player stepped about beside him: he makes room for a while,
+         * and tries again. */
+        player_feet(&px, &py);
         s_auto.legs = s_auto.blocked = 0;
+        if (s_auto.waited < BLOCKED_WAIT && actor_in_way(px, py)) {
+            s_auto.waited += STAND_STILL;
+            s_auto.wait = STAND_STILL;
+            step_back(px, py);
+            return 0;
+        }
         return -1;
     }
     if (!route_leg(x, y)) {
@@ -1665,6 +1716,24 @@ static int hotspot(int area, int id)
     return index;
 }
 
+/* Whether an object is there to use: it is visible and its game flags
+ * hold. */
+static int object_shown(int id)
+{
+    int i = world_object_index(id), k;
+    s32 flags[OBJECT_FLAG_COUNT];
+    const u8 *o;
+
+    if (i < 0) {
+        return 0;
+    }
+    o = scene_object(&g_world.file, i);
+    for (k = 0; k < OBJECT_FLAG_COUNT; k++) {
+        flags[k] = rd_s32(o + OBJ_GAME_FLAGS + 4 * k);
+    }
+    return (rd_u32(o + OBJ_FLAGS) & OBJECT_VISIBLE) && game_flags_match(flags, OBJECT_FLAG_COUNT);
+}
+
 /* Goes near the hotspot first: 1 there (or its script walks by itself),
  * 0 under way. */
 static int approach(int area, int index)
@@ -1700,9 +1769,14 @@ static int do_op(const struct wt_op *o)
     switch (o->kind) {
     case WT_USE_AREA:
     case WT_USE_OBJECT:
+    case WT_USE_SHOWN:
         area = o->kind == WT_USE_AREA;
         if (!player_ready() || (area && !area_on(o->a))) {
             return 0;   /* an area is there to pick only while its flags hold */
+        }
+        if (o->kind == WT_USE_SHOWN && !s_auto.approached && !s_auto.walking && s_auto.legs == 0
+            && !object_shown(o->a)) {
+            return 1;
         }
         if ((index = hotspot(area, o->a)) < 0) {
             return 1;
@@ -2056,6 +2130,14 @@ static int strike(void)
     int px, py, i, st = player_status();
     int town = scene_world_u32(&g_world.file, WS_CHAPTER) == 2;
 
+    /* The cave: the tentacle's script asks for the blow with a flag, which
+     * starts it a frame later. The CD's cursor stays hidden until it is
+     * done; Enhanced's scripts show it at once, and a walk begun in that
+     * frame would lose the blow. */
+    if (s_auto.strike_last > 0 && scene_world_u32(&g_world.file, WS_CHAPTER) == 11
+        && game_flag_get(CH11_FLAG_BLOW)) {
+        return 1;
+    }
     if (s_auto.strike_last <= 0 || s_auto.struck == g_world.frames || cursor_hidden() || g_world.encounter
         || g_world.busy
         || (st != ACTOR_STATUS_ENABLED && st != ACTOR_STATUS_IDLE && st != ACTOR_STATUS_12
@@ -2187,7 +2269,7 @@ static int autoplay_frame(void)
      * does, once its line ends. With ASK_ALL, every keyword is asked
      * first (A on it; A also cuts a line short). */
     if (g_world.encounter) {
-        if (s_auto.frame % CANCEL_EVERY == 0) {
+        if (s_auto.frame % CANCEL_EVERY == 0 && !encounter_script_due()) {
             int r = s_auto.ask && s_auto.asked < ASK_MAX ? encounter_focus_unasked() : 0;
 
             if (r == 1) {

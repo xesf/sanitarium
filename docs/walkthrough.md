@@ -223,6 +223,7 @@ until the player can act (or the puzzle takes presses):
 | Action | What it does |
 | --- | --- |
 | `USE_AREA(id)`, `USE_OBJECT(id)` | Walks to where the hotspot's script first walks the player, then uses it. An area is used only while its flags hold. |
+| `USE_SHOWN(id)` | As `USE_OBJECT`, but does nothing when the object is not shown now (chapter 4's lost tickets, there only for a player without any). |
 | `ITEM_ON_AREA(item, id)`, `ITEM_ON_OBJECT(item, id)` | Walks near, takes the item from the inventory, uses it there. |
 | `USE_ACTOR(n)` | Walks to actor n (or where its script walks the player) and uses him: a talk with someone who walks about. |
 | `WALK(x, y)` | Walks there, taking stairs if needed. Use it to step onto a trigger area, such as a cell's doorway that turns on its floor. |

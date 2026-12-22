@@ -1616,6 +1616,11 @@ static void pad_input(void)
     }
 }
 
+int encounter_script_due(void)
+{
+    return g_world.encounter && s.object_wait != 2;
+}
+
 /* Not in the original: for the walkthrough's autoplay, which asks about
  * everything as a thorough player does. Puts the pad's focus on the
  * first keyword shown that was never chosen (but "Goodbye"), scrolling

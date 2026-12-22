@@ -60,9 +60,11 @@ enum wt_op_kind {
     WT_OBJECT_EDGE,     /* wait until object id a turns shown (b 1) or put away
                          * (b 0) from the other state: the moment a trap starts or
                          * stops firing, for the next walk to go then */
-    WT_USE_ITEM         /* open the items (as a click on the player) and take item
+    WT_USE_ITEM,        /* open the items (as a click on the player) and take item
                          * a: an item used on its own (chapter 9's doll, comic and
                          * statue change the player) */
+    WT_USE_SHOWN        /* use object id a if it is shown, else nothing (chapter 4's
+                         * lost tickets, there only for a player without any) */
 };
 
 struct wt_op {
@@ -105,6 +107,7 @@ struct wt_op {
 #define WHEN_SHOWN(id)      { WT_OBJECT_EDGE, (id), 1 }
 #define WHEN_HIDDEN(id)     { WT_OBJECT_EDGE, (id), 0 }
 #define USE_ITEM(n)         { WT_USE_ITEM, (n), 0 }
+#define USE_SHOWN(id)       { WT_USE_SHOWN, (id), 0 }
 
 #define WT_CONDS 3      /* any of them (all of them for a bug check) */
 #define WT_OPS 32       /* chapter 6's hive control takes 31 presses */

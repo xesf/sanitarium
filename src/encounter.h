@@ -49,6 +49,11 @@ void encounter_input(int pointer_x, int pointer_y);
  * now, -2 a line under way. */
 int encounter_focus_unasked(void);
 
+/* Not in the original (the walkthrough's autoplay): whether the script
+ * is still to run, as the talk opens or after an animation. Left then,
+ * the talk ends before its first line. */
+int encounter_script_due(void);
+
 /* The variables (Encounter_getVariable / setVariable), for the
  * scripts and the save files. */
 int encounter_variable(int index);

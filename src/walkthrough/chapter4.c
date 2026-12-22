@@ -17,6 +17,10 @@
  *   "Ring toss" (277), "Pig shoot" (278), "Knock down" (279) take a
  *   ticket (flag 436); a hit (80, 70, 65 in 100, opcode 0x4E on the CRT
  *   rand) gives 3. A knock down hit knocks a pin out (flag 358).
+ * - A player left without tickets sets flag 326 (encounters 45 and 59,
+ *   as they take the last): it shows three objects, "Ticket 1" .. "Ticket
+ *   3" (1592, 1593, 1594; scripts 133, 161, 123), of which one gives 1 to
+ *   3 tickets and clears it. So the games can always be paid.
  * - 128 the bowling pin (object 1499): item 4, flag 456.
  * - 26 the big top's door (area 969) shows its inside (flags 303, 307).
  * - 126 Inferno (object 1408), encounter 48: "Costume", "Husband",
@@ -167,6 +171,7 @@ enum {
     OBJECT_IVANNA = 1444,
     OBJECT_STUART = 1439,
     OBJECT_HOLE = 1233,
+    OBJECT_LOST_TICKETS = 1592,     /* "Ticket 1", by Antonio's place */
     AREA_VIEW_FINDER = 1129,
     AREA_NEEDLES = 1051,
     AREA_FUNHOUSE_DOOR = 1140,
@@ -215,6 +220,10 @@ enum {
 
 /* Tickets: 5 for Oliver, 5 for Stuart. */
 #define TICKETS_NEEDED 10
+
+/* Before a game: who has lost every ticket finds 1 to 3 lying about
+ * (flag 326, see the top). The first use only remarks on them. */
+#define FIND_TICKETS USE_SHOWN(OBJECT_LOST_TICKETS), USE_SHOWN(OBJECT_LOST_TICKETS)
 
 /* Where the walks go: inside the big top's door (area 969, script 26;
  * north of the way out, area 970), the tattoo wagon's doorway (area
@@ -265,13 +274,13 @@ static const struct wt_step s_steps[] = {
       { USE_OBJECT(OBJECT_SQUID_MAN), KEYWORD(KW_PLAY) } },
     { "Knock down the pins (one flies out)", WT_REPEAT,
       { FLAG(FLAG_PIN_OUT) },
-      { USE_OBJECT(OBJECT_KNOCK_DOWN), KEYWORD(KW_KNOCK_DOWN) } },
+      { FIND_TICKETS, USE_OBJECT(OBJECT_KNOCK_DOWN), KEYWORD(KW_KNOCK_DOWN) } },
     { "Pick up the bowling pin", WT_REQUIRED,
       { HAS_ITEM(ITEM_PIN), HAS_ITEM(ITEM_BALL) },
       { USE_OBJECT(OBJECT_PIN) } },
     { "Win tickets at the ring toss (10 in all)", WT_REPEAT,
       { ITEM_COUNT(ITEM_TICKETS, TICKETS_NEEDED) },
-      { USE_OBJECT(OBJECT_RING_TOSS), KEYWORD(KW_RING_TOSS) } },
+      { FIND_TICKETS, USE_OBJECT(OBJECT_RING_TOSS), KEYWORD(KW_RING_TOSS) } },
     { "Enter the big top", WT_REQUIRED,
       { FLAG(FLAG_BIG_TOP_INSIDE) },
       { WALK(BIG_TOP_DOOR_X, BIG_TOP_DOOR_Y) } },
