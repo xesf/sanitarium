@@ -188,6 +188,11 @@ int extension_strips(resource_id id, int frame, struct extension_strips *s)
     return 1;
 }
 
+int extension_has(resource_id id, int frame)
+{
+    return entry_of(id, frame) != NULL;
+}
+
 int extension_draw(resource_id id, int frame, int x, int y, int width)
 {
     const u8 *e = entry_of(id, frame);

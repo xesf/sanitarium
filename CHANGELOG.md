@@ -7,6 +7,14 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+### Fixed
+- The wheel puzzle in chapter 5: with an extension art pack, the rain
+  falls on the new sides too, and not only on the original picture.
+
+### Changed
+- `tools/outpaint.py` makes better sides for the wheel puzzle. Make that
+  screen again (`8009008B_0`) to get them in your pack.
+
 ## [0.1.1] - 2026-12-22
 
 ### Added

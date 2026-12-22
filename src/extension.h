@@ -29,6 +29,9 @@ void extension_free(void);
  * Returns 1 when the pack has that image. */
 int extension_draw(resource_id id, int frame, int x, int y, int width);
 
+/* Whether the pack has strips for that image. */
+int extension_has(resource_id id, int frame);
+
 /* A sprite's strips: the new pixels beside a frame that the 4:3 view
  * cuts at its left or right edge (a cable, a lit screen), `height` rows
  * of `left_width` and `right_width` bytes, colour 0 see-through when the

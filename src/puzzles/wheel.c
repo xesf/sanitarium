@@ -10,6 +10,7 @@
 #include "puzzle_int.h"
 #include "chapters/chapter5.h"
 #include "cursor.h"
+#include "extension.h"
 #include "game.h"
 #include "graphic.h"
 #include "screen.h"
@@ -297,7 +298,12 @@ static void wheel_draw(void)
     for (i = 0; i < s_draw_count; i++) {
         puzzle_draw_graphic(s_draws[i].n, s_draws[i].frame, s_draws[i].x, s_draws[i].y);
     }
-    world_draw_rain(g_screen.origin_x, 0, 640, 480);
+    /* In the wide view with extension art, the rain falls on it too. */
+    if (extension_has(puzzle_graphic(0), 0)) {
+        world_draw_rain(0, 0, g_screen.width, g_screen.height);
+    } else {
+        world_draw_rain(g_screen.origin_x, 0, 640, 480);
+    }
 }
 
 /* sntrm.exe 0x426DC0 Puzzle_Wheel_handleEvent's WM_ASYLUM_INIT: no

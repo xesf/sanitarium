@@ -228,8 +228,17 @@ PROMPTS = {
                        "cloudy moonlit sky, dark silhouettes, vignette"),
     "800900D3_0": dict(seed=(3, 1), prompt="sepia film still, dark gothic house with an iron "
                        "balcony, dark night sky, vignette"),
-    "8009008B_0": dict(lama_join=12, seed=(1, 3), prompt="giant rusty riveted steel machine, iron plates and "
-                       "pipes, grey overcast sky, dramatic low angle"),
+    # left: no LaMa at the join, whose fill has a dark band there
+    "8009008B_0": dict(seed=(14, 5), negative="round window, gauge, wheel, new objects, smoke, "
+                       "building, vertical line, seam, gap",
+                       left=dict(prompt="the shoulder of a giant machine made of curved dark "
+                                 "steel plates with rows of small rivets, a rusty iron beam and "
+                                 "axle, stormy grey green sky with soft clouds",
+                                 strength=0.75, stretch=24, lama_join=0),
+                       right=dict(prompt="a stack of fat dark iron cylinders side by side on the "
+                                  "flank of a giant rusty machine, thick black steel arm and "
+                                  "struts, stormy grey green sky, deep shadow",
+                                  strength=0.45, lama_join=24)),
     # the green chalkboard of scene 9 (puzzles 6, 7, 8): the three differ
     # only in the chalk, so they are outpainted as one (BOARD below)
     "800900AA_0": BOARD,
