@@ -77,6 +77,20 @@ he can act on.
 | Debug menu (only with `--debug`) | Select held, then Start | F1 |
 | Walkthrough checklist | Select held, then Y | F3 |
 
+On a PlayStation Vita, A, B, X and Y are Cross, Circle, Square and
+Triangle, and L1 and R1 are L and R (Cross and Circle change places when
+the system uses Circle to confirm). The Vita has no L2, R2, L3 and R3:
+
+| Action | Vita | PS TV with a DualShock |
+|---|---|---|
+| Run while walking | R, held while walking | R2 |
+| Show every hotspot | Square, held | Square or L2 |
+| Max says a random line | L and R together | R3 |
+
+While Max walks, R does not step to the next hotspot: walking gives up a
+choice made with it anyway. The rear touch panel does nothing, because a
+finger rests on it all the time.
+
 The camera follows Max, as in the original. The debug menu's save and
 load lines use a slot (left and right choose it; 25 is the quick
 save's). Its "Autoplay this chapter" line plays the current chapter's

@@ -267,6 +267,9 @@ See `platforms.md`.
 - [x] Windows 7 and later: Win32 and GDI, WASAPI or waveOut, XInput;
       built with mingw-w64 (`make windows`). Checked under Wine only,
       not yet on Windows.
+- [x] PlayStation Vita and PS TV: NEON scaling, SceAudio, the pad and
+      touch (`make vita`). Checked in the Vita3K emulator only, not yet on
+      a real Vita.
 - [ ] iOS and iPadOS.
 - [ ] The web.
 

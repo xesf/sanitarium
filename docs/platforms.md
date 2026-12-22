@@ -29,6 +29,7 @@ a backend does not have to decode anything.
 | Windows 7 and later | `windows.c`, `windows_sound.c`, `windows_files.c` | Win32, GDI, XInput, WASAPI or waveOut | runs the game under Wine; not yet tried on Windows (see below) |
 | iOS, iPadOS | `ios.m` | UIKit, CoreGraphics, GameController, CoreAudio | planned |
 | Android | `android.c` | NativeActivity, AInput, ANativeWindow, AAudio | runs the game (see below) |
+| PlayStation Vita, PS TV | `vita.c`, `vita_core.c` | SceDisplay, SceCtrl, SceTouch, SceAudio, newlib | plays in the Vita3K emulator; not yet tried on a real Vita (see below) |
 | Web | `web.c` | Emscripten with the browser's Canvas, Gamepad and Web Audio | planned |
 
 The order follows [aitd](../../aitd), which has the same structure.
@@ -49,7 +50,7 @@ The order follows [aitd](../../aitd), which has the same structure.
 
 ## Packages and releases
 
-`sh platforms/dist.sh [macos] [linux] [windows] [android]` builds the
+`sh platforms/dist.sh [macos] [linux] [windows] [android] [vita]` builds the
 packages into `dist/`, always with our own icon.
 `.github/workflows/build.yml` runs it on GitHub for each push. To publish
 a release:
@@ -322,3 +323,82 @@ A launcher may keep the icon it cached for the same version code until it
 restarts (the AYA launcher does). The version code ends in the commit
 count (MAJOR*10000 + MINOR*100 + PATCH, times 100000, plus the count), so
 each new build is newer and the launcher shows the new icon.
+
+## PlayStation Vita and PS TV
+
+`src/platforms/vita.c` with `platforms/vita/` (CMake list, LiveArea
+pictures, the package's README), for a Vita or PS TV that runs homebrew.
+The parts that need no Vita are in `src/platforms/vita_core.c`, and
+`make vita-test` checks them on your computer.
+
+```sh
+make vita           # build/vita/sanitarium.vpk, title ID SANI00001
+make vita-test
+```
+
+[VitaSDK](https://vitasdk.org) is looked for in `~/vitasdk`, or where
+`VITASDK` says. The backend uses only the SDK's system libraries and
+newlib. The LiveArea pictures are our own drawing
+(`python3 tools/vita_art.py`), with a palette of 8 bits, as the system
+asks.
+
+- Video: 960 x 544. The 16:9 view (854 x 480) becomes 960 x 539; Select
+  switches to the 4:3 view with bars. The frame is scaled by area, as in
+  `scale.c`, with NEON on a thread of its own, into one of two buffers
+  that change at the blank. A frame that did not change is not scaled
+  again. The GPU is not used: it needs compiled shaders, and only Sony's
+  compiler makes them. The display's own scaler takes only four sizes, and
+  the game's is not one of them.
+- Input: see `controls.md`. The front panel gives touches, as on Android.
+  On a PS TV, up to four controllers.
+- Sound: the background music port, at the mixer's 44100 Hz, from a
+  thread of its own. If that port does not open, the main port at 48000
+  Hz. If the port fails, the game goes on by the clock and tries again
+  every 3 s.
+- Files: `ux0:data/sanitarium/`, then the same folder on `uma0:`,
+  `imc0:`, `ur0:` and `xmc0:`: the game's files, or a release's install
+  folder. The package asks for no special rights, so the system may keep
+  the devices after `ux0:` closed to it. Saves and settings are in
+  `ux0:data/sanitarium/saves/`. Without the game's files, a message says
+  what to copy.
+- Files are read through a buffer of 32 KB (newlib's own is 1 KB, a
+  system call each).
+- Memory: a heap of 192 MB. The resources loaded during a chapter take 24
+  to 87 MB in the walkthroughs. The speech and the common sounds are freed
+  at each change of scene (`sound_release_unused`); before that, the
+  speech of the nine walkthroughs together took 134 MB.
+- HD: off. The pack is not opened, so the menu does not show HD Art,
+  whatever `config.ini` says. The HD frame would be 1708 x 960, more than
+  the screen has.
+- After the Vita sleeps or shows another application, the game's clock
+  goes on where it was, held buttons are let go, and the processor is set
+  to 444 MHz again.
+- `ux0:data/sanitarium/options.txt` holds options for tests, one a line as
+  on the command line. With it, the program's messages go to `log.txt`
+  beside it. `--debug` and `--overlay=fps` show the frame rate.
+
+### Checked
+
+There was no Vita. The package ran in Vita3K (Linux, no firmware
+installed):
+
+- The 78 frames of `make shots` are the same bytes as on macOS. The
+  walkthroughs of chapters 1, 5 and 9 pass, with the same log as on macOS.
+- In the emulator's window: the movie, the menu, walking with the pad and
+  by touch, the hotspots, the remark, the view, the message without the
+  game's files.
+- Sound, measured and not heard: a movie's sound written to a file by the
+  emulator, compared with FFmpeg's decoding of the same movie. No gap and
+  no drift, on both ports.
+
+Estimated for a Cortex-A9 at 444 MHz, from the instructions and cache
+misses that Valgrind counts, and for the scaler from LLVM's model of that
+processor (`llvm-mca`): 4 to 14 ms for a pass of the game's loop (it
+aims at 16 ms, and the world moves every 55 ms), about 20 ms for a frame
+of a movie (they are 67 ms apart), 17 ms or more to scale a frame on the
+second core, and 6 % of the third core for the sound. An estimate like
+this can be wrong by a factor of two.
+
+Only a real Vita can tell: the speed, the loading times from a memory
+card, sleep and waking, the sound port, the touch panel, the devices other
+than `ux0:`, a PS TV with its controllers, and the LiveArea.

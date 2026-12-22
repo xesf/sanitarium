@@ -7,6 +7,14 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+### Added
+- A package for the PlayStation Vita and PS TV (homebrew needed). It plays
+  in an emulator, but nobody has tried it on a real Vita yet.
+
+### Changed
+- The speech and sounds already heard are freed at each change of scene,
+  so a long session no longer uses more and more memory.
+
 ## [0.1.0] - 2026-12-22
 
 The first release. An automatic playthrough finishes all nine chapters

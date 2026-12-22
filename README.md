@@ -2,7 +2,8 @@
 
 A reimplementation of the Sanitarium engine (DreamForge, 1998) in C99.
 It runs the game from its original data files, on macOS, Windows, Linux
-(the Steam Deck) and Android.
+(the Steam Deck) and Android. There is also a package for the PlayStation
+Vita, not yet tried on a real one.
 
 | ![The tower](docs/screenshots/tower.jpg) | ![The town](docs/screenshots/town.jpg) |
 |---|---|
@@ -96,7 +97,7 @@ make windows32    # build/windows/sanitarium-x86.exe
 The program starts on Windows, but the game has been played only under
 Wine so far.
 
-**Linux, the Steam Deck and Android.** See
+**Linux, the Steam Deck, Android and PlayStation Vita.** See
 [docs/platforms.md](docs/platforms.md).
 
 If `data/` holds the game, the Windows and Android builds cut their icon
@@ -165,6 +166,7 @@ Saves and settings are in the save folder:
 | macOS | `~/Library/Application Support/Sanitarium` |
 | Windows | `%APPDATA%\Sanitarium` |
 | Linux | `~/.local/share/Sanitarium` |
+| PlayStation Vita | `ux0:data/sanitarium/saves` |
 
 To use another folder, set `SANITARIUM_SAVE_DIR`. Saves use the original
 game's format. Settings are in `config.ini`, and the command line
