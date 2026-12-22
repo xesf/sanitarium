@@ -7,6 +7,8 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Added
 - iPhone and iPad, iOS 15 and later: an `.ipa` to install with AltStore
   or Sideloadly. It ran in Apple's simulator only, not yet on a device.
@@ -75,5 +77,6 @@ report what looks wrong. You need your own copy of the game.
   Android will not install a later release over it: you have to remove
   the app first, which deletes its saves.
 
-[Unreleased]: https://github.com/xesf/sanitarium/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/xesf/sanitarium/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/xesf/sanitarium/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/xesf/sanitarium/releases/tag/v0.1.0
