@@ -43,7 +43,7 @@ MACOS_ARCHS ?=
 MACOS_MIN := -mmacosx-version-min=11.0 $(foreach a,$(MACOS_ARCHS),-arch $(a))
 CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc $(MACOS_MIN)
 OBJCFLAGS := $(DEFS) -fobjc-arc $(WARN) -g -O2 -Isrc $(MACOS_MIN)
-HOST_SRC  := src/platforms/macos.m $(POSIX_SRC)
+HOST_SRC  := src/platforms/macos.m src/platforms/apple.m $(POSIX_SRC)
 LDFLAGS   := $(MACOS_MIN) -framework AppKit -framework CoreGraphics -framework GameController -framework AudioToolbox
 else ifeq ($(PLATFORM),linux)
 # X11 with XShm, ALSA, evdev; linux.c has main() and calls main.c's.
