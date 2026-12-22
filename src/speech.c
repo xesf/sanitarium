@@ -185,7 +185,7 @@ void speech_reaction(int n)
 
 void speech_play_proxy(int n)
 {
-    speech_play(PROXY_SOUNDS + (u32)n, PROXY_TEXTS + (u32)n);
+    speech_play(PROXY_SOUNDS + (u32)n, text_own(PROXY_TEXTS + (u32)n));
 }
 
 resource_id speech_sound(void)

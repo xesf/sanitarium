@@ -516,7 +516,17 @@ placed by the machine code (queue at 0x543428):
   0x4D2 (an empty one that MOV039's captions skip); its vids.cap counts
   them. So MOV033 .. MOV044 start 2 or 3 entries later than in GOG
   (`s_caption_texts_enhanced`, every movie's first caption matched to
-  GOG's text). The menu texts from 0x525 move too (not yet handled).
+  GOG's text).
+- Enhanced's other ids (checked entry by entry, a script over the packs
+  of GOG and of en, de, fr): only packs 0, 1 and 18 are renumbered.
+  `text_own` (text.c) maps the ids that the engine names itself; the
+  scenes' and talks' ids are already Enhanced's own. The keywords start
+  at 0xEC3 (en), 0x742 (de), 0x731 (fr); the credits, from 0x5DD, have
+  433, 356 and 339 lines and end at an empty text, as on the CD (362).
+  Pack 1 has a palette more at 0x3A, pack 18 a sound more at 8.
+- Enhanced's sounds are still in the packs by number, each an empty RIFF
+  file of 44 bytes: the real ones are elsewhere, under the same ids or
+  not (not looked at yet).
 
 ## Menu and the game's start (checked)
 

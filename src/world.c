@@ -1857,7 +1857,7 @@ static void draw_actors(void)
 
 static void draw_items(void);
 
-#define RAIN_TILE 0x8001003Au
+#define RAIN_TILE text_own(0x8001003Au)
 
 /* sntrm.exe 0x40AD80 Scene_drawRain: tile RAIN_TILE, 64 x 64, over
  * the view at (x, y), w x h, moving with an eighth of the camera; a

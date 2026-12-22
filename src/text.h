@@ -37,6 +37,19 @@ void text_draw_n(const char *s, int length);
 /* sntrm.exe 0x435760 Text_drawResource: the string resource `id`. */
 void text_draw_resource(resource_id id);
 
+/* Not in the original: the release's own id of a text that the engine
+ * names itself (`id` as in the CD and GOG packs): the menu, the scene
+ * titles, the credits, ...; also for the few graphics that moved. The
+ * Enhanced release's packs hold more entries and number them anew. Ids read from the game's files are already the
+ * release's own, and must not come here. */
+resource_id text_own(resource_id id);
+
+/* Encounter keyword `number`'s text. */
+resource_id text_keyword(int number);
+
+/* The first of the credits' lines, and how many there are. */
+resource_id text_credits(int *count);
+
 /* sntrm.exe 0x4357C0 Text_getWidth, 0x435830 Text_getWidthString and
  * 0x435890 Text_getWidthChar */
 int text_width(const char *s);

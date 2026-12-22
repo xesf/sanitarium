@@ -98,8 +98,8 @@ static int viewer_load_save(int slot)
     return 1;
 }
 
-#define TITLE_SPINNER 0x80120011u   /* the progress bar's spinner */
-#define TITLE_FONT 0x80120012u
+#define TITLE_SPINNER text_own(0x80120011u)   /* the progress bar's spinner */
+#define TITLE_FONT text_own(0x80120012u)
 #define TITLE_NAMES 0x80000713u     /* + chapter: "The Tower Cells" ... */
 
 struct title {
@@ -117,7 +117,7 @@ static void title_progress(struct title *t, float done)
     t->frame = t->frames > 0 ? (t->frame + 1) % t->frames : 0;
     text_load_font(TITLE_FONT);
     text_draw_centered(g_screen.origin_x + 320, 30, 24,
-                       text_get(TITLE_NAMES + rd_u32(g_world.file.world + WS_CHAPTER)));
+                       text_get(text_own(TITLE_NAMES + rd_u32(g_world.file.world + WS_CHAPTER))));
     screen_present();
     /* Not in the original: the view toggle works here too. */
     input_update();

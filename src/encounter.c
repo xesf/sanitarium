@@ -31,7 +31,7 @@
 
 #define ITEM_SIZE ENCOUNTER_ITEM_SIZE
 #define KEYWORDS 50
-#define KEYWORD_TEXT 0x80000E61u    /* keyword n is text n + this */
+#define KEYWORD_GOODBYE 10          /* "Goodbye" */
 #define SPEECH_SOUNDS 0x80040000u   /* line n of the texts: sound pack 4 */
 
 /* Keyword flags, in the high byte of each 16 bit keyword. */
@@ -285,7 +285,7 @@ static int find_keyword(const u8 *item, int number, int index)
         }
     }
     san_fatal("Unable to find encounter keyword %d '%s' in encounter %d", number,
-              text_get(KEYWORD_TEXT + (u32)number), index);
+              text_get(text_keyword(number)), index);
     return 0;
 }
 
@@ -968,7 +968,7 @@ static int keyword_ok(int k)
 
 static u32 keyword_text(int k)
 {
-    return KEYWORD_TEXT + (u32)(keyword(s.item, k) & KEYWORD_NUMBER);
+    return text_keyword(keyword(s.item, k) & KEYWORD_NUMBER);
 }
 
 /* Slot n of the list (3 columns, 8 rows): its top left corner. */
@@ -1502,8 +1502,9 @@ static void choose(int k)
     if (g_encounter_watch != NULL) {
         g_encounter_watch(ENCOUNTER_EVENT_KEYWORD, s.index, number, text_get(keyword_text(k)));
     }
-    /* "Goodbye" (the English data's word) never counts as chosen. */
-    if (strcmp(text_get(keyword_text(k)), "Goodbye") != 0 && s.index != 79) {
+    /* "Goodbye" never counts as chosen. The original compares the English
+     * word; its number holds in every language. */
+    if (number != KEYWORD_GOODBYE && s.index != 79) {
         set_keyword(s.item, k, keyword(s.item, k) | KEYWORD_CHOSEN);
     }
     init_script(item_script(s.item));
@@ -1635,7 +1636,7 @@ int encounter_focus_unasked(void)
         if (!keyword_ok(k)) {
             continue;
         }
-        if (!(keyword(s.item, k) & KEYWORD_CHOSEN) && strcmp(text_get(keyword_text(k)), "Goodbye") != 0) {
+        if (!(keyword(s.item, k) & KEYWORD_CHOSEN) && (keyword(s.item, k) & KEYWORD_NUMBER) != KEYWORD_GOODBYE) {
             s.focus = n;
             return 1;
         }

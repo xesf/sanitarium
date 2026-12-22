@@ -2,8 +2,11 @@
  * text.c - bitmap fonts (see text.h).
  */
 
+#include <string.h>
+
 #include "graphic.h"
 #include "screen.h"
+#include "release.h"
 #include "text.h"
 
 static resource_id s_font;     /* currentFontResId */
@@ -136,6 +139,93 @@ void text_draw_right(int x, int y, const char *s)
 void text_draw_resource(resource_id id)
 {
     text_draw(text_get(id));
+}
+
+/* ---- the engine's own resources in each release ------------------------- */
+
+#define TEXT_KEYWORDS 0x80000E61u       /* keyword n is text n + this */
+#define TEXT_CREDITS 0x800005A7u        /* the first of the credits' lines */
+#define CREDITS_LINES 362
+
+/* Enhanced: from text `first` on (the CD's id), its id is `moved` more.
+ * The same in English, German and French; matched entry by entry with
+ * GOG's packs (NOTES.md): pack 0 (the texts), 1 and 18 are the only ones
+ * renumbered. The texts of the talks, after the last of pack 0's, are
+ * named only by the game's own files. */
+static const struct {
+    resource_id first;
+    int moved;
+} s_enhanced[] = {
+    { 0x800004B7u, 2 },         /* a caption of MOV029 cut in three */
+    { 0x800004D2u, 3 },         /* an empty caption */
+    { 0x80000540u, 5 },         /* "Auto-Save" and its warning */
+    { 0x80000581u, 6 },         /* "... quit to Main Menu?" */
+    { 0x80000589u, 7 },         /* "Skip Any Dialogue" */
+    { 0x80000598u, 8 },         /* "Restore Defaults" */
+    { 0x8000059Eu, 20 },        /* the display's settings */
+    { 0x800005A7u, 54 },        /* the pad's settings, and the texts below */
+    { 0x80000712u, -0x150 },    /* the scenes' titles, now before the credits */
+    { 0x80010000u, 0 },
+    { 0x8001003Au, 1 },         /* a palette more: the rain and the lightning */
+    { 0x80020000u, 0 },
+    { 0x80120008u, 1 },         /* a sound more: the scene title's graphics */
+    { 0x80130000u, 0 }
+};
+
+/* What differs between Enhanced's languages: the credits' length, and
+ * where the keywords are: after the talks in English, as on the CD, and
+ * right after the credits in German and French (whose packs also keep
+ * the English ones, unused). */
+static const struct {
+    const char *language;
+    resource_id keywords;
+    int credits;
+} s_enhanced_languages[] = {
+    { "en", 0x80000EC3u, 433 },
+    { "de", 0x80000742u, 356 },
+    { "fr", 0x80000731u, 339 }
+};
+
+static int enhanced_language(void)
+{
+    const char *language = release_get()->language;
+    int i;
+
+    for (i = 1; i < (int)SAN_ARRAY_SIZE(s_enhanced_languages); i++) {
+        if (strcmp(language, s_enhanced_languages[i].language) == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+resource_id text_own(resource_id id)
+{
+    int i;
+
+    if (release_get()->kind != RELEASE_ENHANCED) {
+        return id;
+    }
+    for (i = (int)SAN_ARRAY_SIZE(s_enhanced) - 1; i >= 0; i--) {
+        if (id >= s_enhanced[i].first) {
+            return id + (resource_id)s_enhanced[i].moved;
+        }
+    }
+    return id;
+}
+
+resource_id text_keyword(int number)
+{
+    return (release_get()->kind == RELEASE_ENHANCED ? s_enhanced_languages[enhanced_language()].keywords
+                                                    : TEXT_KEYWORDS)
+           + (resource_id)number;
+}
+
+resource_id text_credits(int *count)
+{
+    *count = release_get()->kind == RELEASE_ENHANCED ? s_enhanced_languages[enhanced_language()].credits
+                                                     : CREDITS_LINES;
+    return text_own(TEXT_CREDITS);
 }
 
 const char *text_get(resource_id id)

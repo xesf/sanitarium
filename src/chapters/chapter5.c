@@ -14,6 +14,7 @@
 #include "sound.h"
 #include "speech.h"
 #include "world.h"
+#include "text.h"
 
 /* SCN.009's objects in the chain (their names in the scene). */
 enum {
@@ -37,7 +38,7 @@ enum {
     FLAG_RING_TURN = 248
 };
 
-#define PALETTE_LIGHTNING 0x8001003Bu   /* the scene in the flash */
+#define PALETTE_LIGHTNING text_own(0x8001003Bu)   /* the scene in the flash */
 
 /* g_special_palette_flag (0x456960), g_special_chapter5_counter
  * (0x456964), g_special_paletteTick2 (0x456968) and _Tick1 (0x45696C),

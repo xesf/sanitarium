@@ -168,8 +168,14 @@ track. They play through the same movie layer as the SMKs.
   cut in three) and from 0x4D2 one more (an empty one, which MOV039's
   captions skip). Its own `vids.cap` counts them. `movie.c` has a table
   of each movie's first caption for Enhanced (`de` and `fr` number them
-  the same). The menu's texts, from 0x525, move as well; the menus do not
-  follow that yet.
+  the same). The engine's own texts and a few graphics move as
+  well: the menu, the scene titles, the credits, the talks' keywords,
+  chapter 5's rain; `text_own` (`text.c`) follows them in English,
+  German and French.
+- **Walkthroughs on Enhanced.** Chapters 1, 3, 5, 7 and 9 pass; 2, 4, 6
+  and 8 stop at a step (`--walkthrough=N`). Not looked into yet: the
+  release's silent sounds, which change every wait on a line, are the
+  first suspect.
 - **The picture.** The decoder gives YUV, turned into true colour with
   BT.601 at video levels. The views (fit, original, lines, fill), the
   in-game bars and the captions are the same as for the SMKs. The

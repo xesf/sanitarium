@@ -98,7 +98,7 @@ static void make_writing(void)
      * glass showed them corrupted (as ScummVM #13145 reports of its
      * engine). Fixed: each text drawn whole on its line. */
     for (i = 0; i < LINES; i++) {
-        const char *t = text_get(TEXT_FIRST + (u32)i);
+        const char *t = text_get(text_own(TEXT_FIRST + (u32)i));
 
         if (lines[i].centred) {
             text_draw_centered(g_screen.origin_x + lines[i].x, lines[i].y, LINE_WIDTH, t);

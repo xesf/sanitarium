@@ -33,7 +33,7 @@
 #include "world.h"
 
 #define MENU_RES(n) (0x80010000u + (u32)(n))    /* pack 1 */
-#define TEXT(n) (0x80000000u + (u32)(n))        /* the text pack */
+#define TEXT(n) text_own(0x80000000u + (u32)(n))   /* the text pack */
 
 #define MENU_BACKGROUND MENU_RES(0x00)  /* frame 1 with the icons, 0 behind a screen */
 #define MENU_EYE MENU_RES(0x01)
@@ -64,8 +64,6 @@
 
 #define TEXT_ICON(i) TEXT(0x51D + (i))  /* the icons' names */
 #define TEXT_MOVIE(n) TEXT(0x54F + (n)) /* the movies' names */
-#define TEXT_CREDITS TEXT(0x5A7)        /* the first of the credits' lines */
-#define CREDITS_LINES 362               /* 8688 pixels of 24 */
 #define CREDITS_START 480               /* the first line's y */
 
 #define FLAG_FINISHED 901               /* kGameFlagFinishGame */
@@ -581,10 +579,14 @@ static void list_rows(int count, void (*text)(int index, char *out, size_t size)
     }
 }
 
+#define PAGER_MARGIN 4
+
 static void list_pager(resource_id prev, resource_id back, resource_id next)
 {
     button(30, 340, prev, ACT_PREV);
-    button(550, 340, next, ACT_NEXT);
+    /* Not in the original: further left when a longer text (Enhanced's
+     * German and French) would pass the 4:3 screen's edge. */
+    button(SAN_MIN(550, SCREEN_BASE_WIDTH - PAGER_MARGIN - width(next)), 340, next, ACT_NEXT);
     button(300, 340, back, ACT_BACK);
 }
 
@@ -1375,7 +1377,8 @@ static float credits_speed(void)
  * the top and bottom 32 pixels. */
 static void credits_screen(void)
 {
-    int i;
+    int i, lines;
+    resource_id first = text_credits(&lines);
 
     if (game_flag_get(FLAG_FINISHED)) {
         screen_draw_opaque(END_BACKGROUND, 0, ox(0), 0, 0);
@@ -1388,7 +1391,7 @@ static void credits_screen(void)
             s.credits_frame = n > 0 ? (s.credits_frame + 1) % (2 * n) : 0;
         }
     }
-    for (i = 0; i < CREDITS_LINES; i++) {
+    for (i = 0; i < lines; i++) {
         int y = s.start + LINE_H * i;
 
         if (y < -24) {
@@ -1404,7 +1407,7 @@ static void credits_screen(void)
             text_set_trans_table(3 - (479 - y) / 8);
         }
         at(320, y);
-        text_draw_resource(TEXT_CREDITS + (u32)i);
+        text_draw_resource(first + (u32)i);
         text_set_trans_table(0);
     }
     if (game_flag_get(FLAG_FINISHED) && !s.end_music && !sound_is_playing(END_VOICE)) {
@@ -1430,7 +1433,7 @@ static void credits_screen(void)
             s.start = CREDITS_START;
             s.credits_part = 0.0f;
         }
-        if (s.start + LINE_H * CREDITS_LINES < -24) {
+        if (s.start + LINE_H * lines < -24) {
             close_credits();
         }
     }
