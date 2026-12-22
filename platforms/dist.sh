@@ -5,8 +5,10 @@
 #   sanitarium-linux-<version>.zip      the program and its launcher (Docker)
 #   sanitarium-windows-<version>.zip    64 and 32 bit (mingw-w64)
 #   sanitarium-android-<version>.apk    (Android SDK and NDK)
+#   sanitarium-ios-<version>.ipa        not signed (on a Mac with Xcode), and
+#   sanitarium-ios-<version>-README.txt
 #
-#   sh platforms/dist.sh [platform...]     (default: all four)
+#   sh platforms/dist.sh [platform...]     (default: all)
 #
 # The packages always carry our own icon: a build next to the game's data
 # would cut its icon from the game's art, which is never given out. It
@@ -37,7 +39,7 @@ package() {
     (cd "$stage" && zip -qryX "$ROOT/$zip" sanitarium)
 }
 
-for p in ${*:-macos linux windows android}; do
+for p in ${*:-macos linux windows android ios}; do
     case $p in
     macos)
         make app MACOS_ARCHS="arm64 x86_64"
@@ -51,6 +53,10 @@ for p in ${*:-macos linux windows android}; do
     android)
         make android
         cp build/android/sanitarium.apk "dist/sanitarium-android-$VERSION.apk" ;;
+    ios)
+        make ios
+        cp build/ios/sanitarium.ipa "dist/sanitarium-ios-$VERSION.ipa"
+        cp platforms/ios/README.txt "dist/sanitarium-ios-$VERSION-README.txt" ;;
     *)
         echo "unknown platform $p" >&2
         exit 2 ;;

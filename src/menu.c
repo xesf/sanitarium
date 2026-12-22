@@ -669,18 +669,27 @@ static void load_choose(int action)
 }
 
 /* Not in the original: an on-screen keyboard for a save's name, shown
- * while the last device used is a pad (the keyboard types as before).
- * The directions move over the keys, Confirm types one; the last row
- * switches case, types a space, erases a letter or saves. Cancel brings
- * the old name back and Erase (X) takes a letter off, as when typing. */
+ * while the last device used is a pad or a touch screen (the keyboard
+ * types as before). The directions move over the keys and Confirm types
+ * one, or a tap types the key under it; the last row switches case,
+ * types a space, erases a letter or saves. Cancel brings the old name
+ * back and Erase (X) takes a letter off, as when typing. */
 #define OSK_COLUMNS 10
 #define OSK_ROWS 5          /* 4 rows of keys and the commands' row */
-#define OSK_KEY_W 28
-#define OSK_KEY_H 25
-#define OSK_X 165           /* the box, in the 640 x 480 menu */
-#define OSK_Y 146
-#define OSK_W 310
-#define OSK_H 184
+#define OSK_MARGIN 15       /* left of the keys */
+#define OSK_TOP 36          /* above them: the name */
+#define OSK_GAP 8           /* above the commands' row */
+
+/* The box in the 640 x 480 menu, and its keys; a touch screen's are
+ * large enough for a finger. */
+struct osk_layout {
+    int x, y, w, h;
+    int key_w, key_h, command_w;
+    int text_y;             /* a key's text, below its top */
+};
+
+static const struct osk_layout s_osk_pad = { 165, 146, 310, 184, 28, 25, 70, 0 };
+static const struct osk_layout s_osk_touch = { 25, 96, 610, 280, 56, 46, 140, 12 };
 
 static const char *const s_osk_keys[4] = { "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ.,'-", "0123456789" };
 
@@ -690,7 +699,12 @@ static const char *const s_osk_commands[OSK_COMMANDS] = { "Aa", "Space", "Erase"
 
 static int osk_shown(void)
 {
-    return s.typing && g_input.last_device == INPUT_DEVICE_PAD;
+    return s.typing && (g_input.last_device == INPUT_DEVICE_PAD || g_input.last_device == INPUT_DEVICE_TOUCH);
+}
+
+static const struct osk_layout *osk_layout(void)
+{
+    return g_input.last_device == INPUT_DEVICE_TOUCH ? &s_osk_touch : &s_osk_pad;
 }
 
 /* The character of a key, or 0 for the commands' row. */
@@ -707,13 +721,14 @@ static int osk_char(int x, int y)
 
 static void osk_draw(void)
 {
-    int x0 = ox(OSK_X), y0 = OSK_Y, kx, ky;
+    const struct osk_layout *k = osk_layout();
+    int x0 = ox(k->x), y0 = k->y, kx, ky;
     char line[SAVEGAME_NAME_SIZE + 2];
 
-    screen_fill_rect(x0, y0, OSK_W, OSK_H, 0);
+    screen_fill_rect(x0, y0, k->w, k->h, 0);
     text_load_font(MENU_FONT);
     snprintf(line, sizeof(line), "%s_", s.names[s.slot]);
-    text_draw_centered(x0, y0 + 6, OSK_W, line);
+    text_draw_centered(x0, y0 + 6, k->w, line);
     for (ky = 0; ky < 4; ky++) {
         for (kx = 0; kx < OSK_COLUMNS; kx++) {
             char key[2];
@@ -721,12 +736,14 @@ static void osk_draw(void)
             key[0] = (char)osk_char(kx, ky);
             key[1] = 0;
             lit_font(s.osk_x == kx && s.osk_y == ky);
-            text_draw_centered(x0 + 15 + kx * OSK_KEY_W, y0 + 36 + ky * OSK_KEY_H, OSK_KEY_W, key);
+            text_draw_centered(x0 + OSK_MARGIN + kx * k->key_w, y0 + OSK_TOP + ky * k->key_h + k->text_y, k->key_w,
+                               key);
         }
     }
     for (kx = 0; kx < OSK_COMMANDS; kx++) {
         lit_font(s.osk_y == 4 && s.osk_x == kx);
-        text_draw_centered(x0 + 15 + kx * 70, y0 + 36 + 4 * OSK_KEY_H + 8, 70, s_osk_commands[kx]);
+        text_draw_centered(x0 + OSK_MARGIN + kx * k->command_w, y0 + OSK_TOP + 4 * k->key_h + OSK_GAP + k->text_y,
+                           k->command_w, s_osk_commands[kx]);
     }
 }
 
@@ -748,9 +765,35 @@ static void osk_type(int c)
 
 static void save_now(void);
 
+/* The key under the pointer in focus; 0 when there is none. */
+static int osk_point(void)
+{
+    const struct osk_layout *k = osk_layout();
+    int x = s.px - k->x - OSK_MARGIN, y = s.py - k->y - OSK_TOP;
+
+    if (s.px < 0 || x < 0 || y < 0) {
+        return 0;
+    }
+    if (y < 4 * k->key_h) {
+        if (x >= OSK_COLUMNS * k->key_w) {
+            return 0;
+        }
+        s.osk_x = x / k->key_w;
+        s.osk_y = y / k->key_h;
+        return 1;
+    }
+    if (y >= 5 * k->key_h + OSK_GAP || x >= OSK_COMMANDS * k->command_w) {
+        return 0;
+    }
+    s.osk_x = x / k->command_w;
+    s.osk_y = 4;
+    return 1;
+}
+
 /* Returns 1 when it took the input. */
 static int osk_input(void)
 {
+    const struct osk_layout *k = osk_layout();
     int columns;
 
     if (!osk_shown()) {
@@ -767,11 +810,12 @@ static int osk_input(void)
         s.osk_y = (s.osk_y + (input_pressed(INPUT_UP) ? OSK_ROWS - 1 : 1)) % OSK_ROWS;
         /* Between the keys and the wider commands: the nearest one. */
         if (from == 4 && s.osk_y != 4) {
-            s.osk_x = SAN_MIN(s.osk_x * 70 / OSK_KEY_W + 1, OSK_COLUMNS - 1);
+            s.osk_x = SAN_MIN(s.osk_x * k->command_w / k->key_w + 1, OSK_COLUMNS - 1);
         } else if (from != 4 && s.osk_y == 4) {
-            s.osk_x = SAN_MIN(s.osk_x * OSK_KEY_W / 70, OSK_COMMANDS - 1);
+            s.osk_x = SAN_MIN(s.osk_x * k->key_w / k->command_w, OSK_COMMANDS - 1);
         }
-    } else if (input_pressed(INPUT_CONFIRM)) {
+    } else if (input_pressed(INPUT_CONFIRM)
+               || (input_pressed(INPUT_POINTER_PRIMARY) && input_pointer_mode() && osk_point())) {
         if (s.osk_y < 4) {
             osk_type(osk_char(s.osk_x, s.osk_y));
         } else if (s.osk_x == OSK_CASE) {

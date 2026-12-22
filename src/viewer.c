@@ -573,6 +573,15 @@ static void viewer_update(struct viewer *v)
         blocked = focus_update();
     } else if (input_pointer_mode()) {
         focus_reset();
+        /* A touch screen's Back button (iOS): what the right click does,
+         * as focus_update's Cancel. */
+        if (!menu && input_pressed(INPUT_CANCEL)) {
+            if (world_inventory_open()) {
+                world_toggle_inventory();
+            } else if (rd_s32(scene_actor(&g_world.file, g_world.player) + ACTOR_FIELD_638) != 0) {
+                world_drop_item();
+            }
+        }
     }
     viewer_steer(v, blocked, gated);
     if (!menu) {

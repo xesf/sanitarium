@@ -336,35 +336,51 @@ void release_set_language(const char *language)
     }
 }
 
+/* The root and the game's files in it, as release_get tells. Returns 1
+ * when they were found. */
+static int find_root(char *root, char *data, size_t size)
+{
+    char candidates[CANDIDATES_MAX][1024];
+    const char *env = getenv("SANITARIUM_DATA_DIR");
+    int count, i;
+
+    if (env != NULL && env[0] != 0) {
+        snprintf(root, size, "%s", env);
+        if (find_layout(root, data, size)) {
+            return 1;
+        }
+        snprintf(data, size, "%s", root);
+        return 0;
+    }
+    count = platform_data_dir_candidates(candidates, CANDIDATES_MAX);
+    for (i = 0; i < count; i++) {
+        if (find_layout(candidates[i], data, size)) {
+            snprintf(root, size, "%s", candidates[i]);
+            return 1;
+        }
+    }
+    snprintf(root, size, "data");
+    snprintf(data, size, "data");
+    return 0;
+}
+
+int release_there(void)
+{
+    char root[RELEASE_PATH], data[RELEASE_PATH], path[RELEASE_PATH];
+
+    return find_root(root, data, RELEASE_PATH) && find_file(data, TEXT_PACK, path, sizeof(path));
+}
+
 const struct release *release_get(void)
 {
     struct release *r = &s_release;
-    const char *env;
 
     if (s_found) {
         return r;
     }
     s_found = 1;
     memset(r, 0, sizeof(*r));
-    env = getenv("SANITARIUM_DATA_DIR");
-    if (env != NULL && env[0] != 0) {
-        snprintf(r->root, sizeof(r->root), "%s", env);
-        if (!find_layout(r->root, r->data, sizeof(r->data))) {
-            snprintf(r->data, sizeof(r->data), "%s", r->root);
-        }
-    } else {
-        char candidates[CANDIDATES_MAX][1024];
-        int count = platform_data_dir_candidates(candidates, CANDIDATES_MAX), i;
-
-        snprintf(r->root, sizeof(r->root), "data");
-        snprintf(r->data, sizeof(r->data), "data");
-        for (i = 0; i < count; i++) {
-            if (find_layout(candidates[i], r->data, sizeof(r->data))) {
-                snprintf(r->root, sizeof(r->root), "%s", candidates[i]);
-                break;
-            }
-        }
-    }
+    find_root(r->root, r->data, RELEASE_PATH);
     detect(r);
     san_log("release: %s (%s), files in %s, movies in %s, language %s%s%s\n", r->name, r->evidence,
             r->data, r->dirs[RELEASE_FILES_MOVIES][0] != 0 ? r->dirs[RELEASE_FILES_MOVIES] : "(none)",

@@ -21,8 +21,20 @@ The same as the original, with a walk to a point added:
 | Walk to a point (new) | left click on the floor | tap on the floor |
 | Walk towards the pointer | right button, hold | two fingers, hold |
 | Run (new) | double click, or Shift held | double tap |
-| Inventory ring | left click on Max, right click to close | tap Max |
+| Inventory ring | left click on Max, right click to close | tap Max; the Menu button closes it (iOS) |
+| Menu, back, put away the held item, skip | (the keyboard's Escape) | the Menu button (iOS), Back (Android) |
+| View: 4:3, wide, wide in HD | (F2) | hold the Menu button (iOS) |
 | Show every hotspot (new) | middle click, hold | (planned: long press) |
+
+### The Menu button on iPhone and iPad (new)
+
+These have no Back key, so the app draws a small, faint button at the top
+right: on the black side of the picture when there is room, else over its
+corner. A tap does what Escape does: it skips a movie or a line, closes
+the inventory ring, puts away the held item, leaves a conversation or a
+puzzle, goes back in the menu, or opens the menu. Holding it for half a
+second switches the view. The game stays in pointer mode. The button goes
+away while a gamepad or a keyboard plays, and a touch brings it back.
 
 ### Walking to a point (new)
 
@@ -195,8 +207,9 @@ A save's name is typed on the keyboard; Return saves it, Escape keeps
 the old one, Backspace erases a letter. With a pad (new), an on-screen
 keyboard shows over the list: the directions move over its keys (they
 wrap), A types one, and its last row has Aa (case), Space, Erase and
-Done (saves). X also erases a letter and B gives up. Typing on a
-keyboard hides it.
+Done (saves). X also erases a letter and B gives up. On a touch screen
+it shows with larger keys: tap them, and Back or the Menu button gives
+up. Typing on a keyboard hides it.
 
 Text Options has a Movie View line (new): Original, Lines Doubled, Fit
 or Fill, chosen in turn with a click or A (`--movie-view` and the debug
