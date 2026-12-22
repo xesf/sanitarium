@@ -1,65 +1,79 @@
 # sanitarium
 
 A reimplementation of the Sanitarium engine (DreamForge, 1998) in C99.
-It runs the game from its original data files.
+It runs the game from its original data files, on macOS, Windows, Linux
+(the Steam Deck) and Android.
 
-The work is based on our own reverse engineering of `sntrm.exe`, the
-Windows release. Each function is rebuilt from the disassembly, and the C
-code names the original address in a comment. No code from other projects
-is used (see [Credits](#credits)).
+| ![The tower](docs/screenshots/tower.jpg) | ![The town](docs/screenshots/town.jpg) |
+|---|---|
+| ![The circus](docs/screenshots/circus.jpg) | ![The laboratory](docs/screenshots/lab.jpg) |
+
+These pictures show the wide view with an [HD pack](#make-your-own-hd-pack).
 
 The repository has no game data and no part of the original program. You
 need your own copy of the game, for example the GOG release.
 
-> Status: the game starts as the original does (the logo, the menu, a
-> new game or a saved one) and its thirteen chapters run, with the
-> keyboard, mouse or a gamepad. It has not been played through from
-> start to end yet. See [docs/roadmap.md](docs/roadmap.md).
+The work is based on our own reverse engineering of `sntrm.exe`, the
+Windows release. We rebuild each function from the disassembly, and the C
+code names the original address in a comment. We use no code from other
+projects (see [Credits](#credits)).
 
-## Goals
+> Status: every routine of the original program is reimplemented, or left
+> out for a [stated reason](docs/discarded.txt). An automatic playthrough
+> finishes all nine chapters on the GOG release and on the Enhanced
+> release in English. Nobody has compared a whole playthrough with the
+> original yet. See [docs/roadmap.md](docs/roadmap.md).
 
-- **Faithful.** It plays like the original, including the original bugs
-  that matter to the game, and fixes the ones that break it.
-- **Modern controls.** You can play the whole game with a gamepad and no
-  emulated mouse pointer. The game finds the hotspots near the player, and
-  you choose between them with the shoulder buttons. Mouse, keyboard and
-  touch also work. See [docs/controls.md](docs/controls.md).
-- **Widescreen.** The game starts wide (16:10, or 16:9), and you can switch
-  to the original 4:3 picture, with black bars, while the game runs. Scrolling scenes show more of their background.
-  Fixed 640 x 480 screens get extension art on the sides, which is
-  shipped separately from the game data. See
+## What it does
+
+- **Faithful.** The game plays like the original. We fix the bugs that
+  break the original game, and list them in [docs/bugs.md](docs/bugs.md).
+- **Gamepad.** You can play the whole game with a gamepad and no
+  emulated mouse pointer. The game finds the hotspots near the player,
+  and you choose between them with the shoulder buttons. Mouse, keyboard
+  and touch also work. See [docs/controls.md](docs/controls.md).
+- **Wide view.** Scenes show more of their background, in 16:10 or 16:9.
+  You can switch to the original 4:3 view while the game runs. See
   [docs/widescreen.md](docs/widescreen.md).
-- **HD.** With an HD pack that you make from your own copy of the game,
-  the game shows at twice its size in true colour. Without it, the
-  game is as before. See [docs/hd-engine.md](docs/hd-engine.md).
+- **HD.** With an HD pack that you make from your own copy, the game
+  shows its art and movies at twice their size.
 - **Portable.** Plain C99 with no third party libraries. Each platform
   has a small backend that uses only what comes with the system. See
   [docs/platforms.md](docs/platforms.md).
 
-## Build on macOS
+| The original 4:3 view | The wide view |
+|---|---|
+| ![The 4:3 view](docs/screenshots/view-classic.png) | ![The wide view](docs/screenshots/view-wide.png) |
 
-You need the Xcode command line tools.
+![A talk](docs/screenshots/talk.jpg)
+
+## Build
+
+**macOS.** You need the Xcode command line tools. `make` writes the
+`sanitarium` program to the repository's folder.
 
 ```sh
 make
 ```
 
-The build writes the `sanitarium` executable to the repository root.
-
-## Build for Windows
-
-You need mingw-w64, on any system (on macOS, `brew install mingw-w64`).
+**Windows 7 and later.** You need mingw-w64, on any system (on macOS,
+`brew install mingw-w64`). The program is one file.
 
 ```sh
 make windows      # build/windows/sanitarium.exe (64 bit)
 make windows32    # build/windows/sanitarium-x86.exe
 ```
 
-The program is one file and needs Windows 7 or later. It finds the GOG
-release where its installer put it. You can also put the program in the
-game's folder, or next to a `data` folder. See
-[docs/platforms.md](docs/platforms.md) for Windows, Linux (the Steam
-Deck) and Android.
+The Windows program runs under Wine. It has not been tried on a Windows
+computer yet.
+
+**Linux, the Steam Deck and Android.** See
+[docs/platforms.md](docs/platforms.md).
+
+If `data/` holds the game, the Windows and Android builds cut their icon
+from the game's art. Before you give a build to someone else, use our own
+icon: `WINDOWS_ICON=default make windows`, or
+`ANDROID_ICON=default make android`.
 
 ## Add the game data
 
@@ -69,80 +83,208 @@ Copy the game's files into `data/`:
 data/RES.000 ... RES.018, RES.104, RES.204, RES.304
 data/SCN.005 ... SCN.017
 data/SNTRM.DAT
+data/vids.cap
 data/Music/MUS.005 ...
 data/Vids/*.smk
 ```
 
-The engine finds file names in upper or lower case. To use another
-folder, give `--data=<folder>` or set `SANITARIUM_DATA_DIR`.
+The engine finds file names in upper or lower case.
 
-You can also point it at the folder where a release is installed, with
-no copy. The engine finds the files inside it and tells the release
-from them:
+You can also use the folder where a release is installed, with no copy.
+The engine finds the files inside it and tells which release it is:
 
 ```sh
-SANITARIUM_DATA_DIR="$HOME/Games/Sanitarium GOG" ./sanitarium   # finds Data/
-./sanitarium --data="/path/to/Sanitarium Enhanced"              # finds Sanitarium_Data/StreamingAssets/data/en/
+./sanitarium --data="$HOME/Games/Sanitarium GOG"
+SANITARIUM_DATA_DIR="/path/to/Sanitarium Enhanced" ./sanitarium
 ```
 
-| Release | Its files | Movies |
+| Release | Its files | What plays |
 |---|---|---|
-| CD, GOG | `Data/` | Smacker: play |
-| Legacy | `Data/EN/` | Ogg Theora: skipped for now |
-| Enhanced | `Sanitarium_Data/StreamingAssets/data/en/` | WebM (VP8): play, with sound (Vorbis, from the Unity assets) |
+| CD, GOG | `Data/` | everything |
+| Enhanced | `Sanitarium_Data/StreamingAssets/data/en/` | everything; the sound comes from the Unity files, so use the whole install folder |
+| Legacy | `Data/EN/` | not tested: our copy is damaged; its movies (Ogg Theora) are skipped |
 
-For Enhanced in German or French, set `Language=de` (or `fr`) under
-`[Port]` in `config.ini`, or give `--language=de`. The HD pack, the
-extension pack and `HDMovies/` go in the folder you point at, or next
-to the game's files. `SAN_DEBUG=1` prints the release that was found.
-See [docs/releases.md](docs/releases.md).
+For Enhanced in German or French, give `--language=de` or
+`--language=fr`, or set `Language=de` under `[Port]` in `config.ini`. See
+[docs/releases.md](docs/releases.md).
 
-## Run
+## Play
 
 ```sh
-./sanitarium                 # the game: the logo, then the menu (or a new game)
-./sanitarium --scene=6       # straight into a scene, for development
-./sanitarium --scene=6 --aspect=16:9   # 16:9 output (default 16:10)
-./sanitarium --scene=6 --letterbox     # start in the original 4:3 view
-./sanitarium --scene=17 --shot=out.ppm   # one frame to a file, no window
-make shots                   # every scene and menu screen, 4:3 view, 16:10 and 16:9, in build/shots
+./sanitarium
 ```
-
-Controls (the whole list is in `docs/controls.md`):
 
 | Action | Keyboard | Mouse | Gamepad |
 |---|---|---|---|
-| Walk Max | arrows | right button, held | left stick, d-pad |
-| Use the focused hotspot / what is under the pointer | E, Return, Space | left click | A |
-| Next / previous hotspot | R / Q, Tab | | R1 / L1 |
+| Walk | arrows | right button, held | left stick, d-pad |
+| Use the focused hotspot, or what is under the pointer | E, Return, Space | left click | A |
+| Next or previous hotspot | R or Q, Tab | | R1 or L1 |
 | Inventory | I | left click on Max | Y |
 | Put away, back | Backspace, Escape | right click | B |
-| View: 4:3, wide, wide in HD | F2 | | Select |
+| Switch the view: 4:3, wide, wide in HD | F2 | | Select |
 | Full screen | F11, Alt+Return, Cmd+Ctrl+F | | |
 | Screenshot | F12 | | |
-| Debug menu (with `--debug`) | F1 | | Select + Start |
 | Menu | Escape | | Start |
-| Quick save / quick load | F5 / F9 | | |
+| Quick save or quick load | F5 or F9 | | |
 
-`--debug` also gives the free camera (WASD, right stick) and Page Up /
-Page Down for the previous and next scene.
+The whole list is in [docs/controls.md](docs/controls.md).
 
-`SAN_DEBUG=1` prints what the engine loads.
+Saves and settings are in the save folder:
 
-### Saves and settings
+| System | Save folder |
+|---|---|
+| macOS | `~/Library/Application Support/Sanitarium` |
+| Windows | `%APPDATA%\Sanitarium` |
+| Linux | `~/.local/share/Sanitarium` |
 
-Saves and settings live in the save folder: `~/Library/Application
-Support/Sanitarium` on macOS, `%APPDATA%\Sanitarium` on Windows, or `SANITARIUM_SAVE_DIR` when it is set. Saves
-are `SAVES/SAVE00.SAV` .. `SAVE25.SAV`, in the original game's format
-(slot 25 is the quick save). Settings are in `config.ini`, which the
-command line overrides.
+To use another folder, set `SANITARIUM_SAVE_DIR`. Saves use the original
+game's format. Settings are in `config.ini`, and the command line
+overrides them.
 
-Until the game's menu exists, the debug menu (`--debug`, F1) saves and
-loads. `--load=<slot>` starts from a save.
+## Make your own HD pack
+
+![Without the HD pack, and with it](docs/screenshots/hd-compare.png)
+
+*Left: the original pixels at twice their size. Right: the HD pack.*
+
+The HD pack is not included, because it is made from the game's art. You
+make it on your own computer, from your own copy of the game. The tools
+send nothing over the network. Do not share the pack or its cache.
+
+You need:
+
+- The CD or GOG release, copied into `data/`. The pack's palettes were
+  chosen for this release.
+- Python 3.
+- A GPU: an Apple one, or an NVIDIA one with CUDA. The tools also run on
+  the processor, but much more slowly. We have tested Apple GPUs and the
+  processor, not NVIDIA.
+- Free disk space: 5 GB for the graphics, and 7 GB more for the movies.
+
+### The graphics
+
+1. Install the Python packages in an environment of their own:
+
+   ```sh
+   python3 -m venv .venv-outpaint
+   .venv-outpaint/bin/pip install torch spandrel opencv-python pillow numpy
+   ```
+
+   On Windows, the programs are in `.venv-outpaint\Scripts\`. For an
+   NVIDIA GPU, install the `torch` build that <https://pytorch.org>
+   gives for your version of CUDA.
+
+2. Download the model, Real-ESRGAN x4plus (64 MB):
+
+   ```sh
+   mkdir -p backup/models
+   curl -L -o backup/models/RealESRGAN_x4plus.pth \
+     https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
+   ```
+
+3. Make the pack:
+
+   ```sh
+   PY=.venv-outpaint/bin/python
+   $PY tools/hd_pack.py inventory    # lists the graphics and their palettes
+   $PY tools/hd_pack.py run          # upscales them
+   $PY tools/hd_pack.py build        # writes data/HD.pak
+   $PY tools/hd_pack.py check        # reads the pack back
+   ```
+
+   `check` ends with `0 problems`.
+
+The `run` step takes about 50 minutes on an Apple M5 Pro. You can stop
+it: the next `run` continues where it stopped. To choose the hardware
+yourself, add `--device cuda`, `--device mps` or `--device cpu`. On the
+processor of the same computer, a small sample suggests about 18 hours.
+
+To see the result before you upscale everything, make a pack with only
+the first scene's background, in a separate folder:
+
+```sh
+$PY tools/hd_pack.py inventory --cache build/hd-try
+$PY tools/hd_pack.py run --cache build/hd-try --only 80050000
+$PY tools/hd_pack.py build --cache build/hd-try --out build/try.pak
+SANITARIUM_HD=build/try.pak ./sanitarium --scene=5 --hd
+```
+
+### The movies
+
+The movie tool exports the frames with the game, so build the game first.
+It needs the same Python packages and model.
+
+```sh
+$PY tools/hd_movies.py run      # all 40 movies; --movies 1,3 for some
+$PY tools/hd_movies.py build    # writes data/HDMovies/
+$PY tools/hd_movies.py check
+```
+
+All 40 movies take about 4.6 hours on an Apple M5 Pro. A movie with no HD
+file plays from the original.
+
+### Use the pack
+
+The game turns HD on by itself when it finds `data/HD.pak`. F2 or Select
+switches between the views, and "HD Art" in the menu's settings turns HD
+on or off. `--hd` and `--no-hd` do the same from the command line.
+
+[docs/hd.md](docs/hd.md) describes the file formats, how each frame is
+made, and why we chose this model.
+
+## Debug tools
+
+Start the game with `--debug`, then press F1, or hold Select and press
+Start.
+
+| The debug menu | Areas, actors and hotspots |
+|---|---|
+| ![The debug menu](docs/screenshots/debug-menu.png) | ![The overlays](docs/screenshots/debug-overlays.png) |
+
+From the menu you can go to any scene, set a game flag, run a script,
+play a movie or a talk, step one frame at a time, and trace the scripts.
+The overlays show where you can walk (green), what you can use (yellow),
+and the actors.
+
+![The walkthrough checklist](docs/screenshots/debug-walkthrough.png)
+
+F3 opens the walkthrough checklist, which marks each step of a chapter
+as you complete it. "Autoplay this chapter" plays the chapter by itself
+and writes a log. See [docs/walkthrough.md](docs/walkthrough.md).
+
+These options help with development:
+
+```sh
+./sanitarium --scene=6                    # go straight into a scene
+./sanitarium --scene=6 --aspect=16:9      # 16:9 output (the default is 16:10)
+./sanitarium --scene=6 --shot=out.ppm     # write one frame to a file, with no window
+./sanitarium --debug --overlay=areas,actors,hotspots,fps
+./sanitarium --debug --walkthrough=1 --shot=out.ppm --mute   # play chapter 1 with no window
+SAN_DEBUG=1 ./sanitarium                  # print what the engine loads
+make shots                                # every scene and menu screen, in build/shots
+```
+
+With `--debug`, WASD or the right stick moves the camera, and Page Up and
+Page Down change the scene.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [controls.md](docs/controls.md) | every control, and how the hotspot focus works |
+| [platforms.md](docs/platforms.md) | building and installing on each system |
+| [releases.md](docs/releases.md) | the CD, GOG, Legacy and Enhanced releases |
+| [widescreen.md](docs/widescreen.md) | the wide view, and the art for the sides of fixed screens |
+| [hd.md](docs/hd.md), [hd-engine.md](docs/hd-engine.md) | the HD pack, and how the engine draws it |
+| [bugs.md](docs/bugs.md) | the original game's bugs |
+| [progress.md](docs/progress.md), [roadmap.md](docs/roadmap.md) | what is done, and what is left |
+| [NOTES.md](NOTES.md) | what we learned about the program and its files |
 
 ## License
 
-GPL version 3 or later. See [LICENSE](LICENSE).
+GPL version 3 or later. See [LICENSE](LICENSE). The license covers our
+code and documents. The game, its art and its text belong to their
+owners; the screenshots are here only to show the program.
 
 ## Credits
 
@@ -151,3 +293,5 @@ GPL version 3 or later. See [LICENSE](LICENSE).
   same game. We do not use its code. Where its authors found and fixed a
   bug of the original game, we credit them in the code next to our own
   fix.
+- Real-ESRGAN by Xintao Wang and others makes the HD pack's images. It is
+  not part of this repository.
