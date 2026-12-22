@@ -22,6 +22,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "clip.h"
 #include "cursor.h"
 #include "hd.h"
 #include "input.h"
@@ -223,8 +224,8 @@ enum picture_lines {
 };
 
 /* Not in the original: a movie's decoder, the same calls for each
- * format. Smacker gives 8 bit pictures with a palette, and sound; WebM
- * (VP8) gives true colour pictures without sound. */
+ * format. Smacker gives 8 bit pictures with a palette, WebM (VP8) true
+ * colour ones; both give the sound that goes with the frame. */
 struct decoder_ops {
     void (*close)(void *h);
     int (*next)(void *h);                       /* the next frame; 0 at the end */
@@ -304,9 +305,13 @@ static const struct decoder_ops s_smacker = {
 };
 
 /* WebM with VP8 (webm.h, vp8.h): the Enhanced release's movies, 640 x 320
- * at 15 frames a second like the SMKs, without sound. A frame's number
- * is its time in the original's frames, which the captions count. */
+ * at 15 frames a second like the SMKs. A frame's number is its time in
+ * the original's frames, which the captions count. The files have no
+ * sound; it is a clip of the release's own (clip.h), handed over by the
+ * frames' time and WEBM_SOUND_LEAD_MS early, so that a late frame does
+ * not leave a gap in it. */
 #define WEBM_FRAME_NS 66666667u     /* 15 a second, without DefaultDuration */
+#define WEBM_SOUND_LEAD_MS 500
 
 struct webm_movie {
     struct webm *webm;
@@ -315,6 +320,10 @@ struct webm_movie {
     int frame;                  /* the frame shown */
     u32 *rgb;                   /* it in true colour, made when asked */
     int rgb_width, rgb_height, rgb_frame;
+    struct clip *sound;         /* NULL: silent */
+    s16 *samples;               /* the sound since the frame before */
+    int samples_count, samples_max;     /* over all channels */
+    u32 sound_frames;           /* handed over so far */
 };
 
 static void webm_movie_close(void *h)
@@ -323,8 +332,41 @@ static void webm_movie_close(void *h)
 
     webm_close(m->webm);
     vp8_close(m->vp8);
+    clip_close(m->sound);
+    free(m->samples);
     free(m->rgb);
     free(m);
+}
+
+/* The sound up to the end of the frame, and the lead. */
+static void webm_movie_sound(struct webm_movie *m)
+{
+    u64 end_ns = (u64)(m->frame + 1) * m->frame_ns + (u64)WEBM_SOUND_LEAD_MS * 1000000u;
+    int channels, frames;
+    u32 due;
+
+    m->samples_count = 0;
+    if (m->sound == NULL) {
+        return;
+    }
+    due = (u32)(end_ns / 1000u * (u32)clip_rate(m->sound) / 1000000u);
+    channels = clip_channels(m->sound);
+    if (due <= m->sound_frames || due - m->sound_frames > (u32)clip_rate(m->sound) * 60u) {
+        return;
+    }
+    frames = (int)(due - m->sound_frames);
+    if (frames * channels > m->samples_max) {
+        s16 *samples = realloc(m->samples, (size_t)(frames * channels) * sizeof(*samples));
+
+        if (samples == NULL) {
+            return;
+        }
+        m->samples = samples;
+        m->samples_max = frames * channels;
+    }
+    frames = clip_read(m->sound, m->samples, frames);
+    m->sound_frames += (u32)frames;
+    m->samples_count = frames * channels;
 }
 
 static int webm_movie_next(void *h)
@@ -340,6 +382,7 @@ static int webm_movie_next(void *h)
     while (webm_next(m->webm, &data, &size, &time, &key)) {
         if (size > 0 && vp8_decode(m->vp8, data, size) && vp8_shown(m->vp8)) {
             m->frame = time > 0 ? (int)(((u64)time + m->frame_ns / 2) / m->frame_ns) : 0;
+            webm_movie_sound(m);
             return 1;
         }
     }
@@ -417,17 +460,19 @@ static const u32 *webm_movie_rgb(void *h)
 
 static void webm_movie_audio_format(const void *h, int *rate, int *channels, int *bits)
 {
-    (void)h;
-    *rate = 0;
-    *channels = 1;
+    const struct webm_movie *m = h;
+
+    *rate = m->sound != NULL ? clip_rate(m->sound) : 0;
+    *channels = m->sound != NULL ? clip_channels(m->sound) : 1;
     *bits = 16;
 }
 
 static int webm_movie_audio(const void *h, const s16 **samples)
 {
-    (void)h;
-    *samples = NULL;
-    return 0;
+    const struct webm_movie *m = h;
+
+    *samples = m->samples;
+    return m->samples_count;
 }
 
 static const struct decoder_ops s_webm = {
@@ -436,10 +481,10 @@ static const struct decoder_ops s_webm = {
     webm_movie_audio
 };
 
-static void *webm_movie_open(const char *path)
+static void *webm_movie_open(const char *path, int number)
 {
     struct webm_movie *m = calloc(1, sizeof(*m));
-    static int told_codec, told_sound;
+    static int told_codec;
 
     if (m == NULL || (m->webm = webm_open(path)) == NULL || (m->vp8 = vp8_open()) == NULL) {
         if (m != NULL) {
@@ -457,11 +502,7 @@ static void *webm_movie_open(const char *path)
         webm_movie_close(m);
         return NULL;
     }
-    if (!told_sound) {
-        /* docs/releases.md: Enhanced's sound is not in its movies. */
-        told_sound = 1;
-        fprintf(stderr, "movies: the Enhanced release's movies have no sound track; they play silent\n");
-    }
+    m->sound = clip_movie_open(number);
     m->frame_ns = webm_info(m->webm)->frame_ns != 0 ? webm_info(m->webm)->frame_ns : WEBM_FRAME_NS;
     m->rgb_frame = -1;
     return m;
@@ -512,7 +553,7 @@ static int movie_open(struct player *pl, int number)
         break;
     case RELEASE_MOVIES_WEBM:
         pl->dec.ops = &s_webm;
-        pl->dec.h = webm_movie_open(path);
+        pl->dec.h = webm_movie_open(path, number);
         break;
     case RELEASE_MOVIES_THEORA:
     default:
@@ -1090,6 +1131,7 @@ int movie_play(int number)
         if ((s32)(platform_ticks() - due) > 0 && dec_frame(&pl) > 0) {
             s_bench.late++;     /* not ready when due */
         }
+        clip_update();      /* the music goes on under the movie */
         while ((s32)(platform_ticks() - due) < 0) {
             platform_delay(1);
         }

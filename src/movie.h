@@ -1,6 +1,6 @@
 /*
  * movie.h - Movie_: the movies, with their captions. Smacker (CD, GOG)
- * and the Enhanced release's WebM (VP8, silent) play; Legacy's Ogg
+ * and the Enhanced release's WebM (VP8) play; Legacy's Ogg
  * Theora movies are skipped until their decoder exists (movie_open in
  * movie.c).
  */
