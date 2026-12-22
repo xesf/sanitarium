@@ -7,6 +7,11 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+### Changed
+- The Android packages are signed with one permanent key, so later
+  releases install over this one and keep the saves. Version 0.1.0 had
+  another key: remove it before you install this version.
+
 ## [0.1.0] - 2026-12-22
 
 The first release. An automatic playthrough finishes all nine chapters
