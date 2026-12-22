@@ -24,29 +24,29 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sh platforms/dist.sh macos
       - run: build/macos/Sanitarium.app/Contents/MacOS/sanitarium --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/*, if-no-files-found: error }
 
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sh platforms/dist.sh linux     # in our Debian 12 image
       - run: sudo apt-get update && sudo apt-get install -y libxext6 libasound2t64
       - run: build/linux/sanitarium --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: linux, path: dist/*, if-no-files-found: error }
 
   windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
       - run: sh platforms/dist.sh windows
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/*, if-no-files-found: error }
 
   # The Windows programs on a real Windows: they start, and say so when the
@@ -55,11 +55,11 @@ jobs:
     needs: windows
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: windows }
       - shell: bash
         run: |
-          unzip -q sanitarium-windows-*.zip
+          7z x -y sanitarium-windows-*.zip > /dev/null
           for exe in sanitarium/sanitarium.exe sanitarium/sanitarium-x86.exe; do
             "$exe" --version > out.txt 2>&1 || { cat out.txt; exit 1; }
             cat out.txt
@@ -77,7 +77,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Release key
         env:
@@ -91,7 +91,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: android, path: dist/*, if-no-files-found: error }
 
   release:
@@ -101,10 +101,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the tag against VERSION
         run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - name: Release notes from CHANGELOG.md
         run: |
