@@ -4,13 +4,16 @@
  *
  * The sound is an AudioQueue of a few short buffers, filled by the
  * engine's own mixer on the queue's thread. It replaces Sound_init's
- * DirectSound (sntrm.exe 0x4311F0).
+ * DirectSound (sntrm.exe 0x4311F0). For tests, SANITARIUM_AUDIO=silent runs
+ * the queue as always but at volume 0, and with SAN_DEBUG logs how many
+ * buffers it asked for and their loudest sample.
  */
 
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "platforms/apple.h"
@@ -102,12 +105,32 @@ static void *s_audio_user;
 static pthread_mutex_t s_audio_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t s_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+/* SANITARIUM_AUDIO=silent */
+enum { SILENT_REPORT = 43 };    /* buffers a report, about 2 s */
+static int s_silent, s_silent_buffers, s_silent_peak;
+
+static void silent_count(const s16 *samples)
+{
+    int i;
+
+    for (i = 0; i < AUDIO_FRAMES * 2; i++) {
+        s_silent_peak = SAN_MAX(s_silent_peak, abs(samples[i]));
+    }
+    if (++s_silent_buffers % SILENT_REPORT == 0) {
+        san_log("audio: %d buffers, peak %d\n", s_silent_buffers, s_silent_peak);
+        s_silent_peak = 0;
+    }
+}
+
 static void audio_fill(void *user, AudioQueueRef queue, AudioQueueBufferRef buffer)
 {
     (void)user;
     pthread_mutex_lock(&s_audio_mutex);
     s_audio_fn((s16 *)buffer->mAudioData, AUDIO_FRAMES, s_audio_user);
     pthread_mutex_unlock(&s_audio_mutex);
+    if (s_silent) {
+        silent_count((const s16 *)buffer->mAudioData);
+    }
     buffer->mAudioDataByteSize = AUDIO_FRAMES * 4;
     AudioQueueEnqueueBuffer(queue, buffer, 0, NULL);
 }
@@ -124,6 +147,7 @@ static void queue_close(void)
 static int queue_open(void)
 {
     AudioStreamBasicDescription format;
+    const char *env = getenv("SANITARIUM_AUDIO");
     int i;
 
     memset(&format, 0, sizeof(format));
@@ -137,6 +161,11 @@ static int queue_open(void)
     format.mBitsPerChannel = 16;
     if (AudioQueueNewOutput(&format, audio_fill, NULL, NULL, NULL, 0, &s_audio_queue) != noErr) {
         s_audio_queue = NULL;
+        return 0;
+    }
+    s_silent = env != NULL && strcmp(env, "silent") == 0;
+    if (s_silent && AudioQueueSetParameter(s_audio_queue, kAudioQueueParam_Volume, 0.0f) != noErr) {
+        queue_close();      /* never aloud when silence was asked for */
         return 0;
     }
     for (i = 0; i < AUDIO_BUFFERS; i++) {
@@ -186,6 +215,9 @@ void apple_audio_pause(int paused)
         status = paused ? AudioQueuePause(s_audio_queue) : AudioQueueStart(s_audio_queue, NULL);
     }
     pthread_mutex_unlock(&s_queue_mutex);
+    if (s_silent) {
+        san_log("audio: %s\n", paused ? "paused" : "running");
+    }
     if (status != noErr) {
         san_log("audio: cannot %s (%d)\n", paused ? "pause" : "start", (int)status);
     }
