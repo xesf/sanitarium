@@ -1,0 +1,119 @@
+name: Build
+
+# Builds every platform on each push and pull request. A tag vX.Y.Z also
+# publishes a GitHub release with the packages and the changelog's section
+# for that version. The tag must match the VERSION file. The builds need no
+# game data, and none is ever here: the checks that need it (make shots,
+# the walkthroughs) run on the owner's computer.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh platforms/dist.sh macos
+      - run: build/macos/Sanitarium.app/Contents/MacOS/sanitarium --version
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/*, if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh platforms/dist.sh linux     # in our Debian 12 image
+      - run: sudo apt-get update && sudo apt-get install -y libxext6 libasound2t64
+      - run: build/linux/sanitarium --version
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/*, if-no-files-found: error }
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+      - run: sh platforms/dist.sh windows
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*, if-no-files-found: error }
+
+  # The Windows programs on a real Windows: they start, and say so when the
+  # game is not there.
+  windows-check:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows }
+      - shell: bash
+        run: |
+          unzip -q sanitarium-windows-*.zip
+          for exe in sanitarium/sanitarium.exe sanitarium/sanitarium-x86.exe; do
+            "$exe" --version > out.txt 2>&1 || { cat out.txt; exit 1; }
+            cat out.txt
+            grep -q "^sanitarium [0-9]" out.txt
+            if "$exe" --scene=5 --mute --shot=x.ppm > out.txt 2>&1; then exit 1; fi
+            cat out.txt
+            grep -q "game data was not found" out.txt
+          done
+
+  # The runner has the Android SDK, an NDK, CMake and a JDK. The APK is
+  # signed with the release key in the secrets ANDROID_KEYSTORE_BASE64 (a
+  # base64 keystore), ANDROID_KEYSTORE_PASS and ANDROID_KEY_ALIAS. Without
+  # them it gets a new debug key, and Android then does not install one
+  # release over another. The version code counts the commits.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - run: sh platforms/dist.sh android
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist/*, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux, windows, windows-check, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against VERSION
+        run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$(cat VERSION)" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && (/^## \[/ || /^\[[^]]*\]: /) { exit }
+            on { print }' CHANGELOG.md > notes.md
+          test -s notes.md
+      - run: cd dist && sha256sum sanitarium-* > SHA256SUMS && cat SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

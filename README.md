@@ -65,10 +65,21 @@ An image model draws the new sides, on your own computer, and the
 original picture in the middle stays as it is. The pack is not included.
 To make one, see [docs/widescreen.md](docs/widescreen.md).
 
+## Download
+
+[The releases](https://github.com/xesf/sanitarium/releases) have programs
+for macOS, Windows, Linux (the Steam Deck) and Android. The packages for
+computers have a README with the steps for that system.
+[CHANGELOG.md](CHANGELOG.md) lists what changed.
+
+The programs contain no game data. Continue with
+[Add the game data](#add-the-game-data).
+
 ## Build
 
 **macOS.** You need the Xcode command line tools. `make` writes the
-`sanitarium` program to the repository's folder.
+`sanitarium` program to the repository's folder. `make app` makes
+`build/macos/Sanitarium.app`.
 
 ```sh
 make

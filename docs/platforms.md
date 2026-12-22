@@ -47,6 +47,32 @@ The order follows [aitd](../../aitd), which has the same structure.
 4. Check the frame against `--shot` output from macOS: the same scene,
    aspect and camera must give the same pixels.
 
+## Packages and releases
+
+`sh platforms/dist.sh [macos] [linux] [windows] [android]` builds the
+packages into `dist/`, always with our own icon.
+`.github/workflows/build.yml` runs it on GitHub for each push, and starts
+the Windows programs on a real Windows. To publish a release:
+
+1. Set the version in `VERSION`.
+2. In `CHANGELOG.md`, move what is under "Unreleased" to a section with
+   the version and the date, and add its link at the end.
+3. Run the checks that need the game: `make shots`, and
+   `--walkthrough=1` to `9`.
+4. Commit and push. Wait until the build passes.
+5. Tag and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The tag's build makes the GitHub release, with the packages, their
+SHA-256 sums and the changelog's section.
+
+Android installs a release over an earlier one only when the same key
+signed both. For that, put a keystore in the repository's secrets
+(`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`,
+`ANDROID_KEY_ALIAS`). Without them each build has a new key.
+
+On macOS, the app looks for the game's data inside the app, next to it,
+and in `~/Library/Application Support/Sanitarium/data`.
+
 ## Linux and the Steam Deck
 
 `src/platforms/linux.c` (X11, ALSA, the program's `main`) and

@@ -748,6 +748,23 @@ int backend_data_dir_candidates(char paths[][1024], int max)
         }
         snprintf(paths[count++], 1024, "%s/data", exe);
     }
+    /* As an app: next to Sanitarium.app, then a folder that does not
+     * depend on where the app is (macOS runs a downloaded one from a
+     * copy elsewhere until it is moved). */
+    @autoreleasepool {
+        NSString *bundle = [[NSBundle mainBundle] bundlePath];
+
+        if ([bundle hasSuffix:@".app"] && count < max) {
+            snprintf(paths[count++], 1024, "%s/data",
+                     bundle.stringByDeletingLastPathComponent.fileSystemRepresentation);
+        }
+    }
+    if (count < max) {
+        char dir[1000];
+
+        backend_user_data_dir(dir, sizeof(dir));
+        snprintf(paths[count++], 1024, "%s/Sanitarium/data", dir);
+    }
     return count;
 }
 

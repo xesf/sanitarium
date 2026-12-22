@@ -3,10 +3,11 @@
 # The engine is plain C99 with no third party code. Each host has a backend
 # in src/platforms/ that uses only the libraries of its system.
 #
-#   make            the host's own build (macOS for now): ./sanitarium
+#   make            the host's own build (macOS or Linux): ./sanitarium
 #   make run        build and run the scene viewer
 #   make shots      render every scene into build/shots (4:3 view, 16:10, 16:9)
 #   make clean
+#   make app        macOS: build/macos/Sanitarium.app
 #
 #   make linux      the Linux x86_64 (Steam Deck) build, in Docker
 #   make deck-install DECK=<host> [DATA=1]
@@ -37,7 +38,9 @@ DEFS := -DSAN_VERSION='"$(VERSION)"'
 
 ifeq ($(PLATFORM),macos)
 CC        := clang
-MACOS_MIN := -mmacosx-version-min=11.0
+# MACOS_ARCHS="arm64 x86_64" builds for both kinds of Mac.
+MACOS_ARCHS ?=
+MACOS_MIN := -mmacosx-version-min=11.0 $(foreach a,$(MACOS_ARCHS),-arch $(a))
 CFLAGS    := $(DEFS) -std=c99 -pedantic $(WARN) -g -O2 -Isrc $(MACOS_MIN)
 OBJCFLAGS := $(DEFS) -fobjc-arc $(WARN) -g -O2 -Isrc $(MACOS_MIN)
 HOST_SRC  := src/platforms/macos.m $(POSIX_SRC)
@@ -185,6 +188,20 @@ deck-install: linux
 	ssh $(DECK) mkdir -p $(DECK_DIR)
 	rsync -av --progress $(BUILD)/linux/sanitarium platforms/linux/sanitarium.sh $(DECK):$(DECK_DIR)/
 	$(if $(filter 1,$(DATA)),rsync -av --progress data/ $(DECK):$(DECK_DIR)/data/)
+
+# macOS: build/macos/Sanitarium.app, signed for this computer only ("ad
+# hoc"), with our own icon.
+APP := $(BUILD)/macos/Sanitarium.app
+
+.PHONY: app
+app:
+	@$(MAKE) BUILD=$(BUILD)/macos/obj TARGET=$(BUILD)/macos/sanitarium MACOS_ARCHS="$(MACOS_ARCHS)" all
+	rm -rf $(APP)
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
+	sed 's/>VERSION</>$(VERSION)</' platforms/macos/Info.plist > $(APP)/Contents/Info.plist
+	cp $(BUILD)/macos/sanitarium $(APP)/Contents/MacOS/
+	cp platforms/macos/sanitarium.icns $(APP)/Contents/Resources/
+	codesign --force --sign - $(APP)
 
 # Windows 7 and later, from any host with mingw-w64 (macOS: brew install
 # mingw-w64; Debian: gcc-mingw-w64): one program with no DLLs beyond the
