@@ -7,6 +7,15 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+### Added
+- iPhone and iPad, iOS 15 and later: an `.ipa` to install with AltStore
+  or Sideloadly. It ran in Apple's simulator only, not yet on a device.
+- An on-screen keyboard for the names of saves on touch screens.
+
+### Changed
+- The view that you choose (4:3, wide, HD) is saved at once, and not only
+  when you quit.
+
 ## [0.1.0] - 2026-12-22
 
 The first release. An automatic playthrough finishes all nine chapters

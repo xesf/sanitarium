@@ -24,10 +24,10 @@ a backend does not have to decode anything.
 
 | Platform | Backend | System libraries | Status |
 |---|---|---|---|
-| macOS | `macos.m` | AppKit, CoreGraphics, GameController, AudioToolbox | runs the game |
+| macOS | `macos.m`, `apple.m` | AppKit, CoreGraphics, GameController, AudioToolbox | runs the game |
 | Linux, Steam Deck | `linux.c`, `linux_pads.c` | X11 with XShm, ALSA, evdev for pads | runs the game (see below) |
 | Windows 7 and later | `windows.c`, `windows_sound.c`, `windows_files.c` | Win32, GDI, XInput, WASAPI or waveOut | runs the game under Wine; not yet tried on Windows (see below) |
-| iOS, iPadOS | `ios.m` | UIKit, CoreGraphics, GameController, CoreAudio | planned |
+| iOS, iPadOS 15 and later | `ios.m`, `apple.m` | UIKit, Metal, GameController, AVFoundation, AudioToolbox | runs the game in the simulator; not yet tried on a device (see below) |
 | Android | `android.c` | NativeActivity, AInput, ANativeWindow, AAudio | runs the game (see below) |
 | Web | `web.c` | Emscripten with the browser's Canvas, Gamepad and Web Audio | planned |
 
@@ -49,7 +49,7 @@ The order follows [aitd](../../aitd), which has the same structure.
 
 ## Packages and releases
 
-`sh platforms/dist.sh [macos] [linux] [windows] [android]` builds the
+`sh platforms/dist.sh [macos] [linux] [windows] [android] [ios]` builds the
 packages into `dist/`, always with our own icon.
 `.github/workflows/build.yml` runs it on GitHub for each push. To publish
 a release:
@@ -322,3 +322,81 @@ A launcher may keep the icon it cached for the same version code until it
 restarts (the AYA launcher does). The version code ends in the commit
 count (MAJOR*10000 + MINOR*100 + PATCH, times 100000, plus the count), so
 each new build is newer and the launcher shows the new icon.
+
+## iPhone and iPad
+
+`src/platforms/ios.m`, with `apple.m` (the gamepads and the sound, shared
+with macOS), `scale.c` for the picture's place, and `platforms/ios/`
+(Info.plist, the icons). iOS and iPadOS 15 or later, landscape only, with
+no storyboard and no Xcode project.
+
+- Threads: UIKit has the main thread and the engine a thread of its own,
+  started when the game's files are there. While the app is not active,
+  that thread waits in its next platform call: no work, nothing sent to
+  the GPU, no sound, and the game's clock stands still. A save or a load
+  under way finishes first; the app asks the system for the time.
+- Video: a Metal layer. The 8 bit frame goes through the palette into a
+  texture, the HD frame as it is, and the shader scales it by area, as
+  `scale.c` does, with black bars. The picture stays clear of the notch.
+  iPhones get the wide view. On a 4:3 iPad the 4:3 view fills the height,
+  with the wide one letterboxed. (11-inch iPads are a little wider than
+  4:3, so narrow bars stay at the sides.) The shader is compiled when the
+  game starts, so the build does not need Xcode's Metal toolchain.
+- Input: touches as on Android, and the Menu button (`controls.md`),
+  which sends `PLATFORM_EVENT_BACK` and `PLATFORM_EVENT_VIEW`. Hardware
+  keyboards. MFi, Xbox and PlayStation gamepads, as on macOS.
+- Sound: an AudioQueue in the "ambient" category: the silent switch
+  silences the game, and the player's own music goes on. It starts again
+  after a call, a change of headphones or a restart of the system's sound
+  server.
+- Files: the game in the app's Documents folder, which the Files app
+  shows as On My iPhone > Sanitarium: the files themselves, or a folder
+  with them (`data`, or an install folder, see `releases.md`; the first
+  five folders are looked at). Without them the app says what to copy and
+  where, with a button to look again. Saves and settings are in
+  Library/Application Support/Sanitarium, which the Files app does not
+  show; deleting the app deletes them.
+- The icons are our own drawing (`python3 tools/ios_icon.py`), whatever
+  is in `data/`.
+
+### Building for iPhone and iPad
+
+On a Mac with Xcode. When the command line tools are the ones selected,
+the Makefile uses /Applications/Xcode.app without changing that.
+
+```sh
+make ios          # build/ios/sanitarium.ipa, arm64, not signed
+make ios-sim      # build/ios-sim/Payload/Sanitarium.app, for the simulator
+```
+
+iOS runs only signed apps. AltStore and Sideloadly sign the `.ipa` with
+your Apple ID when they install it (`platforms/ios/README.txt`). In the
+simulator, the engine's options work, and the data can come from the Mac:
+
+```sh
+xcrun simctl install booted build/ios-sim/Payload/Sanitarium.app
+SIMCTL_CHILD_SANITARIUM_DATA_DIR=$PWD/data \
+    xcrun simctl launch --console-pty booted io.github.xesf.sanitarium --scene=6
+```
+
+To test the sound without hearing it, on iOS and macOS, set
+`SANITARIUM_AUDIO=silent` and `SAN_DEBUG=1`: the queue runs at volume 0,
+and the log shows how many buffers it asked for and their loudest sample.
+(`--mute` opens no sound output at all.)
+
+### Checked on iOS
+
+There was no device: all of this ran in the simulator with iOS 27, on an
+iPhone 16 and an 11-inch iPad Air, with real touches sent by XCTest.
+
+- The screen without data, and the start after the data arrived; the
+  opening movies, scenes with and without HD, a walk, a run, two fingers,
+  a conversation, the inventory ring, the menu, the view toggle, typing a
+  save's name, saving, loading, a key of a hardware keyboard.
+- Background and back: the app uses almost no processor time there, and
+  the game goes on where it was.
+- The sound, at volume 0: the samples are not all zero, and it comes back
+  after the background, and after an interruption, a route change and a
+  sound server restart that the test sent. Nobody has listened to it.
+- Not checked: a real iPhone or iPad, older versions of iOS, gamepads,
+  how it sounds, real calls and headphones, the speed and the battery.

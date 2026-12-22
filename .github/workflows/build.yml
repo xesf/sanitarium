@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: sh platforms/dist.sh macos
       - run: build/macos/Sanitarium.app/Contents/MacOS/sanitarium --version
+      - run: sh platforms/dist.sh ios       # the runner has Xcode; not signed
       - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/*, if-no-files-found: error }
 

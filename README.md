@@ -2,7 +2,7 @@
 
 A reimplementation of the Sanitarium engine (DreamForge, 1998) in C99.
 It runs the game from its original data files, on macOS, Windows, Linux
-(the Steam Deck) and Android.
+(the Steam Deck), Android, iPhone and iPad.
 
 | ![The tower](docs/screenshots/tower.jpg) | ![The town](docs/screenshots/town.jpg) |
 |---|---|
@@ -68,8 +68,8 @@ To make one, see [docs/widescreen.md](docs/widescreen.md).
 ## Download
 
 [The releases](https://github.com/xesf/sanitarium/releases) have programs
-for macOS, Windows, Linux (the Steam Deck) and Android. The packages for
-computers have a README with the steps for that system.
+for macOS, Windows, Linux (the Steam Deck), Android, iPhone and iPad. The
+packages for computers have a README with the steps for that system.
 [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 The programs contain no game data. Continue with
@@ -96,7 +96,7 @@ make windows32    # build/windows/sanitarium-x86.exe
 The program starts on Windows, but the game has been played only under
 Wine so far.
 
-**Linux, the Steam Deck and Android.** See
+**Linux, the Steam Deck, Android, iPhone and iPad.** See
 [docs/platforms.md](docs/platforms.md).
 
 If `data/` holds the game, the Windows and Android builds cut their icon

@@ -267,7 +267,9 @@ See `platforms.md`.
 - [x] Windows 7 and later: Win32 and GDI, WASAPI or waveOut, XInput;
       built with mingw-w64 (`make windows`). Checked under Wine only,
       not yet on Windows.
-- [ ] iOS and iPadOS.
+- [x] iOS and iPadOS 15 and later: UIKit, Metal, touch with a Menu
+      button; an unsigned .ipa (`make ios`). Checked in the simulator
+      only, not yet on a device.
 - [ ] The web.
 
 ## Original bugs
