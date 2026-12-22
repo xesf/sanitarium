@@ -689,7 +689,7 @@ struct osk_layout {
 };
 
 static const struct osk_layout s_osk_pad = { 165, 146, 310, 184, 28, 25, 70, 0 };
-static const struct osk_layout s_osk_touch = { 25, 96, 590, 280, 56, 46, 140, 12 };
+static const struct osk_layout s_osk_touch = { 25, 96, 610, 280, 56, 46, 140, 12 };
 
 static const char *const s_osk_keys[4] = { "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ.,'-", "0123456789" };
 
