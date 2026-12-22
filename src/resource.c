@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "clip.h"
 #include "platform.h"
 #include "release.h"
 #include "resource.h"
@@ -23,6 +24,7 @@ struct pack {
     u32 *offsets;   /* where each entry starts */
     u32 *sizes;     /* and how long it is */
     u8 **data;      /* loaded entries, NULL until used */
+    u32 *lengths;   /* their lengths: the sizes, but for Enhanced's sounds */
 };
 
 static struct pack s_packs[RESOURCE_PACK_COUNT];
@@ -33,16 +35,25 @@ void resource_init(void)
     memset(s_packs, 0, sizeof(s_packs));
 }
 
-static void pack_close(struct pack *p)
+/* Frees the loaded entries. clip_wave_close frees any of them, and stops
+ * decoding those of Enhanced's sounds that are not finished. */
+static void pack_free_data(struct pack *p)
 {
     u32 i;
 
-    if (p->data != NULL) {
-        for (i = 0; i < p->count; i++) {
-            free(p->data[i]);
+    for (i = 0; p->data != NULL && i < p->count; i++) {
+        if (p->data[i] != NULL) {
+            clip_wave_close(p->data[i]);
+            p->data[i] = NULL;
         }
     }
+}
+
+static void pack_close(struct pack *p)
+{
+    pack_free_data(p);
     free(p->data);
+    free(p->lengths);
     free(p->offsets);
     free(p->sizes);
     if (p->file != NULL) {
@@ -58,6 +69,7 @@ void resource_shutdown(void)
     for (i = 0; i < RESOURCE_PACK_COUNT; i++) {
         pack_close(&s_packs[i]);
     }
+    clip_shutdown();
 }
 
 void resource_set_cd(int cd)
@@ -100,6 +112,12 @@ static int pack_find(int pack, char *path, size_t path_size)
 {
     char name[16];
 
+    if (pack == 2 && (release_get()->quirks & RELEASE_QUIRK_NO_MUSIC)
+        && release_get()->kind == RELEASE_ENHANCED) {
+        /* Its 28 entries are every chapter's music, empty sounds as in
+         * the other packs (enhanced_sound). */
+        return release_find(RELEASE_FILES_RES, "RES.002", path, path_size);
+    }
     if (pack == 2) {
         snprintf(name, sizeof(name), "MUS.%03d", s_music);
         return s_music > 0 && release_find(RELEASE_FILES_MUSIC, name, path, path_size);
@@ -160,7 +178,8 @@ static struct pack *pack_open(int pack)
     p->offsets = malloc(4 * ((size_t)p->count + 1));
     p->sizes = malloc(4 * ((size_t)p->count + 1));
     p->data = calloc(p->count, sizeof(u8 *));
-    if (table == NULL || p->offsets == NULL || p->sizes == NULL || p->data == NULL) {
+    p->lengths = calloc(p->count, sizeof(u32));
+    if (p->lengths == NULL || table == NULL || p->offsets == NULL || p->sizes == NULL || p->data == NULL) {
         san_fatal("Out of memory reading %s", path);
     }
     if (fread(table, 4, p->count, p->file) != p->count) {
@@ -221,19 +240,33 @@ int resource_count(int pack)
     return p != NULL ? (int)p->count : 0;
 }
 
+/* Not in the original: the Enhanced release keeps every sound's place in
+ * its packs, with an empty RIFF file, and the sound itself in its Unity
+ * assets (clip.h). The sound, as the RIFF file it was; NULL for another
+ * resource, or without the assets. */
+#define EMPTY_SOUND_SIZE 44u
+
+static u8 *enhanced_sound(int pack, u32 index, const u8 *data, u32 *length)
+{
+    if (*length != EMPTY_SOUND_SIZE || memcmp(data, "RIFF", 4) != 0
+        || release_get()->kind != RELEASE_ENHANCED) {
+        return NULL;
+    }
+    return clip_wave_open(pack, index, length);
+}
+
 const u8 *resource_try_get(resource_id id, u32 *size)
 {
     struct pack *p = pack_open((int)RESOURCE_PACK(id));
     u32 index = RESOURCE_INDEX(id);
-    u32 length;
 
     if (p == NULL || index >= p->count) {
         return NULL;
     }
-    length = p->sizes[index];
     if (p->data[index] == NULL) {
+        u32 length = p->sizes[index];
         /* One byte more, zeroed, so text entries are always terminated. */
-        u8 *buffer = malloc((size_t)length + 1);
+        u8 *buffer = malloc((size_t)length + 1), *sound;
 
         if (buffer == NULL) {
             san_fatal("Out of memory loading resource %08X", (unsigned)id);
@@ -244,10 +277,16 @@ const u8 *resource_try_get(resource_id id, u32 *size)
             san_fatal("Unable to read resource %08X", (unsigned)id);
         }
         buffer[length] = 0;
+        sound = enhanced_sound((int)RESOURCE_PACK(id), index, buffer, &length);
+        if (sound != NULL) {
+            free(buffer);
+            buffer = sound;
+        }
         p->data[index] = buffer;
+        p->lengths[index] = length;
     }
     if (size != NULL) {
-        *size = length;
+        *size = p->lengths[index];
     }
     return p->data[index];
 }
@@ -265,18 +304,7 @@ const u8 *resource_get(resource_id id, u32 *size)
 
 void resource_release_pack(int pack)
 {
-    struct pack *p;
-    u32 i;
-
-    if (pack < 0 || pack >= RESOURCE_PACK_COUNT) {
-        return;
-    }
-    p = &s_packs[pack];
-    if (p->data == NULL) {
-        return;
-    }
-    for (i = 0; i < p->count; i++) {
-        free(p->data[i]);
-        p->data[i] = NULL;
+    if (pack >= 0 && pack < RESOURCE_PACK_COUNT) {
+        pack_free_data(&s_packs[pack]);
     }
 }

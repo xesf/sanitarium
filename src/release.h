@@ -73,6 +73,9 @@ struct release {
     char language[8];                   /* "en", "de", "fr": the text folder's name */
     char language_dir[RELEASE_PATH];    /* the language's own files, read first; "" none */
     char dirs[RELEASE_FILES_COUNT][RELEASE_PATH];   /* each family's folder; "" none */
+    char unity[RELEASE_PATH];           /* Enhanced: the folder of sharedassets*, which hold
+                                         * the sounds (unity.h); "" none */
+    char unity_player[RELEASE_PATH];    /* and UnityPlayer.dll (clip.h); "" none */
     enum release_movies movies;         /* the movies' format */
     const char *movie_pattern;          /* a movie's name, printf with its number */
     unsigned quirks;

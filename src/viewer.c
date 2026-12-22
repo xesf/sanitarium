@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "actor.h"
+#include "clip.h"
 #include "cursor.h"
 #include "debug.h"
 #include "encounter.h"
@@ -1227,6 +1228,7 @@ int viewer_run(const struct viewer_options *opt)
             /* The world waits: its clock does not run. */
             u32 before = start;
 
+            clip_update();
             if (menu_active()) {
                 int arg;
                 enum menu_request r = menu_frame(start, &arg);

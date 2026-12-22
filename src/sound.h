@@ -42,7 +42,8 @@ void sound_init(int output);
 /* sntrm.exe 0x4365D0 Sound_exit */
 void sound_shutdown(void);
 
-/* The game's clock in ms. Without an output, sounds advance by it. */
+/* The game's clock in ms, once a frame. Without an output, sounds advance
+ * by it. Enhanced's long sounds are decoded further here (clip.h). */
 void sound_clock(u32 tick);
 
 /* sntrm.exe 0x431590 Sound_playSound: a WAVE resource. A volume at or

@@ -24,6 +24,8 @@
 #define PROBE_SCENE "SCN.005"
 #define TEXT_PACK "RES.000"
 #define SPEECH_PACK "RES.104"
+#define UNITY_PROBE "sharedassets1.assets"
+#define UNITY_PLAYER "UnityPlayer.dll"
 #define MOVIE_PROBE 1       /* MOV001, in every release */
 
 static struct release s_release;
@@ -202,6 +204,37 @@ static enum release_kind find_executable(const struct release *r, const char **n
     return RELEASE_UNKNOWN;
 }
 
+/* Enhanced's Unity files: from the game's files, which are in
+ * Sanitarium_Data/StreamingAssets/data/en/, or from the root. */
+static void find_unity(struct release *r)
+{
+    static const char *const from_data[] = { "../../..", "" };
+    static const char *const from_root[] = { "Sanitarium_Data", "..", "" };
+    static const char *const players[] = { "../" UNITY_PLAYER, UNITY_PLAYER };
+    char dir[RELEASE_PATH], path[RELEASE_PATH];
+    size_t i;
+
+    for (i = 0; i < SAN_ARRAY_SIZE(from_data) + SAN_ARRAY_SIZE(from_root) && r->unity[0] == 0; i++) {
+        int in_data = i < SAN_ARRAY_SIZE(from_data);
+        const char *base = in_data ? r->data : r->root;
+        const char *sub = in_data ? from_data[i] : from_root[i - SAN_ARRAY_SIZE(from_data)];
+
+        if (sub[0] == 0) {
+            snprintf(dir, sizeof(dir), "%s", base);
+        } else if (!platform_find_file(base, sub, dir, sizeof(dir))) {
+            continue;
+        }
+        if (find_file(dir, UNITY_PROBE, path, sizeof(path))) {
+            snprintf(r->unity, sizeof(r->unity), "%s", dir);
+        }
+    }
+    for (i = 0; i < SAN_ARRAY_SIZE(players) && r->unity_player[0] == 0; i++) {
+        if (find_file(r->unity, players[i], path, sizeof(path))) {
+            snprintf(r->unity_player, sizeof(r->unity_player), "%s", path);
+        }
+    }
+}
+
 /* The language's folder beside the English one (Enhanced's de/, fr/). */
 static void find_language(struct release *r)
 {
@@ -275,6 +308,9 @@ static void detect(struct release *r)
 
     if (r->kind == RELEASE_LEGACY) {
         r->quirks |= RELEASE_QUIRK_MOVIE_PARTS;
+    }
+    if (r->kind == RELEASE_ENHANCED) {
+        find_unity(r);
     }
     if (r->dirs[RELEASE_FILES_MUSIC][0] == 0) {
         r->quirks |= RELEASE_QUIRK_NO_MUSIC;

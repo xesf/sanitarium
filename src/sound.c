@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "clip.h"
 #include "platform.h"
 
 enum {
@@ -297,6 +298,7 @@ void sound_clock(u32 tick)
     int i;
 
     s_clock = tick;
+    clip_update();
     if (s_output || elapsed > 1000) {
         return;
     }
