@@ -183,13 +183,15 @@ static int clips_there(void)
     }
     if (r->unity[0] == 0 || r->unity_player[0] == 0) {
         fprintf(stderr, "sounds: the Enhanced release's sounds need its %s, not found from %s;"
-                        " the game plays silent\n",
+                        " the game plays silent,\n"
+                        "  and the gongs of chapter 8, which need their sounds, cannot be solved\n",
                 r->unity[0] == 0 ? "Sanitarium_Data/sharedassets files" : "UnityPlayer.dll", r->root);
         return 0;
     }
     if (!unity_open(r->unity, r->language)) {
         fprintf(stderr, "sounds: the Enhanced release's sound tables were not found in %s;"
-                        " the game plays silent\n", r->unity);
+                        " the game plays silent,\n"
+                        "  and the gongs of chapter 8, which need their sounds, cannot be solved\n", r->unity);
         return 0;
     }
     snprintf(s.player, sizeof(s.player), "%s", r->unity_player);
