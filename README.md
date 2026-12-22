@@ -69,9 +69,13 @@ To make one, see [docs/widescreen.md](docs/widescreen.md).
 ## Download
 
 [The releases](https://github.com/xesf/sanitarium/releases) have programs
-for macOS, Windows, Linux (the Steam Deck), Android, iPhone and iPad. The
-packages for computers have a README with the steps for that system.
+for macOS, Windows, Linux (the Steam Deck), Android, iPhone and iPad, and
+PlayStation Vita. Each has a README with the steps for that system, except
+Android: see [docs/platforms.md](docs/platforms.md).
 [CHANGELOG.md](CHANGELOG.md) lists what changed.
+
+The iPhone, iPad and Vita versions have run only in a simulator and an
+emulator, not yet on a real device.
 
 The programs contain no game data. Continue with
 [Add the game data](#add-the-game-data).
