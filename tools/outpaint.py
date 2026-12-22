@@ -153,7 +153,8 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # a one-colour image: darkening towards the outer edges), "inset"
 # ((left, right) columns inside the original repainted with the strip,
 # for a picture that fades out at its sides; the join is then inside the
-# picture, and the pack holds the repainted columns), "hue" (the
+# picture, and the pack holds the repainted columns), "bars" (with an
+# inset: the picture has black bars above and below), "hue" (the
 # original's columns at the join whose hue the strip takes, instead of
 # CHROMA_COLUMNS), "bright" (the strip's mean light at most this times
 # the original side's, BRIGHT_RATIO), "warm" (from this row down, only
@@ -201,10 +202,15 @@ PROMPTS = {
                        "worn wooden desk, dark room, dim light"),
     "800602A5_0": dict(seed=(2, 3), prompt="sepia film still, dark ruined town at dusk, wooden fences "
                        "and dead trees against a cloudy glowing sky, vignette"),
-    "80060269_0": dict(seed=(1, 2), prompt="top view of rough speckled grey aggregate "
+    # left: the hue of the 20 columns before the red chalk, which made the
+    # pavement pink, and no limit on the light
+    "80060269_0": dict(seed=(15, 2), prompt="top view of rough speckled grey aggregate "
                        "concrete pavement, many small sharp pebbles, fine cracks, dirt, "
                        "highly detailed gritty texture", strength=0.8, stretch=24, reach=107,
                        negative="curb, wall, stripe, border, shadow, chalk box, new objects, smooth",
+                       left=dict(hue=20, bright=3.0, strength=0.75, stretch=12,
+                                 negative="curb, wall, stripe, border, shadow, chalk box, "
+                                 "new objects, smooth, red, blood"),
                        right=dict(prompt="top view of dark grey concrete pavement with "
                                   "cracks, dirt, highly detailed gritty texture", strength=0.6,
                                   reach=SEAM_REACH,
@@ -217,10 +223,13 @@ PROMPTS = {
                        right=dict(size=False)),
     "80070190_0": dict(seed=(1, 2), prompt="sepia film still, dark old stone house with arched "
                        "windows, shadowy garden, vignette"),
-    "80070164_0": dict(lama_join=12, seed=(3, 2), left=dict(prompt="the edge of an old yellowed paper sheet "
-                                 "pinned on a grey plastered wall, faint pencil lines, "
-                                 "dim light", strength=0.95,
-                                 negative="handwriting, letters, smeared lines, streaks"),
+    "80070164_0": dict(lama_join=12, seed=(22, 2),
+                       left=dict(prompt="an old yellowed paper sheet with nail holes pinned on a "
+                                 "grey green plastered wall, plain paper, a thin wooden strip "
+                                 "above and below, soft light",
+                                 strength=0.7, stretch=24, lama_join=0,
+                                 negative="handwriting, letters, smeared lines, streaks, blur, "
+                                 "new objects"),
                        right=dict(prompt="plain grey plastered wall with stains and grime, "
                                   "a thin vertical metal pipe, dim light",
                                   negative="tank, cylinder, boiler, large object")),
@@ -259,8 +268,13 @@ PROMPTS = {
                        "dark ribbed metal pillars, very dark"),
     "800B0119_0": dict(seed=(1, 3), prompt="dark blue scratched metal wall of a cell, vertical "
                        "dark ribbed metal pillars, very dark"),
-    "800B011F_0": dict(lama_join=12, seed=(3, 3), prompt="blue grey riveted steel plates of a vault door, "
+    "800B011F_0": dict(lama_join=12, seed=(25, 3), prompt="blue grey riveted steel plates of a vault door, "
                        "rust stains, dim light, panels",
+                       left=dict(prompt="blue grey riveted steel wall panels, rows of rivets along "
+                                 "straight seams, scratched brushed metal, cold light",
+                                 strength=0.55, stretch=24, lama_join=0,
+                                 negative="door, corner, pillar, dark column, shadow, new "
+                                 "objects, border"),
                        # resized, its rivets grew into blots; the knob's strip
                        # (SPRITES) is made over this side
                        right=dict(size=False)),
@@ -271,23 +285,50 @@ PROMPTS = {
                        right=dict(size=False)),
     "800C01C0_0": dict(seed=(1, 3), prompt="sepia film still, jungle at dusk, dark tropical trees "
                        "and palm leaves against a cloudy sky, vignette"),
-    "800C01A2_0": dict(lama_join=12, seed=(2, 2), prompt="rough rusty orange and grey stone wall, a plain "
+    "800C01A2_0": dict(lama_join=12, seed=(2, 26), prompt="rough rusty orange and grey stone wall, a plain "
                        "carved stone pillar, old water below", strength=0.55,
                        negative="glyphs, symbols, carvings, engraved panels, figures, "
-                       "arrow, spear, fish, sun"),
+                       "arrow, spear, fish, sun",
+                       right=dict(prompt="rough weathered orange brown wooden wall planks, carved "
+                                  "wood grain, warm low sunlight and dark shadow, sepia orange",
+                                  strength=0.85, stretch=24,
+                                  negative="blue, grey, stone, window, new objects, border, "
+                                  "noise")),
     "800D01A6_0": dict(prompt="sepia film still, darkness, the edge of a clown's "
                        "ruff collar fading into black shadow, vignette"),
     "800E0120_0": dict(seed=(3, 2), prompt="low angle view of a carved dark wooden grandfather "
                        "clock in a warm dim room, plaster wall, orange light"),
     "800F00AC_0": dict(seed=(1, 1), prompt="sepia film still, dark rough cave rock wall, dim, "
                        "grainy, vignette"),
-    "80100094_0": dict(seed=(3, 1), prompt="sepia film still, dark carved aztec stone wall, "
-                       "deep shadows, vignette"),
+    # the original's first 3 columns are not of this picture (and the 4th
+    # is mixed): the left strip covers them
+    "80100094_0": dict(inset=(5, 0), bars=True, seed=(31, 1),
+                       prompt="sepia film still, dark carved aztec stone wall, "
+                       "deep shadows, vignette",
+                       left=dict(prompt="a dark wall of sand coloured stone blocks fading into "
+                                 "deep shadow, sepia film still, underexposed",
+                                 lama_join=0,
+                                 negative="light, pillar, edge, border, vertical line, window, "
+                                 "face")),
     "8011006A_0": dict(seed=(1, 1), prompt="sepia film still, glowing pale smoke and ghostly "
                        "tendrils inside a dark bone tunnel, vignette"),
-    "80110000_0": dict(seed=(1, 1), prompt="dark night, a dark blue stone wall with a few "
+    # a 2 pixel black frame of its own, and a mixed column inside it
+    "800D01A6_0": dict(inset=(4, 4), bars=True, seed=(43, 43), strength=0.55, lama_join=12,
+                       negative="second face, eyes, teeth, person, hand, border, frame, bright, "
+                       "new objects",
+                       left=dict(prompt="sepia film still, the soft floppy cloth hat of a jester "
+                                 "trailing off into a dark blurred background, deep shadow, "
+                                 "vignette"),
+                       right=dict(prompt="sepia film still, rough monstrous skin in deep shadow "
+                                  "fading into a dark empty blurred background, vignette")),
+    "80110000_0": dict(seed=(22, 1), prompt="dark night, a dark blue stone wall with a few "
                        "dim doll heads, mossy dark earth, dim light", strength=0.65,
                        negative="tree, trunk, pole, post, cyan, teal, glow, bright, body, figure",
+                       left=dict(prompt="dark blue night mist over dry brown ground, a gloomy blue "
+                                 "foggy background, dead grass, surreal",
+                                 strength=0.7, stretch=24, lama_join=0,
+                                 negative="brick, wall, house, face, head, people, statue, "
+                                 "border, pillar"),
                        right=dict(prompt="dark night, dark blue stone wall and dark "
                                   "rocky earth, dim light", strength=0.4)),
 }
@@ -942,7 +983,9 @@ def process_screen(painter, shots, name, opts):
             theirs = {tuple(c) for c in used_colours(load(shots, n)[:, SIDE:SIDE + BASE_WIDTH])}
             common = np.array([c for c in common if tuple(c) in theirs], np.uint8)
     insets = entry.get("inset", (0, 0))
-    band = band_of(orig) if not any(insets) else (0, BASE_HEIGHT)
+    # with an inset the rows are all of them (a vignette is dark there
+    # too), but for a title with black bars ("bars")
+    band = band_of(orig) if not any(insets) or entry.get("bars") else (0, BASE_HEIGHT)
     art = rgb.copy()
     notes = []
     if band is None:

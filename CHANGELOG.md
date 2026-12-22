@@ -12,8 +12,10 @@ in the `VERSION` file, and `sanitarium --version` prints it.
   falls on the new sides too, and not only on the original picture.
 
 ### Changed
-- `tools/outpaint.py` makes better sides for the wheel puzzle. Make that
-  screen again (`8009008B_0`) to get them in your pack.
+- `tools/outpaint.py` makes better sides for eight screens: the wheel,
+  tic-tac-toe, the pipes, the fisherman's panel, the morgue door, the
+  Maze's title and the last scene, and for the first time the Gauntlet's
+  title. Make your extension pack again to get them.
 
 ## [0.1.1] - 2026-12-22
 

@@ -274,6 +274,16 @@ there. It writes `inset LEFT RIGHT` on the second line of the
 by looking at where the vignette starts, and keep the picture's own
 shapes (a frame, a knob) out of them where possible.
 
+Two titles have columns at their edges that are not part of the picture:
+a 2 pixel black frame (0x800D01A6) and three stray columns on the left
+(0x80100094). A side continues whatever it finds at the edge, so these
+drew a line at the join. A small inset covers them; `bars` tells the tool
+that such a picture has black bars above and below.
+
+Look also at what lies near the edge. The strip takes its hue from the
+original's columns there, and the red chalk of 0x80060269 made the
+pavement pink; `hue` limits those columns.
+
 How it works, for each side of each screen:
 
 1. When the original's edge is black or one flat colour, or the picture
@@ -288,8 +298,6 @@ How it works, for each side of each screen:
      columns. Its sides take that colour and darken slowly towards the
      outer edges (`vignette` in `PROMPTS`).
    - The binoculars (0x800E0123) are a black mask.
-   - The title of scene 13 (0x800D01A6) has a 2 pixel black frame of its
-     own: a picture beyond it would show the frame as a line.
 2. Only the rows of the picture are painted. The titles' black bars go
    on in black.
 3. LaMa (`fashn-ai/LaMa`, `big-lama.pt`) fills the strip at the game's

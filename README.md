@@ -58,9 +58,13 @@ nothing to show at their sides. An optional art pack,
 |---|---|
 | ![The lock, with black sides](docs/screenshots/puzzle-lock-original.jpg) | ![The lock, extended](docs/screenshots/puzzle-lock.jpg) |
 
-| The VCR | The clock | The wheel |
-|---|---|---|
-| ![The VCR](docs/screenshots/puzzle-vcr.jpg) | ![The clock](docs/screenshots/puzzle-clock.jpg) | ![The wheel](docs/screenshots/puzzle-wheel.jpg) |
+| Tic-tac-toe | The VCR |
+|---|---|
+| ![Tic-tac-toe](docs/screenshots/puzzle-tictactoe.jpg) | ![The VCR](docs/screenshots/puzzle-vcr.jpg) |
+
+| The clock | The wheel |
+|---|---|
+| ![The clock](docs/screenshots/puzzle-clock.jpg) | ![The wheel](docs/screenshots/puzzle-wheel.jpg) |
 
 An image model draws the new sides, on your own computer, and the
 original picture in the middle stays as it is. The pack is not included.
