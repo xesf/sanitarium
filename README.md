@@ -93,8 +93,8 @@ make windows      # build/windows/sanitarium.exe (64 bit)
 make windows32    # build/windows/sanitarium-x86.exe
 ```
 
-The Windows program runs under Wine. It has not been tried on a Windows
-computer yet.
+The program starts on Windows, but the game has been played only under
+Wine so far.
 
 **Linux, the Steam Deck and Android.** See
 [docs/platforms.md](docs/platforms.md).

@@ -47,7 +47,8 @@ report what looks wrong. You need your own copy of the game.
 
 ### Platforms
 - macOS 11 and later, on Apple and Intel Macs.
-- Windows 7 and later, 64 and 32 bit. Tested under Wine only.
+- Windows 7 and later, 64 and 32 bit. The programs start on Windows, but
+  the game has been played only under Wine.
 - Linux x86_64, including the Steam Deck.
 - Android 8 and later.
 

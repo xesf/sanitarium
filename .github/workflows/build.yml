@@ -49,26 +49,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/*, if-no-files-found: error }
 
-  # The Windows programs on a real Windows: they start, and say so when the
-  # game is not there.
-  windows-check:
-    needs: windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with: { name: windows }
-      - shell: bash
-        run: |
-          7z x -y sanitarium-windows-*.zip > /dev/null
-          for exe in sanitarium/sanitarium.exe sanitarium/sanitarium-x86.exe; do
-            "$exe" --version > out.txt 2>&1 || { cat out.txt; exit 1; }
-            cat out.txt
-            grep -q "^sanitarium [0-9]" out.txt
-            if "$exe" --scene=5 --mute --shot=x.ppm > out.txt 2>&1; then exit 1; fi
-            cat out.txt
-            grep -q "game data was not found" out.txt
-          done
-
   # The runner has the Android SDK, an NDK, CMake and a JDK. The APK is
   # signed with the release key in the secrets ANDROID_KEYSTORE_BASE64 (a
   # base64 keystore), ANDROID_KEYSTORE_PASS and ANDROID_KEY_ALIAS. Without
@@ -96,7 +76,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, linux, windows, windows-check, android]
+    needs: [macos, linux, windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

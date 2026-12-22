@@ -51,8 +51,8 @@ The order follows [aitd](../../aitd), which has the same structure.
 
 `sh platforms/dist.sh [macos] [linux] [windows] [android]` builds the
 packages into `dist/`, always with our own icon.
-`.github/workflows/build.yml` runs it on GitHub for each push, and starts
-the Windows programs on a real Windows. To publish a release:
+`.github/workflows/build.yml` runs it on GitHub for each push. To publish
+a release:
 
 1. Set the version in `VERSION`.
 2. In `CHANGELOG.md`, move what is under "Unreleased" to a section with

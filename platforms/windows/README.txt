@@ -12,6 +12,6 @@ You need your own copy of the game, for example the GOG release.
 
 Saves and settings are in %APPDATA%\Sanitarium.
 
-This version was tested under Wine, and not yet on a Windows computer.
+This version starts on Windows, but has been played only under Wine.
 
 Help and source code: https://github.com/xesf/sanitarium
