@@ -75,9 +75,9 @@ SAN_STATIC_ASSERT((int)VITA_TOUCHES == SCE_TOUCH_MAX_REPORT, vita_touches);
 
 enum {
     ARM_CLOCK = 444,            /* MHz; 333 without asking */
-    PRIORITY_MAIN = 0x10000100, /* the default; lower is more urgent */
-    PRIORITY_VIDEO = PRIORITY_MAIN - 10,
-    PRIORITY_AUDIO = PRIORITY_MAIN - 40,
+    PRIORITY_MAIN = 0x10000100, /* the default; lower is more urgent, down to 32 less */
+    PRIORITY_VIDEO = PRIORITY_MAIN - 8,
+    PRIORITY_AUDIO = PRIORITY_MAIN - 24,
     STACK_THREAD = 64 * 1024
 };
 
@@ -750,6 +750,8 @@ void platform_error_box(const char *title, const char *message)
 
 /* ---- the start --------------------------------------------------------------- */
 
+struct _reent *__getreent(void);
+
 /* OPTIONS_FILE's lines after argv[0]; how many arguments there are. */
 static int read_options(char **argv, int max)
 {
@@ -768,9 +770,17 @@ static int read_options(char **argv, int max)
         }
     }
     fclose(f);
-    freopen(LOG_FILE, "w", stdout);
-    freopen(LOG_FILE, "a", stderr);
-    setvbuf(stderr, NULL, _IONBF, 0);
+    if ((f = fopen(LOG_FILE, "w")) != NULL) {
+        /* newlib has the streams twice: the thread's, which printf uses,
+         * set by the first use, and the ones the names stand for. (Its
+         * freopen of stdout loses the output.) */
+        struct _reent *own = __getreent();
+
+        fflush(stdout);
+        setvbuf(f, NULL, _IOLBF, 1024);
+        stdout = own->_stdout = f;
+        stderr = own->_stderr = f;
+    }
     return n;
 }
 
