@@ -26,6 +26,7 @@
 #define SPEECH_PACK "RES.104"
 #define UNITY_PROBE "sharedassets1.assets"
 #define UNITY_PLAYER "UnityPlayer.dll"
+#define UNITY_DATA "Sanitarium_Data"
 #define MOVIE_PROBE 1       /* MOV001, in every release */
 
 static struct release s_release;
@@ -194,7 +195,11 @@ static enum release_kind find_executable(const struct release *r, const char **n
             }
         }
         for (e = 0; e < SAN_ARRAY_SIZE(s_executables); e++) {
-            if (platform_find_file(dir, s_executables[e].executable, path, sizeof(path))) {
+            if (platform_find_file(dir, s_executables[e].executable, path, sizeof(path))
+                /* Our own program on Windows has the name of Enhanced's,
+                 * which always has its folder beside it. */
+                && (s_executables[e].kind != RELEASE_ENHANCED
+                    || platform_find_file(dir, UNITY_DATA, path, sizeof(path)))) {
                 *name = s_executables[e].executable;
                 return s_executables[e].kind;
             }
@@ -208,7 +213,7 @@ static enum release_kind find_executable(const struct release *r, const char **n
 static void find_unity(struct release *r)
 {
     static const char *const from_data[] = { "../../..", "" };
-    static const char *const from_root[] = { "Sanitarium_Data", "..", "" };
+    static const char *const from_root[] = { UNITY_DATA, "..", "" };
     static const char *const players[] = { "../" UNITY_PLAYER, UNITY_PLAYER };
     char dir[RELEASE_PATH], path[RELEASE_PATH];
     size_t i;

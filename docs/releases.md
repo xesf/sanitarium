@@ -81,7 +81,8 @@ it for every data path (`release_find`, `release_movie`,
 4. **The release.** In order of weight:
    - the executable in the root or up to four folders above the files
      (`sntrm.exe` for CD or GOG, `Asylum.exe` for Legacy,
-     `Sanitarium.exe` for Enhanced);
+     `Sanitarium.exe` with `Sanitarium_Data/` beside it for Enhanced:
+     our own program on Windows has the same name);
    - the movies' format;
    - the layout (`StreamingAssets/data` for Enhanced, `Data/EN` for
      Legacy);
