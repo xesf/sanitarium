@@ -29,6 +29,7 @@
 #include "world.h"
 
 #define PANEL_FONT RESOURCE_ID(1, 0x20)     /* the debug menu's font */
+#define PANEL_COLOURS RESOURCE_ID(1, 0x11)      /* the menu's palette */
 #define LINE_H 16
 #define ENCOUNTER_RUNS 0x6C                 /* an encounter record's run count */
 
@@ -296,10 +297,12 @@ void walkthrough_panel_draw(void)
         screen_fill_rect(x - 8, y - 6, w + 16, LINE_H * (n + 2) + 12, nearest(0, 0, 0));
     }
     text_load_font(PANEL_FONT);
+    text_set_own_colours(PANEL_COLOURS);
     if (ch == NULL) {
         snprintf(s, sizeof(s), "Walkthrough %d: not written yet   (< > chapter)", number);
         text_set_position(x, y);
         text_draw(s);
+        text_set_own_colours(0);
         return;
     }
     snprintf(s, sizeof(s), "Walkthrough %d: %s   %d/%d   (< > chapter)", number, ch->name, done,
@@ -321,6 +324,7 @@ void walkthrough_panel_draw(void)
         text_set_position(x + 14, y + LINE_H * (rows + 1));
         text_draw("...");
     }
+    text_set_own_colours(0);
 }
 
 #define READY_TIMEOUT 4000      /* frames until the player can act */

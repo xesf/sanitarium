@@ -25,6 +25,12 @@ void text_set_position(int x, int y);
  * translucency table number. */
 void text_set_trans_table(int table);
 
+/* Not in the original: text in the colours that the font has under
+ * `palette` (the resource of the screen it was made for), whatever
+ * palette is shown, by the nearest colours there; 0 for the font's own
+ * indices, as in the original. For our panels over a scene. */
+void text_set_own_colours(resource_id palette);
+
 /* sntrm.exe 0x4356A0 Text_drawChar */
 void text_draw_char(u8 c);
 

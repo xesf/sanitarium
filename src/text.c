@@ -51,11 +51,61 @@ int text_char_width(u8 c)
     return f.x + f.width - s_spacing;
 }
 
+#define GLYPH_PIXELS (64 * 64)
+
+static int s_own_colours;       /* draw through s_inks */
+static u8 s_inks[256];
+
+void text_set_own_colours(resource_id palette)
+{
+    u8 rgb[256 * 3];
+    int i, k;
+
+    s_own_colours = 0;
+    memset(rgb, 0, sizeof(rgb));
+    if (palette == 0 || !graphic_palette(palette, rgb)) {
+        return;
+    }
+    s_inks[0] = 0;
+    for (i = 1; i < 256; i++) {
+        int best = 1, best_d = 1 << 30;
+
+        for (k = 1; k < 256; k++) {
+            int dr = g_screen.palette[3 * k] - rgb[3 * i], dg = g_screen.palette[3 * k + 1] - rgb[3 * i + 1];
+            int db = g_screen.palette[3 * k + 2] - rgb[3 * i + 2], d = dr * dr + dg * dg + db * db;
+
+            if (d < best_d) {
+                best_d = d;
+                best = k;
+            }
+        }
+        s_inks[i] = (u8)best;
+    }
+    s_own_colours = 1;
+}
+
+static void draw_own_colours(u8 c)
+{
+    static u8 pixels[GLYPH_PIXELS];
+    struct graphic_frame f;
+    int i, n;
+
+    if (!graphic_frame(s_font, c, &f) || (n = f.width * f.height) > GLYPH_PIXELS) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        pixels[i] = s_inks[f.pixels[i]];
+    }
+    screen_draw_pixels(&f, pixels, s_x, s_y, -1);
+}
+
 /* sntrm.exe 0x4356A0 Text_drawChar */
 void text_draw_char(u8 c)
 {
     screen_hd_block(1);
-    if (s_trans) {
+    if (s_own_colours) {
+        draw_own_colours(c);
+    } else if (s_trans) {
         screen_draw_trans(s_font, c, s_x, s_y, 0, s_trans);
     } else {
         screen_draw(s_font, c, s_x, s_y, 0);

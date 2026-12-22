@@ -21,6 +21,7 @@
 #include "world.h"
 
 #define MENU_FONT RESOURCE_ID(1, 0x20)  /* the viewer's label font */
+#define FONT_COLOURS RESOURCE_ID(1, 0x11)       /* the menu's palette */
 #define LINE_H 16
 
 struct debug_state g_debug = { 0, 0, 0, DEBUG_CAMERA_FOLLOW, 0, 0, 0, 0, 0, 0, 0,
@@ -358,7 +359,9 @@ static void draw_overlays(void)
 
         snprintf(s, sizeof(s), "%.0f fps", (double)g_debug.fps);
         text_load_font(MENU_FONT);
+        text_set_own_colours(FONT_COLOURS);
         text_draw_right(g_screen.width - 8, 8, s);
+        text_set_own_colours(0);
     }
 }
 
@@ -366,7 +369,7 @@ void debug_draw(void)
 {
     static u32 last;
     u32 now = platform_ticks();
-    int i, x, y, w = 300;
+    int i, x, y, w = 350;
 
     if (now != last) {
         g_debug.fps = g_debug.fps * 0.9f + 100.0f / (float)(now - last);
@@ -380,8 +383,9 @@ void debug_draw(void)
     follow_scene();
     x = g_screen.origin_x + 16;
     y = 16;
-    screen_fill_rect(x - 8, y - 6, w + 16, LINE_H * (L_COUNT + 1) + 12, colour(0, 0, 0));
+    screen_fill_rect(x - 8, y - 6, w + 16, LINE_H * (L_COUNT + 1) + 18, colour(0, 0, 0));
     text_load_font(MENU_FONT);
+    text_set_own_colours(FONT_COLOURS);
     text_set_position(x, y);
     text_draw("Debug");
     for (i = 0; i < L_COUNT; i++) {
@@ -393,4 +397,5 @@ void debug_draw(void)
         text_set_position(x + 14, y + LINE_H * (i + 1));
         text_draw(s);
     }
+    text_set_own_colours(0);
 }
