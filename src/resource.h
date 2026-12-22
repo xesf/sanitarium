@@ -9,7 +9,9 @@
  *
  * Pack n lives in RES.<cd><nn>: the file for the current CD is tried first,
  * then CD 0 (RES.0nn). Only pack 4 differs per CD (RES.104, .204, .304).
- * Pack 2 is the chapter's music, Music/MUS.<chapter + 4>.
+ * Pack 2 is the chapter's music, Music/MUS.<chapter + 4>. The Enhanced
+ * release has all music in RES.002, and every sound of its packs in its
+ * Unity assets (clip.h): resource_get gives the sound itself.
  *
  * File layout (all little endian):
  *   u32 count

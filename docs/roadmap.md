@@ -239,10 +239,14 @@ differs; engine modules never assume one release's layout.
 - [x] Detect the release from the data folder (file names, sizes, the
       executable when present), and read each layout.
 - [x] GOG: the CD's files in its own folders (Smacker movies).
-- [ ] Legacy: its layout, and its Ogg audio (Vorbis decoder, our own).
+- [ ] Legacy: its layout, and its Ogg audio (the Vorbis decoder is
+      there; an Ogg reader is not).
 - [x] Enhanced: its layout, and its WebM movies (Matroska demuxer and a
       VP8 decoder, our own, no libraries; the files are all VP8), with
-      the captions as for Smacker. Silent: the files have no sound.
+      the captions as for Smacker.
+- [x] Enhanced: its effects, speech, music and movie sound, from its
+      Unity assets (readers for Unity's files and FMOD's banks, and a
+      Vorbis decoder, our own), in English, German and French.
 - [ ] Enhanced: find out whether its new dialogue (seen in chapter 2,
       maybe elsewhere) is in edited original files (SCN scripts, text
       and speech packs) or in Unity assets beside them, like the bonus

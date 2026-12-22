@@ -524,9 +524,26 @@ placed by the machine code (queue at 0x543428):
   at 0xEC3 (en), 0x742 (de), 0x731 (fr); the credits, from 0x5DD, have
   433, 356 and 339 lines and end at an empty text, as on the CD (362).
   Pack 1 has a palette more at 0x3A, pack 18 a sound more at 8.
-- Enhanced's sounds are still in the packs by number, each an empty RIFF
-  file of 44 bytes: the real ones are elsewhere, under the same ids or
-  not (not looked at yet).
+- Enhanced's sounds (`unity.c`, `fsb.c`, `clip.c`, `vorbis.c`): in the
+  packs each is an empty RIFF file of 44 bytes; the clip of the same pack
+  and entry is in the Unity assets. Checked with scripts over all files:
+  - `sharedassets1` to `4.assets`: serialized format 22, Unity
+    6000.3.18f1, no type descriptions. `audioData_<LANG>` and
+    `movieData_<LANG>` are in 1 (EN), 3 (DE), 4 (FR), and the movies' DE
+    and FR in 2; found by name. Every clip's name is its entry in hex.
+  - 3 677 entries a language; German and French take packs 2 and 7
+    to 16 (510 of them) and pack 17's entry 0x78 from the English file.
+  - Pack 2 is the music, the 28 entries that GOG spreads over `MUS.005`
+    .. `017` by the same numbers. Pack 4 is the same in GOG's three
+    speech packs, 2 442 entries.
+  - Each clip is an FSB5 bank, version 1, one mono sound: Vorbis at
+    11000, 22050 or 44100 Hz (block sizes 256 and 2048, floor 1; no
+    header but the setup's CRC-32: 0x39E4F39A, 0x8D00698D, 0xD6E0BBD4),
+    or PCM16. 11000 Hz where GOG has 11025, with the same length in ms.
+- Chapter 4's tickets: a player who pays his last ones sets flag 326,
+  which shows three "Ticket" objects (1592 to 1594); one gives 1 to 3.
+- Chapter 8's gongs (SCN.012 scripts 105 to 110) test which gongs still
+  sound (opcode 0x4A; each lasts 8.8 s): without sound, no solution.
 
 ## Menu and the game's start (checked)
 
