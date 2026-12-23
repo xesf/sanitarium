@@ -280,6 +280,15 @@ a 2 pixel black frame (0x800D01A6) and three stray columns on the left
 drew a line at the join. A small inset covers them; `bars` tells the tool
 that such a picture has black bars above and below.
 
+A sprite's strips can cover some of the frame's own outer columns too (a
+line `inset LEFT RIGHT` in its `.sprite.txt`), and can be taller than the
+frame.
+
+Where the image's palette has no colour near the new one, the dither
+shows as coloured dots. `near_colours` keeps to the colours that the
+original has beside the join, and gives them the short level streaks of
+wood instead of a dither (the desk of 0x8005009A).
+
 Look also at what lies near the edge. The strip takes its hue from the
 original's columns there, and the red chalk of 0x80060269 made the
 pavement pink; `hue` limits those columns.
@@ -430,6 +439,9 @@ already goes on from it, and that frame gets no strip.
   the part of the background's strip that went on with the cable is
   first redrawn by LaMa (with the last frame, without the cable, as
   context), and the difference is taken against that frame.
+- `tube` (the VCR's cable): a round cable drawn anew along a curve, with
+  the real one's width and the light across it, and a soft shadow on the
+  desk. A sweep of the edge's column took some wood and shadow for cable.
 - `transplant` (scene 11's knob): a part that moves out over the edge
   whole is taken from a frame where it is all in view and moved onto
   the frame by the shift that matches best; its pixels past the edge
@@ -440,7 +452,7 @@ Sprites that touch an edge, found by the walkthroughs of chapters 1 to
 
 | Graphic | Where | Frames | Edge | Strips |
 |---|---|---|---|---|
-| 0x8005009B | scene 5 puzzle 0 (VCR) | 1 | left, (0, 411), 63 x 68 | jack at rest: sweep |
+| 0x8005009B | scene 5 puzzle 0 (VCR) | 1 | left, (0, 411), 63 x 68 | jack at rest: tube, with 1 column of the frame covered and 1 row below it |
 | 0x800500B0 | scene 5 puzzle 0 (VCR) | 6 | left, (0, 37), 106 x 209 | lit screen: static, 6 frames |
 | 0x800500B5 | scene 5 puzzle 0 (VCR) | 1 | left, (-84, 431) | held cable, drawn whole: none |
 | 0x80060279 | scene 6 puzzle 3 | 8 | both, (0, 264), 640 x 216 | lock pulled off: carry, frames 1 to 7 (frame 0 is the background) |

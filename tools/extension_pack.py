@@ -295,9 +295,9 @@ def read_pgm(path):
     return width, height, data[pos + 1:pos + 1 + width * height]
 
 
-def make_sprite_entry(ident, frame, ppm, pgm, pal, left, right):
+def make_sprite_entry(ident, frame, ppm, pgm, pal, left, right, inset=(0, 0)):
     """The strips of a sprite: the columns left and right of the frame in
-    its widened art, colour 0 where the mask is 0 (see-through), else the
+    its widened art, and `inset` (left, right) of the frame's own outer ones, colour 0 where the mask is 0 (see-through), else the
     nearest of the palette's other colours."""
     width, height, pixels = read_ppm(ppm)
     mw, mh, mask = read_pgm(pgm)
@@ -307,7 +307,7 @@ def make_sprite_entry(ident, frame, ppm, pgm, pal, left, right):
     palette, cache = read_palette(pal), {}
     colours = list(enumerate(palette))[1:]
     data = bytearray()
-    for x0, x1 in ((0, left), (width - right, width)):
+    for x0, x1 in ((0, left + inset[0]), (width - right - inset[1], width)):
         for y in range(height):
             for x in range(x0, x1):
                 if mask[y * width + x] == 0:
@@ -317,7 +317,7 @@ def make_sprite_entry(ident, frame, ppm, pgm, pal, left, right):
                     data.append(nearest_in(colours, cache, tuple(pixels[p:p + 3]))[0])
     print("%#010x frame %d: sprite %d x %d, strips %d and %d" % (
         ident, frame, width - left - right, height, left, right))
-    return ident, frame, height, left, right, 0, bytes(data)
+    return ident, frame, height, left, right, inset[0] | inset[1] << 8, bytes(data)
 
 
 def write_pack(out_path, entries, notes):
@@ -402,8 +402,10 @@ def generate(shots, out_path):
         if not strips:
             raise SystemExit("%s.sprite.txt: no line \"strips LEFT RIGHT\"" % name)
         left, right = (int(v) for v in strips[0].split()[1:3])
+        insets = [l for l in lines[1:] if l.startswith("inset ")]
+        inset = tuple(int(v) for v in insets[0].split()[1:3]) if insets else (0, 0)
         entries.append(make_sprite_entry(ident, frame, name + ".sprite.ppm", name + ".sprite.pgm",
-                                         name + ".pal", left, right))
+                                         name + ".pal", left, right, inset))
         notes.append("%#010x:%d sprite: %s (%s)" % (ident, frame, lines[0].strip(), what.strip()))
     write_pack(out_path, entries, notes)
 

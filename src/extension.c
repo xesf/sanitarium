@@ -177,12 +177,14 @@ int extension_strips(resource_id id, int frame, struct extension_strips *s)
 {
     const u8 *e = entry_of(id, frame);
 
-    if (e == NULL || e[14] != 0 || e[15] != 0) {
+    if (e == NULL) {
         return 0;
     }
     s->height = rd_u16(e + 8);
-    s->left_width = rd_u16(e + 10);
-    s->right_width = rd_u16(e + 12);
+    s->left_inset = e[14];
+    s->right_inset = e[15];
+    s->left_width = rd_u16(e + 10) + s->left_inset;
+    s->right_width = rd_u16(e + 12) + s->right_inset;
     s->left = s_data + rd_u32(e + 16);
     s->right = s->left + (size_t)s->left_width * (size_t)s->height;
     return 1;

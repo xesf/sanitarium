@@ -12,6 +12,9 @@ in the `VERSION` file, and `sanitarium --version` prints it.
   falls on the new sides too, and not only on the original picture.
 
 ### Changed
+- The VCR puzzle's black plug: its cable goes on into the wide view with
+  the right width, light and shadow, over a desk of one grain. This needs
+  this version of the game and an extension pack made again.
 - `tools/outpaint.py` makes better sides for eight screens: the wheel,
   tic-tac-toe, the pipes, the fisherman's panel, the morgue door, the
   Maze's title and the last scene, and for the first time the Gauntlet's

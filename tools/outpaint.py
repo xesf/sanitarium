@@ -157,7 +157,9 @@ NEGATIVE = ("text, letters, words, watermark, signature, logo, frame, border, "
 # inset: the picture has black bars above and below), "hue" (the
 # original's columns at the join whose hue the strip takes, instead of
 # CHROMA_COLUMNS), "bright" (the strip's mean light at most this times
-# the original side's, BRIGHT_RATIO), "warm" (from this row down, only
+# the original side's, BRIGHT_RATIO), "near_colours" ((row, columns):
+# from this row down, only the colours that the original has there in so
+# many columns beside the join), "warm" (from this row down, only
 # the image's wood colours, dithered exactly), "carry" ((first, end)
 # rows of a piece crossing the edge, such as a ledge, mirrored into the
 # layout for the model), "counter" (share of the original's 1 px edge
@@ -198,8 +200,10 @@ PROMPTS = {
     "800500CC_0": dict(seed=(2, 1), prompt="sepia film still, dark balcony with a stone balustrade, "
                        "hazy light rays, deep shadows, vignette",
                        negative="hooded figure, statue, silhouette"),
+    # left: the desk only in the colours it has, as they are
+    # beside the join: the whole image's gave it green dots
     "8005009A_0": dict(seed=(3, 1), prompt="old 1950s television monitors in a dark metal console, "
-                       "worn wooden desk, dark room, dim light"),
+                       "worn wooden desk, dark room, dim light", left=dict(near_colours=(416, 160))),
     "800602A5_0": dict(seed=(2, 3), prompt="sepia film still, dark ruined town at dusk, wooden fences "
                        "and dead trees against a cloudy glowing sky, vignette"),
     # left: the hue of the 20 columns before the red chalk, which made the
@@ -690,6 +694,11 @@ def floyd_steinberg(img, colours):
     return colours[out]
 
 
+GRAIN_DARK = 40             # light under which a pixel is not wood but shadow
+GRAIN_RUN = 3               # columns: the length of the grain's streaks (sigma)
+GRAIN_WEIGHT = np.array([1.0, 1.6, 1.0])        # what a difference in red, green, blue counts
+
+
 def dither(strip, colours, exact=False):
     """Floyd-Steinberg (Pillow's) to the image's own colours. Pillow's
     first and last columns come out darker on average (a line at the
@@ -709,6 +718,34 @@ def dither(strip, colours, exact=False):
             done = colours[np.minimum(np.asarray(q), len(colours) - 1)].astype(np.float64)
         bias += (big - done).mean(axis=(0, 1))
     return done[pad:-pad, pad:-pad].astype(np.uint8)
+
+
+def grained(strip, beside, colours, rng):
+    """The strip in `colours`, with a grain of short level streaks as in
+    wood, and no dither (whose dots show where the colours lie far
+    apart). First its colours are brought to those `beside` it: the mean
+    and the spread of each channel of what is not dark in both. Then
+    each pixel takes the nearest colour, after a noise that is smooth
+    along the row, as strong as the grain beside it."""
+    light, other = strip @ LUMA > GRAIN_DARK, beside @ LUMA > GRAIN_DARK
+    out = strip.copy()
+    if light.any() and other.any():
+        a, b = strip[light], beside[other]
+        gain = np.clip(b.std(axis=0) / np.maximum(a.std(axis=0), 1.0), 0.7, 1.3)
+        w = np.clip((strip @ LUMA - GRAIN_DARK / 2) / GRAIN_DARK, 0.0, 1.0)[:, :, None]
+        out = strip + w * ((strip - a.mean(axis=0)) * gain + b.mean(axis=0) - strip)
+    # the grain beside: a row's light against the mean of its neighbours
+    lum = beside @ LUMA
+    rows = lum[1:-1] - 0.5 * (lum[:-2] + lum[2:])
+    sigma = float(np.sqrt(np.mean(rows[other[1:-1]] ** 2) / 1.5)) if other[1:-1].any() else 0.0
+    k = np.exp(-0.5 * (np.arange(-GRAIN_RUN * 2, GRAIN_RUN * 2 + 1) / float(GRAIN_RUN)) ** 2)
+    pad = len(k)
+    noise = rng.normal(0.0, 1.0, (strip.shape[0], strip.shape[1] + 2 * pad))
+    noise = np.array([np.convolve(r, k / np.sqrt((k * k).sum()), "same") for r in noise])[:, pad:-pad]
+    lit = np.clip((out @ LUMA) / 90.0, 0.0, 1.0)
+    out = out + (noise * sigma * lit)[:, :, None]
+    d = ((out[:, :, None, :] - colours[None, None].astype(np.float64)) ** 2 * GRAIN_WEIGHT).sum(axis=3)
+    return colours[np.argmin(d, axis=2)]
 
 
 # ---------------------------------------------------------------------
@@ -862,7 +899,7 @@ def outpaint_side(painter, rgb, band, left, prompt, negative, seed, steps, guida
 
 def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REACH,
                 hue_columns=CHROMA_COLUMNS, bright=BRIGHT_RATIO, warm=None, shared=None,
-                counter=BORDER_COUNTER, scale=True):
+                counter=BORDER_COUNTER, scale=True, near_colours=None):
     """Hue, the size of the detail (size_match), the
     gradient-domain join, then the texture: of the blurs and
     noise levels tried, the one whose dithered strip, near the join, has
@@ -909,6 +946,16 @@ def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REA
         c = colours.astype(np.int64)
         wood_colours = colours[(5 * c[:, 1] <= 3 * c[:, 0]) & (c[:, 1] >= c[:, 2])
                                & (4 * c[:, 2] <= c[:, 0])]
+    local = None
+    if near_colours is not None:
+        # from that row down, only the colours that the original has there
+        # in its columns next to the join (each in at least 1 pixel of
+        # 500), dithered exactly
+        first, columns = near_colours
+        local = max(0, first - y0)
+        beside = orig[local:, o0:o0 + columns] if left else orig[local:, o1 - columns:o1]
+        seen, count = np.unique(beside.reshape(-1, 3).astype(np.uint8), axis=0, return_counts=True)
+        local_colours = seen[count * 500 >= count.sum()]
     part = orig[:, o0:o0 + GRAIN_COLUMNS] if left else orig[:, o1 - GRAIN_COLUMNS:o1]
     want_t, want_g = texture(part), grain(part) * amount
     noise = rng.normal(0.0, 1.0, strip.shape[:2])[:, :, None]
@@ -921,6 +968,8 @@ def finish_side(strip, rgb, band, left, colours, rng, amount=1.0, reach=SEAM_REA
             t = target[wood:].copy()
             t[:, :, 2] *= np.clip((t[:, :, 1] - 32.0) / 32.0, 0.0, 1.0)
             done[wood:] = dither(t, wood_colours, exact=True)
+        if local is not None:
+            done[local:] = grained(soft[local:], beside.astype(np.float64), local_colours, rng)
         near = (done[:, -GRAIN_COLUMNS:] if left else done[:, :GRAIN_COLUMNS]).astype(np.float64)
         t, g = texture(near), grain(near)
         cost = abs(t - want_t) / (want_t + 0.5) + abs(g - want_g) / (want_g + 0.5)
@@ -1070,7 +1119,8 @@ def process_screen(painter, shots, name, opts):
                                           side.get("bright", BRIGHT_RATIO),
                                           side.get("warm"), one,
                                           side.get("counter", BORDER_COUNTER),
-                                          side.get("size", True))
+                                          side.get("size", True),
+                                          near_colours=side.get("near_colours"))
                 trial = art.copy()
                 trial[y0:y1, sl] = done
                 j = join_numbers(trial[y0:y1])
@@ -1143,6 +1193,13 @@ def process_screen(painter, shots, name, opts):
 #     `slope` rows a column out (or the slope of what crosses the edge,
 #     fitted on its last columns), `bend` more each column, `length`
 #     columns at most with a round end, with a little noise.
+#   "tube": a round cable drawn anew: from row `at` of the edge, `slope`
+#     rows a column out, turning `turn` degrees further down on its way,
+#     `radius` wide at the edge and at its end, with the light across it
+#     that this cable has at the edge (TUBE_EDGE) and the ones beside it
+#     have where they run down (TUBE_END); on its right a shadow on the
+#     background's strip, dark for the first and gone after the second
+#     of the `shadow` columns.
 #   "static": a lit screen of TV static goes on over the glass of the
 #     background's strip: each pixel a colour drawn from the frame's own
 #     static in its rows, `near` columns from the edge, a new draw each
@@ -1168,8 +1225,11 @@ EDGE_SAME = 24        # summed RGB difference under which a pixel is the backgro
 SPRITES = {
     # the VCR (scene 5, puzzle 0): the black jack's cable at rest, cut at
     # the left edge with the shadow of the jack under it
-    "8005009B": dict(method="sweep", rows=(24, 68), solid=17, slope=1.0, bend=0.01, noise=2.0,
-                     seed=1),
+    # (rows from the frame's top; the stray dark column at its edge, below
+    # the cable, is covered, and so is the screen's last row, which the
+    # frame does not reach)
+    "8005009B": dict(method="tube", at=38.0, slope=1.1, turn=24.0, radius=(5.5, 5.9),
+                     shadow=(3.6, 9.5), inset=1, inset_from=47, below=1, seed=1),
     # the VCR switched on: the left monitor's static, at the light of its
     # `edge` columns (rows smoothed over `smooth`)
     "800500B0": dict(method="static", near=16, spread=2, bezel=12, edge=4, smooth=8.0, seed=1),
@@ -1301,6 +1361,72 @@ def sweep_strip(spr, under, base, spec, rng, diff):
             break
     out += rng.normal(0.0, spec["noise"], out.shape[:2])[:, :, None]
     return np.clip(out, 0, 255), on
+
+
+# The VCR's orange cables: (across, from -1 to 1; colour), read from the
+# black jack's cable at the screen's edge and from the red one's, which
+# runs down.
+TUBE_EDGE = ((-1.0, (128, 52, 4)), (-0.8, (156, 68, 8)), (-0.5, (150, 64, 7)), (-0.3, (128, 52, 4)),
+             (0.0, (108, 48, 4)), (0.3, (102, 44, 4)), (0.45, (84, 34, 4)), (0.6, (68, 28, 4)),
+             (0.8, (52, 26, 6)), (1.0, (24, 10, 2)))
+TUBE_END = ((-1.0, (100, 44, 4)), (-0.75, (128, 52, 4)), (-0.5, (156, 68, 8)), (-0.1, (168, 80, 14)),
+            (0.2, (150, 64, 7)), (0.45, (128, 52, 4)), (0.7, (108, 48, 4)), (0.88, (68, 28, 4)),
+            (1.0, (30, 14, 3)))
+TUBE_STEPS = 4              # samples a pixel, each way
+
+
+def tube_strip(under, spec):
+    """The strip left of a cable cut at the left column (see SPRITES).
+    `under`: the background's strip at the sprite's rows and the first
+    columns of the picture that the strip covers."""
+    h, width = under.shape[:2]
+    edge = width - spec["inset"] + 0.5
+    ds = 0.25
+    a0 = np.arctan(spec["slope"])
+    n = int((h + 24) / np.sin(a0) / ds)
+    down = max(1.0, (h - spec["at"]) / np.sin(a0) / ds)     # steps to the bottom, about
+    s = np.arange(n)
+    share = np.clip(s / down, 0.0, 1.0)
+    angle = a0 + np.radians(spec["turn"]) * share
+    px = np.concatenate([edge + 8 * ds * np.arange(5, 0, -1) * np.cos(a0), edge - np.cumsum(np.cos(angle)) * ds])
+    py = np.concatenate([spec["at"] - 8 * ds * np.arange(5, 0, -1) * np.sin(a0),
+                         spec["at"] + np.cumsum(np.sin(angle)) * ds])
+    angle = np.concatenate([np.full(5, a0), angle])
+    share = np.concatenate([np.zeros(5), share])
+    out = np.zeros((h, width, 3))
+    on = np.zeros((h, width), bool)
+    sub = (np.arange(TUBE_STEPS) + 0.5) / TUBE_STEPS
+    r0, r1 = spec["radius"]
+    dark, clear = spec["shadow"]
+    pos0, col0 = np.array([p for p, _ in TUBE_EDGE]), np.array([c for _, c in TUBE_EDGE], float)
+    pos1, col1 = np.array([p for p, _ in TUBE_END]), np.array([c for _, c in TUBE_END], float)
+    for y in range(h):
+        for x in range(width):
+            total, cover, shade = np.zeros(3), 0, 0.0
+            for fy in sub:
+                for fx in sub:
+                    dx, dy = x + fx - px, y + fy - py
+                    i = int(np.argmin(dx * dx + dy * dy))
+                    # across, positive on the right (in the shadow)
+                    t = dx[i] * np.sin(angle[i]) + dy[i] * np.cos(angle[i])
+                    r = r0 + (r1 - r0) * share[i]
+                    if abs(t) <= r:
+                        q = t / r
+                        c = np.array([(1 - share[i]) * np.interp(q, pos0, col0[:, k])
+                                      + share[i] * np.interp(q, pos1, col1[:, k]) for k in range(3)])
+                        total += c
+                        cover += 1
+                    elif t > 0:
+                        k = np.clip((t - r - dark) / (clear - dark), 0.0, 1.0)
+                        shade += 1.0 - k * k * (3 - 2 * k)
+            part = TUBE_STEPS * TUBE_STEPS
+            if cover == 0 and shade / part < 0.02 and x < width - spec["inset"]:
+                continue        # (the covered columns are painted all the way)
+            free = part - cover
+            light = 1.0 - 0.97 * (shade / free) if free else 0.0
+            out[y, x] = (total + free * light * under[y, x]) / part
+            on[y, x] = True
+    return out, on
 
 
 def glass_rows(under, bezel, top_from, bottom_to):
@@ -1437,7 +1563,7 @@ def make_sprites(shots, idents, out):
             spr = np.asarray(Image.open(stem + ".spr.ppm").convert("RGB"))
             mask = read_pgm(stem + ".mask.pgm") > 0
             bg = np.asarray(Image.open(os.path.join(shots, behind[2:] + ".art.ppm")).convert("RGB"))
-            strips, notes = {}, []
+            strips, insets, notes = {}, {}, []
             for side, at in (("left", 0), ("right", BASE_WIDTH - 1)):
                 if x + (0 if side == "left" else w - 1) != at or not mask[:, at - x].any():
                     continue
@@ -1455,7 +1581,14 @@ def make_sprites(shots, idents, out):
                 under = full[y:y + h, :STRIP].astype(np.float64)
                 rng = np.random.default_rng(spec["seed"] * 1000 + frame)
                 method = spec["method"]
-                if method == "sweep":
+                if method == "tube":
+                    inset, tall = spec["inset"], h + spec["below"]
+                    behind_it = full[y:y + tall, :STRIP + sx + inset].astype(np.float64)
+                    strip, on = tube_strip(behind_it, spec)
+                    on[:spec["inset_from"], STRIP:] = False
+                    insets[side] = (np.clip(strip[:, STRIP:] + 0.5, 0, 255).astype(np.uint8), on[:, STRIP:])
+                    strip, on = strip[:, :STRIP], on[:, :STRIP]
+                elif method == "sweep":
                     strip, on = sweep_strip(s.astype(np.float64), under,
                                             full[y:y + h, STRIP + sx].astype(np.float64), spec, rng, diff)
                 elif method == "static":
@@ -1490,10 +1623,17 @@ def make_sprites(shots, idents, out):
                 continue
             lw = strips["left"][0].shape[1] if "left" in strips else 0
             rw = strips["right"][0].shape[1] if "right" in strips else 0
-            art = np.zeros((h, lw + w + rw, 3), np.uint8)
-            mk = np.zeros((h, lw + w + rw), np.uint8)
-            art[:, lw:lw + w] = spr
-            mk[:, lw:lw + w] = mask * 255
+            tall = h + spec.get("below", 0)
+            art = np.zeros((tall, lw + w + rw, 3), np.uint8)
+            mk = np.zeros((tall, lw + w + rw), np.uint8)
+            art[:h, lw:lw + w] = spr
+            mk[:h, lw:lw + w] = mask * 255
+            if "left" in insets:
+                # only what is painted of the frame's own columns goes in
+                a, m = insets["left"]
+                k = a.shape[1]
+                art[:, lw:lw + k] = np.where(m[:, :, None], a, art[:, lw:lw + k])
+                mk[:, lw:lw + k] = m * 255
             if lw:
                 art[:, :lw], mk[:, :lw] = strips["left"]
             if rw:
@@ -1508,6 +1648,8 @@ def make_sprites(shots, idents, out):
                                               if k not in ("method", "seed")),
                     spec["seed"], "; ".join(notes)))
                 f.write("strips %d %d\n" % (lw, rw))
+                if insets:
+                    f.write("inset %d 0\n" % insets["left"][0].shape[1])
             print("%s frame %d: %s" % (ident, frame, "; ".join(notes)))
 
 

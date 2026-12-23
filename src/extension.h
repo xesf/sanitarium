@@ -35,10 +35,14 @@ int extension_has(resource_id id, int frame);
 /* A sprite's strips: the new pixels beside a frame that the 4:3 view
  * cuts at its left or right edge (a cable, a lit screen), `height` rows
  * of `left_width` and `right_width` bytes, colour 0 see-through when the
- * sprite is drawn with its colour key. */
+ * sprite is drawn with its colour key. Their last `left_inset` and first
+ * `right_inset` columns lie over the frame's own outer ones (stray
+ * pixels that only the wide view shows as an edge). `height` can be more
+ * than the frame's, down to the screen's last row. */
 struct extension_strips {
     const u8 *left, *right;
     int left_width, right_width, height;
+    int left_inset, right_inset;
 };
 
 /* Fills `s` with the strips of frame `frame` of `id`. Returns 1 when the

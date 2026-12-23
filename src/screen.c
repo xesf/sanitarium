@@ -653,7 +653,7 @@ static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int 
     if (left < view_right && right >= view_right) {
         edges |= 2;
     }
-    if (edges == 0 || !draw || !extension_strips(id, index, &s) || s.height != f.height) {
+    if (edges == 0 || !draw || !extension_strips(id, index, &s) || s.height < f.height) {
         return edges;
     }
     src.left = 0;
@@ -665,8 +665,8 @@ static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int 
         struct rect a = src, b = dst;
 
         a.right = s.left_width;
-        b.left = left - s.left_width;
-        b.right = left;
+        b.right = left + s.left_inset;
+        b.left = b.right - s.left_width;
         screen_clip(&a, &b, 0, &g_screen.clip);
         blit(s.left, s.left_width, a, b, flags, colorkey, -1);
     }
@@ -674,8 +674,8 @@ static int sprite_sides(resource_id id, int index, int x, int y, u32 flags, int 
         struct rect a = src, b = dst;
 
         a.right = s.right_width;
-        b.left = right;
-        b.right = right + s.right_width;
+        b.left = right - s.right_inset;
+        b.right = b.left + s.right_width;
         screen_clip(&a, &b, 0, &g_screen.clip);
         blit(s.right, s.right_width, a, b, flags, colorkey, -1);
     }
