@@ -7,6 +7,11 @@ in the `VERSION` file, and `sanitarium --version` prints it.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
+This version changes the wide view's art for the puzzles. The art itself is
+not in the packages: make your extension pack again to get it.
+
 ### Fixed
 - The wheel puzzle in chapter 5: with an extension art pack, the rain
   falls on the new sides too, and not only on the original picture.
@@ -90,6 +95,7 @@ report what looks wrong. You need your own copy of the game.
   Android will not install a later release over it: you have to remove
   the app first, which deletes its saves.
 
-[Unreleased]: https://github.com/xesf/sanitarium/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/xesf/sanitarium/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/xesf/sanitarium/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/xesf/sanitarium/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/xesf/sanitarium/releases/tag/v0.1.0
